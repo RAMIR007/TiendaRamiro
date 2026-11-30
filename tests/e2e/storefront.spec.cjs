@@ -201,11 +201,67 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   const voucher = new URL(whatsappUrl).searchParams.get('text');
   expect(voucher).toContain('Nº de vale: E2E-DELIVERY-001');
   expect(voucher).toContain('Subtotal de productos (confirmado por el sistema): $395 USD');
-  expect(voucher).toContain('Precio de mensajería (tarifa configurada): $2 USD');
-  expect(voucher).toContain('Total a pagar: $397 USD');
-  expect(voucher).toContain('Vuelto: $103 USD');
+  expect(voucher).toContain('Mensajería (estimación local; confirmar con la tienda): $2 USD');
+  expect(voucher).toContain('Total estimado (subtotal confirmado + mensajería estimada): $397 USD');
+  expect(voucher).toContain('Vuelto estimado: $103 USD');
   expect(voucher).not.toContain('Precio del producto:');
   await expect(page.locator('#cartSubtotal')).toHaveText('$0 USD');
+  expect(page.sideEffects).toEqual([]);
+});
+
+
+test('mensajería se identifica como estimación y advierte si el total del servidor supera el efectivo indicado', async ({ page }) => {
+  let orderPayload = null;
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+    orderPayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        order_id: '22222222-2222-4222-8222-222222222222',
+        order_code: 'E2E-DELIVERY-ESTIMATE-001',
+        total_cents: 39500,
+        commission_cents: 0,
+        count: 1
+      })
+    });
+  });
+  await page.addInitScript(() => {
+    window.__testWhatsAppUrl = null;
+    const nativeClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith('https://wa.me/')) {
+        window.__testWhatsAppUrl = this.href;
+        return;
+      }
+      return nativeClick.call(this);
+    };
+  });
+
+  await page.goto('/');
+  await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await page.locator('#clientName').fill('Cliente E2E');
+  await page.locator('#clientPhone').fill('5355555555');
+  await page.locator('#deliveryMethod').selectOption('domicilio');
+  await page.locator('#clientMunicipality').fill('Playa');
+  await page.locator('#clientAddress').fill('Calle 23, número 12');
+  await page.locator('#clientReference').fill('Frente al parque');
+  await page.locator('#clientTimeRange').selectOption('Tarde (15:00 — 19:00)');
+  await page.locator('#clientPaymentNote').fill('396');
+
+  await page.locator('#checkoutBtn').click();
+  await expect.poll(() => orderPayload).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__testWhatsAppUrl)).not.toBeNull();
+
+  const whatsappUrl = await page.evaluate(() => window.__testWhatsAppUrl);
+  const voucher = new URL(whatsappUrl).searchParams.get('text');
+  expect(voucher).toContain('Mensajería (estimación local; confirmar con la tienda): $2 USD');
+  expect(voucher).toContain('Total estimado (subtotal confirmado + mensajería estimada): $397 USD');
+  expect(voucher).toContain('Vuelto estimado: $0 USD');
+  expect(voucher).toContain('El billete indicado no cubre el total estimado. La mensajería aún no está confirmada por el servidor; confirma el importe con la tienda antes de aceptar el pedido.');
+  expect(voucher).not.toContain('Total a pagar:');
+  expect(orderPayload).not.toHaveProperty('p_delivery_fee_cents');
   expect(page.sideEffects).toEqual([]);
 });
 
@@ -255,7 +311,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería', as
   const voucher = new URL(whatsappUrl).searchParams.get('text');
   expect(voucher).toContain('Nº de vale: E2E-PICKUP-001');
   expect(voucher).toContain('Subtotal de productos (confirmado por el sistema): $27 USD');
-  expect(voucher).toContain('Total a pagar: $27 USD');
+  expect(voucher).toContain('Total de recogida (confirmado por el servidor): $27 USD');
   expect(voucher).not.toContain('Precio de mensajería');
   expect(voucher).not.toContain('Precio del producto:');
   expect(voucher).not.toContain('Dirección:');

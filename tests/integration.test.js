@@ -609,10 +609,10 @@ async function login(win, doc, email, password) {
     assert.ok(voucher.includes('Punto de referencia: Frente al parque'));
     assert.ok(voucher.includes('Teléfono fijo en caso de tener: —'));
     assert.ok(voucher.includes('Subtotal de productos (confirmado por el sistema): $395 USD'));
-    assert.ok(voucher.includes('Precio de mensajería (tarifa configurada): $2 USD'));
-    assert.ok(voucher.includes('Total a pagar: $397 USD'));
+    assert.ok(voucher.includes('Mensajería (estimación local; confirmar con la tienda): $2 USD'));
+    assert.ok(voucher.includes('Total estimado (subtotal confirmado + mensajería estimada): $397 USD'));
     assert.ok(voucher.includes('Forma de pago: Efectivo'));
-    assert.ok(voucher.includes('Vuelto: $103 USD'));
+    assert.ok(voucher.includes('Vuelto estimado: $103 USD'));
     assert.ok(!voucher.includes('Precio del producto:'));
     assert.ok(voucher.includes('La mensajería es obligatoria pagarla aunque el cliente no se quede con el producto.'));
   });
@@ -647,14 +647,14 @@ async function login(win, doc, email, password) {
     assert.ok(voucher.includes('Rango de horario de recogida: Mañana (9:00 — 12:00)'));
     assert.ok(voucher.includes('Producto:\n• 1x Auriculares Inalámbricos TWS Pro (Negro Mate)'));
     assert.ok(voucher.includes('Subtotal de productos (confirmado por el sistema): $28 USD'));
-    assert.ok(voucher.includes('Total a pagar: $28 USD'));
+    assert.ok(voucher.includes('Total de recogida (confirmado por el servidor): $28 USD'));
     assert.ok(!voucher.includes('Precio del producto:'));
     assert.ok(voucher.includes('Forma de pago: Efectivo'));
     assert.ok(voucher.includes('Nombre y teléfono del gestor (se requiere para las dinámicas): Ramiro (5358382989)'));
     assert.ok(voucher.includes('Revisar bien el producto una vez el cliente se vaya no hay devolución de ningún tipo.'));
     assert.ok(!voucher.includes('Dirección:'));
     assert.ok(!voucher.includes('Precio de mensajería'));
-    assert.ok(voucher.includes('Total a pagar: $28 USD'));
+    assert.ok(voucher.includes('Total de recogida (confirmado por el servidor): $28 USD'));
   });
 
   await check('escapa un producto malicioso que llega de la API', async () => {

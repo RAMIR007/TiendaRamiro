@@ -495,8 +495,8 @@ function validateCheckout() {
     : 0;
   const amountDueCents = totalOrderValue() + deliveryFeeCents;
   if (paysWith > 0 && toCents(paysWith) < amountDueCents) {
-    const deliveryLabel = deliveryFeeCents > 0 ? ' con mensajería' : '';
-    markInvalid(paymentInput, `El billete debe cubrir el total${deliveryLabel} (${formatCents(amountDueCents)}).`);
+    const deliveryLabel = deliveryFeeCents > 0 ? ' + mensajería estimada' : '';
+    markInvalid(paymentInput, `El billete debe cubrir el importe estimado${deliveryLabel} (${formatCents(amountDueCents)}). El importe final se confirma al registrar el pedido.`);
   } else {
     setFieldError(paymentInput, '');
   }
@@ -546,8 +546,11 @@ function valeGestorLine() {
 function buildWhatsAppMessage(data, totalCents, orderCode) {
   const lines = productLines();
   const productsText = productNamesText(lines);
-  const subtotalLabel = 'Subtotal de productos (confirmado por el sistema)';
-  const totalLabel = 'Total a pagar';
+  const subtotalLabel = 'Subtotal de productos (confirmado por el servidor)';
+  const pickupTotalLabel = 'Total de recogida (confirmado por el servidor)';
+  const deliveryFeeLabel = 'Mensajería (estimación local; confirmar con la tienda)';
+  const deliveryTotalLabel = 'Total estimado (subtotal confirmado + mensajería estimada)';
+  const changeLabel = 'Vuelto estimado';
   const disclaimer = 'Revisar bien el producto una vez el cliente se vaya no hay devolución de ningún tipo.';
   const paymentMethod = 'Efectivo';
 
@@ -560,7 +563,7 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
     vale += `Rango de horario de recogida: ${data.timeRange}\n`;
     vale += `Producto:\n${productsText}\n`;
     vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
-    vale += `${totalLabel}: ${formatCents(totalCents)}\n`;
+    vale += `${pickupTotalLabel}: ${formatCents(totalCents)}\n`;
     vale += `Forma de pago: ${paymentMethod}\n`;
     vale += `\n${valeGestorLine()}\n\n`;
     vale += disclaimer;
@@ -587,12 +590,12 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
   vale += `Rango de horario de mensajería: ${data.timeRange}\n`;
   vale += `Producto:\n${productsText}\n`;
   vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
-  vale += `Precio de mensajería (tarifa configurada): ${formatCents(deliveryPriceCents)}\n`;
-  vale += `${totalLabel}: ${formatCents(amountDueCents)}\n`;
+  vale += `${deliveryFeeLabel}: ${formatCents(deliveryPriceCents)}\n`;
+  vale += `${deliveryTotalLabel}: ${formatCents(amountDueCents)}\n`;
   vale += `Forma de pago: ${paymentMethod}\n`;
-  vale += `Vuelto: ${vuelto}\n`;
+  vale += `${changeLabel}: ${vuelto}\n`;
   if (cashInsufficient) {
-    vale += '⚠️ El billete indicado no cubre el total actualizado. Confirma el importe antes de aceptar el pedido.\n';
+    vale += '⚠️ El billete indicado no cubre el total estimado. La mensajería aún no está confirmada por el servidor; confirma el importe con la tienda antes de aceptar el pedido.\n';
   }
   if (data.sellerCode) vale += `Código de vendedor: ${data.sellerCode}\n`;
   if (data.notes) vale += `Nota: ${data.notes}\n`;
