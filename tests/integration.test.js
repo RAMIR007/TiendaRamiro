@@ -608,7 +608,7 @@ async function login(win, doc, email, password) {
     assert.ok(voucher.includes('Municipio: Playa'));
     assert.ok(voucher.includes('Punto de referencia: Frente al parque'));
     assert.ok(voucher.includes('Teléfono fijo en caso de tener: —'));
-    assert.ok(voucher.includes('Subtotal de productos (confirmado por el sistema): $395 USD'));
+    assert.ok(voucher.includes('Subtotal de productos (confirmado por el servidor): $395 USD'));
     assert.ok(voucher.includes('Mensajería (estimación local; confirmar con la tienda): $2 USD'));
     assert.ok(voucher.includes('Total estimado (subtotal confirmado + mensajería estimada): $397 USD'));
     assert.ok(voucher.includes('Forma de pago: Efectivo'));
@@ -646,7 +646,7 @@ async function login(win, doc, email, password) {
     assert.ok(voucher.includes('Teléfono: 5358382989'));
     assert.ok(voucher.includes('Rango de horario de recogida: Mañana (9:00 — 12:00)'));
     assert.ok(voucher.includes('Producto:\n• 1x Auriculares Inalámbricos TWS Pro (Negro Mate)'));
-    assert.ok(voucher.includes('Subtotal de productos (confirmado por el sistema): $28 USD'));
+    assert.ok(voucher.includes('Subtotal de productos (confirmado por el servidor): $28 USD'));
     assert.ok(voucher.includes('Total de recogida (confirmado por el servidor): $28 USD'));
     assert.ok(!voucher.includes('Precio del producto:'));
     assert.ok(voucher.includes('Forma de pago: Efectivo'));

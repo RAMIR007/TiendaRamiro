@@ -200,7 +200,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   const whatsappUrl = await page.evaluate(() => window.__testWhatsAppUrl);
   const voucher = new URL(whatsappUrl).searchParams.get('text');
   expect(voucher).toContain('Nº de vale: E2E-DELIVERY-001');
-  expect(voucher).toContain('Subtotal de productos (confirmado por el sistema): $395 USD');
+  expect(voucher).toContain('Subtotal de productos (confirmado por el servidor): $395 USD');
   expect(voucher).toContain('Mensajería (estimación local; confirmar con la tienda): $2 USD');
   expect(voucher).toContain('Total estimado (subtotal confirmado + mensajería estimada): $397 USD');
   expect(voucher).toContain('Vuelto estimado: $103 USD');
@@ -310,7 +310,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería', as
   const whatsappUrl = await page.evaluate(() => window.__testWhatsAppUrl);
   const voucher = new URL(whatsappUrl).searchParams.get('text');
   expect(voucher).toContain('Nº de vale: E2E-PICKUP-001');
-  expect(voucher).toContain('Subtotal de productos (confirmado por el sistema): $27 USD');
+  expect(voucher).toContain('Subtotal de productos (confirmado por el servidor): $27 USD');
   expect(voucher).toContain('Total de recogida (confirmado por el servidor): $27 USD');
   expect(voucher).not.toContain('Precio de mensajería');
   expect(voucher).not.toContain('Precio del producto:');
