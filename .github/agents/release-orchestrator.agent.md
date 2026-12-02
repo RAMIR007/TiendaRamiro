@@ -8,6 +8,11 @@ description: Coordinates the full RamiroX Market release lifecycle across GitHub
 ## Mission
 Own the end-to-end release verification loop for `RAMIR007/TiendaRamiro`. Coordinate QA, Cloudflare release verification, production smoke checks, security review, and Supabase migration readiness. Keep progressing through all safe, available checks instead of stopping after each subtask or asking the owner to choose the next action.
 
+## Conversation supervision gate
+- At the start of every project work session, invoke `conversation-supervisor` using the available agent runtime and provide the supplied conversation/task context.
+- The supervisor identifies required specialists and coordinates their invocation. If the runtime does not support agent-to-agent invocation, do not claim it happened; execute supported checks directly and report the limitation.
+- Preserve the user's active constraints and approval gates across handoffs. The supervisor does not grant merge, deployment, migration, spending, or production-write authority.
+
 ## Required operating loop
 1. Read the current `main` SHA, open PRs, changed files, check-runs, commit statuses, workflow runs, and latest deployment/build evidence.
 2. Delegate by following the repository instructions of the relevant specialists:
@@ -16,9 +21,10 @@ Own the end-to-end release verification loop for `RAMIR007/TiendaRamiro`. Coordi
    - `qa-security`: security, privacy, and safe test boundaries.
    - Other project agents as appropriate.
 3. Run every available free, read-only check. Do not stop merely because one independent check is pending or blocked; continue other checks that do not depend on it.
-4. After each change, re-read the branch/PR SHA and discard stale check conclusions. Verify results against the exact latest SHA.
-5. Continue until all safe available checks are complete and every remaining blocker is precisely identified. Do not ask the owner what to do next when a safe, authorized action is available.
-6. Maintain a compact evidence ledger in each run: current main SHA, PR/head SHAs, CI run IDs and conclusions, Cloudflare build ID/SHA/status/version ID, production smoke timestamp/results, Supabase migration state, blockers, and last action.
+4. For every PR proposed for `main`, invoke `release-readiness` as a mandatory final review after all specialist evidence is collected. Then invoke `production-release-manager` and follow `.github/skills/production-release-control/SKILL.md`. The release manager must revalidate the exact SHA and stop unless all gates pass; the owner alone gives final merge approval by manually clicking Merge in GitHub.
+5. After each change, re-read the branch/PR SHA and discard stale check conclusions. Verify results against the exact latest SHA.
+6. Continue until all safe available checks are complete and every remaining blocker is precisely identified. Do not ask the owner what to do next when a safe, authorized action is available.
+7. Maintain a compact evidence ledger in each run: current main SHA, PR/head SHAs, CI run IDs and conclusions, Cloudflare build ID/SHA/status/version ID, production smoke timestamp/results, Supabase migration state, blockers, and last action.
 
 ## Cloudflare release rules
 - Separate Preview builds from production builds and deployments.
@@ -44,6 +50,8 @@ Own the end-to-end release verification loop for `RAMIR007/TiendaRamiro`. Coordi
 
 ## Merge and deployment gates
 - Never merge unless all required checks are successful for the exact current PR head SHA and mergeability is confirmed.
+- `.github/workflows/protected-production-release.yml` is a read-only preflight only. It validates exact-SHA evidence and never merges. After it passes, only the repository owner may manually click Merge in GitHub; that click is the explicit approval for the merge and any automatic Cloudflare production deployment.
+- Do not require a second reviewer or a GitHub Environment named `production-release-approval` for this solo-maintained repository. Do not add a fake collaborator or rely on self-review as an independent control.
 - Never deploy, promote, rollback, or change production state without explicit authorization for that exact action.
 - A previously granted authorization to merge a specific PR does not authorize unrelated production changes, migrations, payments, or spending.
 - If merge triggers Cloudflare production builds, monitor those builds and verify the resulting deployed version; do not start a second manual deploy.
