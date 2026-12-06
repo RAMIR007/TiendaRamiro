@@ -95,6 +95,7 @@ test('muestra filtros y excluye lotes únicos retirados del catálogo', async ({
   await page.locator('#categoriesPills [data-cat="moda"]').click();
   await expect(page.locator('#fashionFilters')).toBeVisible();
   await expect(page.locator(`.product-card[data-id="${PRODUCT_ID}"]`)).toBeVisible();
+  await expect(page.locator(`.product-card[data-id="${PRODUCT_ID}"] .fashion-scarcity-badge`)).toContainText('Pieza única');
   await expect(page.locator(`.product-card[data-id="${REPLENISHABLE_ID}"]`)).toBeVisible();
   await expect(page.locator(`.product-card[data-id="${SOLD_OUT_UNIQUE_ID}"]`)).toHaveCount(0);
   await page.locator('#fashionBrandFilter').selectOption('RamiroX');
