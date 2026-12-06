@@ -37,7 +37,7 @@ Record PR number, base SHA, current head SHA, current PR merge_commit_sha, chang
 - Security specialist review for auth, data, SQL/RLS/RPC, Worker or deployment changes.
 - Documentation and rollback/recovery plan complete.
 
-Missing, pending, stale or mismatched evidence is not a pass. A skipped check is acceptable only where the workflow and changed-file scope prove the check is not applicable.
+Missing, pending, stale or mismatched evidence is not a pass. A skipped check is acceptable only where the workflow and changed-file scope prove the check is not applicable. Narrow migration-source recovery exception: if all changed files are migration source files plus the designated recovery evidence document, every version is already in remote history, the full local/remote version lists match, read-only schema/function/ACL/RLS inspection confirms the final state, Supabase explicitly reports preview branches disabled, and the PR carries `<!-- READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED -->`, the preflight may classify the skipped Preview as `READ_ONLY_REMOTE_STATE_MATCH`. This is not a Preview pass and never authorizes running migrations or making database changes.
 
 ### C. Production release authorization
 - Invoke `production-release-manager` after all specialist and CI evidence is available.
