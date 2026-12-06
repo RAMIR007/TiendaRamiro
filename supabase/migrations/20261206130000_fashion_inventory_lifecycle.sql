@@ -84,6 +84,7 @@ alter table public.product_variants enable row level security;
 revoke all on table public.product_variants from public, anon, authenticated;
 grant select on table public.product_variants to anon, authenticated;
 grant insert, update, delete on table public.product_variants to authenticated;
+grant select, insert, update, delete on table public.product_variants to service_role;
 
 drop policy if exists product_variants_public_available_read on public.product_variants;
 create policy product_variants_public_available_read
@@ -235,6 +236,9 @@ begin
   end if;
   if tg_op = 'DELETE' then
     raise exception 'Las variantes históricas no se eliminan; desactívalas';
+  end if;
+  if tg_op = 'UPDATE' then
+    new.updated_at := now();
   end if;
   return new;
 end;
@@ -474,26 +478,6 @@ begin
             updated_at = now()
         where id = v_variant_row.id;
 
-        select coalesce(sum(stock), 0) into v_remaining_stock
-        from public.product_variants
-        where product_id = v_product.id and active;
-
-        update public.products
-        set stock = v_remaining_stock,
-            active = case
-              when inventory_policy = 'unique_lot' and v_remaining_stock = 0 then false
-              else active
-            end,
-            retired_at = case
-              when inventory_policy = 'unique_lot' and v_remaining_stock = 0 then coalesce(retired_at, now())
-              else retired_at
-            end,
-            retirement_reason = case
-              when inventory_policy = 'unique_lot' and v_remaining_stock = 0 then coalesce(retirement_reason, 'unique_lot_sold_out')
-              else retirement_reason
-            end,
-            updated_at = now()
-        where id = v_product.id;
       else
         if coalesce(array_length(v_product.variants, 1), 0) > 0 then
           raise exception 'El inventario por variantes de % todavía no está configurado', v_product.name;
