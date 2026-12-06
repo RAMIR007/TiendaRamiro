@@ -787,6 +787,7 @@ function openCreateModal() {
 
   document.getElementById('formModalTitle').textContent = 'Añadir Nuevo Producto';
   document.getElementById('productId').value = '';
+  syncFashionEditorVisibility();
   document.getElementById('pSupplier').value = '';
   document.getElementById('pSupplierCity').value = '';
   document.getElementById('pSupplierMunicipality').value = '';
@@ -919,7 +920,8 @@ async function handleSaveProduct(event) {
   const category = document.getElementById('pCategory').value;
   const priceRaw = document.getElementById('pPrice').value.trim();
   const stockRaw = document.getElementById('pStock').value.trim();
-  const supplierAvailable = document.getElementById('pSupplierAvailable').checked;
+  const fashionType = document.getElementById('pFashionType')?.value || '';
+  const supplierAvailable = fashionType ? false : document.getElementById('pSupplierAvailable').checked;
   const price = Number(priceRaw);
   const stock = supplierAvailable ? 0 : (stockRaw === '' ? 0 : Number(stockRaw));
   const badge = document.getElementById('pBadge').value.trim() || null;
@@ -947,7 +949,7 @@ async function handleSaveProduct(event) {
   ];
   const remoteImages = providedImages.filter((url) => !url.startsWith('data:image/'));
 
-  const variants = document.getElementById('pVariants').value
+  const legacyVariants = document.getElementById('pVariants').value
     .split(',')
     .map((variant) => variant.trim())
     .filter(Boolean);
@@ -970,6 +972,77 @@ async function handleSaveProduct(event) {
   const validCategory = STORE_CONFIG.categories.some((option) => option.key === category)
     ? category
     : STORE_CONFIG.categories[0].key;
+
+  if (existing && existing.inventoryPolicy && !fashionType) {
+    showToast('Este artículo ya fue publicado como moda y no puede perder su clasificación de inventario.');
+    return;
+  }
+  if (fashionType && !fashionSchemaAvailable) {
+    showToast('El modelo de inventario de moda aún no está activo en Supabase.');
+    return;
+  }
+
+  let fashionCondition = null;
+  let fashionBrand = null;
+  let inventoryPolicy = null;
+  let initialStockTotal = null;
+  let inventoryVariants = [];
+  let finalStock = Math.max(0, Math.floor(Number(stock || 0)));
+  let variants = legacyVariants;
+
+  if (fashionType) {
+    fashionCondition = document.getElementById('pCondition').value;
+    fashionBrand = document.getElementById('pBrand').value.trim() || null;
+    const selectedPolicy = document.getElementById('pInventoryPolicy').value;
+    const published = Boolean(existing && existing.inventoryPolicy);
+    inventoryPolicy = published ? existing.inventoryPolicy : selectedPolicy;
+    if (!fashionCondition) { showToast('Selecciona la condición del artículo.'); return; }
+    if (!inventoryPolicy) { showToast('Selecciona la política de inventario.'); return; }
+
+    inventoryVariants = fashionVariantDrafts.map((variant) => ({
+      id: variant.id || null, sku: variant.sku || null, label: String(variant.label || '').trim(),
+      size: String(variant.size || '').trim() || null, sizeSystem: String(variant.sizeSystem || '').trim() || null,
+      color: String(variant.color || '').trim() || null,
+      initialStock: Math.floor(Number(variant.initialStock) || 0), stock: Math.floor(Number(variant.stock) || 0)
+    }));
+    if (inventoryVariants.some((variant) => !variant.label || !Number.isInteger(variant.initialStock) || variant.initialStock <= 0 || !Number.isInteger(variant.stock) || variant.stock < 0)) {
+      showToast('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
+    }
+    const labels = inventoryVariants.map((variant) => variant.label.toLocaleLowerCase());
+    if (new Set(labels).size !== labels.length) { showToast('No puede haber dos variantes con la misma etiqueta.'); return; }
+    if (published && (inventoryVariants.length !== (existing.inventoryVariants || []).length
+      || inventoryVariants.some((variant) => !existing.inventoryVariants.some((saved) => saved.id === variant.id)))) {
+      showToast('No se pueden añadir ni eliminar variantes después de publicar el artículo.'); return;
+    }
+    if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.some((variant) => {
+      const saved = existing.inventoryVariants.find((item) => item.id === variant.id);
+      return saved && variant.stock > saved.stock;
+    })) {
+      showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+    }
+
+    if (inventoryVariants.length > 0) {
+      variants = [];
+      finalStock = inventoryVariants.reduce((total, variant) => total + variant.stock, 0);
+      initialStockTotal = published ? existing.initialStockTotal : inventoryVariants.reduce((total, variant) => total + variant.initialStock, 0);
+    } else {
+      initialStockTotal = published ? existing.initialStockTotal : finalStock;
+    }
+    if (inventoryPolicy === 'unique_lot' && !published && (initialStockTotal < 1 || initialStockTotal > 2)) {
+      showToast('Un lote único debe comenzar con 1 o 2 unidades.'); return;
+    }
+    if (inventoryPolicy === 'replenishable' && !published && initialStockTotal <= 2) {
+      showToast('Un artículo reponible debe comenzar con más de 2 unidades.'); return;
+    }
+    if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.length === 0 && finalStock > existing.stock) {
+      showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+    }
+  } else {
+    variants = legacyVariants;
+  }
+
+  if (existing && existing.inventoryPolicy && !fashionType) return;
+  if (fashionType && supplierAvailable) { showToast('La moda no utiliza disponibilidad de proveedor.'); return; }
 
   let cost = null;
   let commissionPercent = 0;
@@ -1024,12 +1097,18 @@ async function handleSaveProduct(event) {
     name,
     category: validCategory,
     price,
-    stock: Math.max(0, Math.floor(Number(stock || 0))),
+    stock: finalStock,
     supplierAvailable,
     badge: autoBadge,
     description,
     images: remoteImages.length > 0 ? [...new Set(remoteImages)] : (existing ? existing.images : []),
     variants,
+    fashionType: fashionType || null,
+    brand: fashionBrand,
+    condition: fashionCondition,
+    inventoryPolicy: inventoryPolicy || null,
+    initialStockTotal,
+    inventoryVariants,
     active: existing ? existing.active : true
   };
 
