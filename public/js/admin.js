@@ -396,6 +396,7 @@ async function loadProducts() {
   }
 
   renderSuppliersDatalist();
+  renderFashionSchemaStatus();
   renderAdminTable();
 }
 
@@ -626,8 +627,142 @@ function syncSupplierAvailabilityInput() {
   const stockInput = document.getElementById('pStock');
   if (!availableInput || !stockInput) return;
 
-  stockInput.disabled = availableInput.checked;
+  stockInput.disabled = availableInput.checked || Boolean(document.getElementById('pFashionType')?.value);
   if (availableInput.checked) stockInput.value = '0';
+}
+
+let fashionVariantDrafts = [];
+
+function currentEditingProduct() {
+  const id = document.getElementById('productId')?.value.trim();
+  return id ? productsCache.find((product) => product.id === id) || null : null;
+}
+
+function renderFashionSchemaStatus() {
+  const status = document.getElementById('fashionSchemaStatus');
+  if (!status) return;
+  status.hidden = Boolean(fashionSchemaAvailable);
+  status.textContent = fashionSchemaAvailable
+    ? ''
+    : 'Inventario de moda pendiente de activar: la tienda sigue usando el catálogo actual. El editor de moda se habilitará automáticamente cuando la migración aprobada esté aplicada en Supabase.';
+}
+
+function updateFashionInventoryTotals() {
+  const fashionType = document.getElementById('pFashionType')?.value || '';
+  if (!fashionType) return;
+  const existing = currentEditingProduct();
+  const published = Boolean(existing && existing.inventoryPolicy);
+  const initialTotalInput = document.getElementById('pInitialStockTotal');
+  const stockInput = document.getElementById('pStock');
+  const hasVariants = fashionVariantDrafts.length > 0;
+  const initialTotal = hasVariants
+    ? fashionVariantDrafts.reduce((total, variant) => total + Math.max(0, Number(variant.initialStock) || 0), 0)
+    : Math.max(0, Math.floor(Number(stockInput?.value) || 0));
+  const currentTotal = hasVariants
+    ? fashionVariantDrafts.reduce((total, variant) => total + Math.max(0, Number(variant.stock) || 0), 0)
+    : Math.max(0, Math.floor(Number(stockInput?.value) || 0));
+  if (initialTotalInput) initialTotalInput.value = published ? String(existing.initialStockTotal ?? initialTotal) : String(initialTotal || '');
+  if (stockInput && hasVariants) stockInput.value = String(currentTotal);
+  if (stockInput) stockInput.disabled = hasVariants || (published && existing.inventoryPolicy === 'unique_lot') || Boolean(document.getElementById('pSupplierAvailable')?.checked);
+  const policy = document.getElementById('pInventoryPolicy');
+  if (policy && published) { policy.value = existing.inventoryPolicy; policy.disabled = true; }
+  const addButton = document.getElementById('addFashionVariantBtn');
+  if (addButton) addButton.hidden = published;
+  const hint = document.getElementById('fashionVariantHint');
+  if (hint) hint.textContent = published && existing.inventoryPolicy === 'unique_lot'
+    ? 'Lote único: no se puede reponer ni editar el stock manualmente. Las unidades se descuentan al confirmar pedidos.'
+    : (published ? 'Artículo publicado: las etiquetas y cantidades iniciales son inmutables. Puedes actualizar el stock de un artículo reponible.' : 'Al publicar, la clasificación y las cantidades iniciales quedarán fijadas.');
+}
+
+function renderFashionVariantRows() {
+  const list = document.getElementById('fashionVariantsList');
+  if (!list) return;
+  const existing = currentEditingProduct();
+  const published = Boolean(existing && existing.inventoryPolicy);
+  const uniqueLot = published && existing.inventoryPolicy === 'unique_lot';
+  list.innerHTML = fashionVariantDrafts.map((variant, index) => {
+    const lockDetails = published;
+    const stockLocked = uniqueLot;
+    return `<div class='fashion-variant-row' data-variant-index='${index}'>
+      <label><span>Etiqueta *</span><input class='form-control' data-variant-field='label' value='${escapeHtml(variant.label || '')}' maxlength='120' ${lockDetails ? 'disabled' : ''}></label>
+      <label><span>Talla</span><input class='form-control' data-variant-field='size' value='${escapeHtml(variant.size || '')}' maxlength='40' ${lockDetails ? 'disabled' : ''}></label>
+      <label><span>Sistema</span><input class='form-control' data-variant-field='sizeSystem' value='${escapeHtml(variant.sizeSystem || '')}' maxlength='40' placeholder='EU, US…' ${lockDetails ? 'disabled' : ''}></label>
+      <label><span>Color</span><input class='form-control' data-variant-field='color' value='${escapeHtml(variant.color || '')}' maxlength='50' ${lockDetails ? 'disabled' : ''}></label>
+      <label><span>Stock inicial</span><input class='form-control' data-variant-field='initialStock' type='number' min='1' step='1' value='${Number(variant.initialStock) || 1}' ${lockDetails ? 'disabled' : ''}></label>
+      <label><span>Stock actual</span><input class='form-control' data-variant-field='stock' type='number' min='0' step='1' value='${Number(variant.stock) || 0}' ${stockLocked ? 'disabled' : ''}></label>
+      ${published ? '' : `<button type='button' class='btn btn-secondary btn-sm' data-remove-fashion-variant='${index}' aria-label='Eliminar variante ${index + 1}'>Quitar</button>`}
+    </div>`;
+  }).join('');
+  updateFashionInventoryTotals();
+}
+
+function addFashionVariantRow() {
+  if (!fashionSchemaAvailable) { showToast('La migración de inventario de moda aún no está activa.'); return; }
+  const existing = currentEditingProduct();
+  if (existing && existing.inventoryPolicy) return;
+  fashionVariantDrafts.push({ id: null, sku: null, label: '', size: '', sizeSystem: '', color: '', initialStock: 1, stock: 1 });
+  renderFashionVariantRows();
+  const last = document.querySelector('#fashionVariantsList [data-variant-field="label"]:last-of-type');
+  last?.focus();
+}
+
+function syncFashionEditorVisibility() {
+  const type = document.getElementById('pFashionType');
+  const fields = document.getElementById('fashionSpecificFields');
+  const legacy = document.getElementById('legacyVariantsField');
+  const notice = document.getElementById('fashionEditorNotice');
+  if (!type) return;
+  const selected = Boolean(type.value);
+  const existing = currentEditingProduct();
+  if (fields) fields.hidden = !selected;
+  if (legacy) legacy.hidden = selected;
+  if (type) type.disabled = !fashionSchemaAvailable && !(existing && existing.fashionType);
+  if (notice) {
+    notice.hidden = fashionSchemaAvailable || !selected;
+    notice.textContent = 'El esquema de inventario de moda aún no está disponible en Supabase. No se guardará una ficha de moda hasta aplicar la migración.';
+  }
+  const supplier = document.getElementById('pSupplierAvailable');
+  if (supplier && selected) supplier.checked = false;
+  if (supplier) supplier.disabled = selected;
+  updateFashionInventoryTotals();
+  renderFashionVariantRows();
+}
+
+function handleFashionVariantInput(event) {
+  const row = event.target.closest('[data-variant-index]');
+  const field = event.target.getAttribute('data-variant-field');
+  if (!row || !field) return;
+  const index = Number(row.getAttribute('data-variant-index'));
+  const variant = fashionVariantDrafts[index];
+  if (!variant) return;
+  if (field === 'initialStock' || field === 'stock') {
+    const value = Number(event.target.value);
+    variant[field] = Number.isInteger(value) && value >= (field === 'initialStock' ? 1 : 0) ? value : 0;
+    if (field === 'initialStock' && !currentEditingProduct()?.inventoryPolicy) {
+      variant.stock = variant.initialStock;
+      const stockInput = row.querySelector('[data-variant-field="stock"]');
+      if (stockInput) stockInput.value = String(variant.stock);
+    }
+  } else {
+    variant[field] = event.target.value.trim();
+  }
+  updateFashionInventoryTotals();
+}
+
+function setupFashionAdminEvents() {
+  document.getElementById('pFashionType')?.addEventListener('change', syncFashionEditorVisibility);
+  document.getElementById('pInventoryPolicy')?.addEventListener('change', updateFashionInventoryTotals);
+  document.getElementById('pStock')?.addEventListener('input', updateFashionInventoryTotals);
+  document.getElementById('addFashionVariantBtn')?.addEventListener('click', addFashionVariantRow);
+  const list = document.getElementById('fashionVariantsList');
+  list?.addEventListener('input', handleFashionVariantInput);
+  list?.addEventListener('change', handleFashionVariantInput);
+  list?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-remove-fashion-variant]');
+    if (!button) return;
+    fashionVariantDrafts.splice(Number(button.getAttribute('data-remove-fashion-variant')), 1);
+    renderFashionVariantRows();
+  });
 }
 
 function openCreateModal() {
@@ -635,7 +770,15 @@ function openCreateModal() {
 
   const form = document.getElementById('productForm');
   if (form) form.reset();
+  fashionVariantDrafts = [];
+  document.getElementById('pFashionType').value = '';
+  document.getElementById('pBrand').value = '';
+  document.getElementById('pCondition').value = '';
+  document.getElementById('pInventoryPolicy').value = '';
+  document.getElementById('pInitialStockTotal').value = '';
+  document.getElementById('pInventoryPolicy').disabled = false;
   syncSupplierAvailabilityInput();
+  syncFashionEditorVisibility();
 
   productLocalImages = [];
   const preview = document.getElementById('productImagePreview');
@@ -666,6 +809,13 @@ function openEditModal(productId) {
 
   document.getElementById('formModalTitle').textContent = 'Editar Producto';
   document.getElementById('productId').value = product.id;
+  fashionVariantDrafts = (product.inventoryVariants || []).map((variant) => ({ ...variant }));
+  document.getElementById('pFashionType').value = product.fashionType || '';
+  document.getElementById('pBrand').value = product.brand || '';
+  document.getElementById('pCondition').value = product.condition || '';
+  document.getElementById('pInventoryPolicy').value = product.inventoryPolicy || '';
+  document.getElementById('pInventoryPolicy').disabled = Boolean(product.inventoryPolicy);
+  document.getElementById('pInitialStockTotal').value = product.initialStockTotal ?? '';
   document.getElementById('pName').value = product.name;
   document.getElementById('pCategory').value = product.category;
   document.getElementById('pPrice').value = product.price;
@@ -686,6 +836,7 @@ function openEditModal(productId) {
     product.commissionType === 'amount' ? (product.commissionFixed || 0) : (product.commissionPercent || 0);
   renderProductImagePreview();
   updateMarginPreview();
+  syncFashionEditorVisibility();
 
   openModal(document.getElementById('formModal'));
 }
@@ -1386,6 +1537,7 @@ function setupAdminEvents() {
   document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
   document.getElementById('productForm')?.addEventListener('submit', handleSaveProduct);
   document.getElementById('pSupplierAvailable')?.addEventListener('change', syncSupplierAvailabilityInput);
+  setupFashionAdminEvents();
   document.getElementById('accountForm')?.addEventListener('submit', handleChangePassword);
   document.getElementById('importFile')?.addEventListener('change', handleImportFile);
   document.getElementById('productImageInput')?.addEventListener('change', handleProductImageUpload);
