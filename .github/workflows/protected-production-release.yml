@@ -57,7 +57,7 @@ jobs:
           deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
           equivalent_evidence=false
           equivalent_candidate=""
-          candidate_sha="$(sed -nE 's/.*<!-- VERIFIED_EQUIVALENT_CHECK_SHA=([0-9a-f]{40}) -->.*/\\1/p' <<<"$pr_body" | head -n 1)"
+          candidate_sha="$(sed -nE 's/.*<!-- VERIFIED_EQUIVALENT_CHECK_SHA=([0-9a-f]{40}) -->.*/\1/p' <<<"$pr_body" | head -n 1)"
           if [[ -n "$candidate_sha" ]]; then
             pr_commits="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/commits?per_page=100" | jq -s 'add')"
             candidate_in_pr="$(jq --arg sha "$candidate_sha" '[.[] | select(.sha == $sha)] | length > 0' <<<"$pr_commits")"
