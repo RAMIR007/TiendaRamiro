@@ -103,7 +103,19 @@ create policy product_variants_public_available_read
 drop policy if exists product_variants_authenticated_read on public.product_variants;
 create policy product_variants_authenticated_read
   on public.product_variants for select to authenticated
-  using (private.is_admin() or private.is_staff());
+  using (
+    private.is_admin()
+    or private.is_staff()
+    or (
+      active and stock > 0
+      and exists (
+        select 1 from public.products p
+        where p.id = product_variants.product_id
+          and p.active = true
+          and p.inventory_policy is not null
+      )
+    )
+  );
 
 drop policy if exists product_variants_admin_insert on public.product_variants;
 create policy product_variants_admin_insert
