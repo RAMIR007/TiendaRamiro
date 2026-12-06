@@ -88,9 +88,15 @@ jobs:
             total="$(jq '.total_count' <<<"$checks")"
             supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and (((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")) or ((.output.summary // "") | contains("This git branch is not associated with any Supabase Branch."))))] | length > 0' <<<"$checks")"
             migration_test_success="$(jq '[.check_runs[] | select(.name == "Fashion inventory PostgreSQL migration tests" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
+            supabase_preview_success="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
+            supabase_preview_present="$(jq '[.check_runs[] | select(.name == "Supabase Preview")] | length > 0' <<<"$checks")"
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false"               || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" )               || ( "$db_changed" == "true" && "$migration_test_success" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
+            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && "$migration_test_success" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
               supabase_skip_ok=true
+            fi
+            supabase_preview_required_pending=0
+            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( "$supabase_skip_allowed" == "true" && "$supabase_skip_ok" == "true" ) ]]; then
+              supabase_preview_required_pending=1
             fi
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
@@ -105,6 +111,7 @@ jobs:
               security=1
             fi
             pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
+            pending=$((pending + supabase_preview_required_pending))
             failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
 
             if [[ "$failures" -gt 0 ]]; then
@@ -125,7 +132,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success supabase_preview_present=$supabase_preview_present supabase_preview_success=$supabase_preview_success supabase_preview_required_pending=$supabase_preview_required_pending equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
