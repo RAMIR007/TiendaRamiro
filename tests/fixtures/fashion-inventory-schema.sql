@@ -78,10 +78,10 @@ create table public.audit_logs (
 );
 
 create function private.is_admin()
-returns boolean language sql stable as $$ select true $$;
+returns boolean language sql stable as $function$ select true $function$;
 
 create function private.is_staff()
-returns boolean language sql stable as $ select false $;
+returns boolean language sql stable as $function$ select false $function$;
 
 grant usage on schema private to anon, authenticated;
 grant execute on all functions in schema private to anon, authenticated;
