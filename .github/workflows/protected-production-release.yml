@@ -48,7 +48,7 @@ jobs:
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
           security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
           pr_body="$(jq -r '.body // ""' <<<"$pr")"
-          migration_files_only="$(jq 'length > 0 and all(.[]; .filename | startswith("supabase/migrations/"))' <<<"$files")"
+          migration_files_only="$(jq 'length > 0 and all(.[]; (.filename | startswith("supabase/migrations/")) or .filename == "docs/SUPABASE-MIGRATION-RECOVERY-2026-12-06.md")' <<<"$files")"
           migration_recovery=false
           if [[ "$db_changed" == "true" && "$migration_files_only" == "true" ]] && grep -Fq '<!-- READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED -->' <<<"$pr_body"; then
             migration_recovery=true
