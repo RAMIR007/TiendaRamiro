@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const rootDir = path.join(__dirname, '..');
 const publicDir = path.join(rootDir, 'public');
@@ -29,9 +30,18 @@ if (missing.length > 0) {
 }
 
 const config = fs.readFileSync(wranglerConfig, 'utf8');
-if (!config.includes('"main": "./worker/index.mjs"')
-  || !config.includes('"binding": "ASSETS"')
-  || !config.includes('"/share/*"')) {
+let parsedConfig;
+try {
+  parsedConfig = JSON.parse(config);
+} catch (error) {
+  console.error(`wrangler.jsonc no contiene JSON válido: ${error.message}`);
+  process.exit(1);
+}
+const workerSyntax = spawnSync(process.execPath, ['--check', workerEntry], { stdio: 'inherit' });
+if (workerSyntax.status !== 0) process.exit(workerSyntax.status || 1);
+if (parsedConfig.main !== './worker/index.mjs'
+  || parsedConfig.assets?.binding !== 'ASSETS'
+  || !parsedConfig.assets?.run_worker_first?.includes('/share/*')) {
   console.error('La configuración de Wrangler no limita el Worker a /share/*.');
   process.exit(1);
 }
