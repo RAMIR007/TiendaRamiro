@@ -705,6 +705,21 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
   });
 
+  await check('el editor de moda habilita clasificación y oculta las variantes legacy', () => {
+    const type = adminDoc.getElementById('pFashionType');
+    assert.ok(type, 'falta el selector de tipo de moda');
+    assert.strictEqual(type.disabled, false, 'el esquema simulado debe habilitar el editor');
+    type.value = 'ropa';
+    type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    assert.strictEqual(adminDoc.getElementById('fashionSpecificFields').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, true);
+    assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, true);
+    type.value = '';
+    type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, false);
+  });
+
   await check('el campo para crear categorías tiene una etiqueta accesible', () => {
     const input = adminDoc.getElementById('newCategoryInput');
     assert.strictEqual(adminDoc.querySelector('label[for="newCategoryInput"]').textContent, 'Nombre de la categoría');
