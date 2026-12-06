@@ -103,7 +103,8 @@ test('la sección de moda permite filtrar y seleccionar variantes en móvil', as
   await card.locator('[data-open]').click();
   await expect(page.locator('#productModalOverlay')).toHaveClass(/active/);
   await expect(page.locator('#modalVariantsList')).toBeVisible();
-  await expect(page.locator('#modalVariantsList [data-variant-id]')).toBeVisible();
+  await expect(page.locator('#modalVariantsList [data-variant-id]')).toHaveCount(2);
+  await expect(page.locator('#modalVariantsList [data-variant-id]').first()).toBeVisible();
 });
 
 test('muestra filtros y excluye lotes únicos retirados del catálogo', async ({ page }) => {
