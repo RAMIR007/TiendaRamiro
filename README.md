@@ -367,7 +367,7 @@ docs/CLOUDFLARE-ACCESS.md Proteger /admin con Cloudflare Access
 
 1. **Cloudflare Access** sobre `/admin` (ver [`docs/CLOUDFLARE-ACCESS.md`](docs/CLOUDFLARE-ACCESS.md)).
 2. **Reemplazar las fotos de demo** por fotos reales del negocio en `public/img/products/`.
-3. **Costo de envío** por municipio y total desglosado.
+3. **Mensajería negociada directamente con el comprador**; no se calcula ni se estima automáticamente y queda fuera del subtotal de productos.
 4. **Filtros y paginación** de pedidos por fecha/estado (hoy se listan los últimos 100).
 5. **Protección anti-spam** en `create_order()`: Cloudflare Turnstile o límite por IP.
 6. **WhatsApp Cloud API** en una Edge Function para enviar la confirmación automática.
