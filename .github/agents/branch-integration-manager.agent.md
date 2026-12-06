@@ -54,3 +54,5 @@ Return `BLOCKED` without merging if:
 - Final status: MERGED AND VERIFIED / MERGED, DEPLOYMENT UNVERIFIED / BLOCKED
 
 Never claim a PR was merged or production was updated without GitHub/Cloudflare evidence.
+
+- If an applicable exact-SHA CI job is cancelled by concurrency or a transient runner interruption, rerun that specific job once when permitted. A cancelled result is never a pass; merge only after the rerun succeeds on the same head SHA. If the rerun fails or cannot be started, block the merge and report the reason.
