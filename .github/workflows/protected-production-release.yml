@@ -71,7 +71,7 @@ jobs:
               candidate_quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
               candidate_security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
               candidate_browser="$(jq '[.check_runs[] | select((.name | test("browser|customer journey"; "i")) and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
-              candidate_cloudflare="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and (.details_url | contains("/production/previews/")))] | length > 0' <<<"$candidate_checks")"
+              candidate_cloudflare="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and ((.details_url // "") | contains("/production/previews/")))] | length > 0' <<<"$candidate_checks")"
               candidate_ok=true
               [[ "$candidate_quality" == "true" ]] || candidate_ok=false
               [[ "$security_changed" != "true" || "$candidate_security" == "true" ]] || candidate_ok=false
