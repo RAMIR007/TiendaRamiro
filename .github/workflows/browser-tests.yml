@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: ramirox-browser-tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   browser-tests:
