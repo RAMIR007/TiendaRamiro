@@ -79,7 +79,10 @@ create function private.is_admin()
 returns boolean language sql stable as $$ select true $$;
 
 create function private.is_staff()
-returns boolean language sql stable as $$ select false $$;
+returns boolean language sql stable as $ select false $;
+
+grant usage on schema private to anon, authenticated;
+grant execute on all functions in schema private to anon, authenticated;
 
 -- Existing 8-argument private wrapper; the migration must leave it intact.
 create function private.create_order(
