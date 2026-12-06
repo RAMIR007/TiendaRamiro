@@ -143,11 +143,23 @@ async function getProduct(productId, env, origin) {
   endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,inventory_policy");
   endpoint.searchParams.set("limit", "1");
 
-  const response = await fetch(endpoint.toString(), {
+  const requestOptions = {
     headers: { apikey: publishableKey, Accept: "application/json" },
     signal: AbortSignal.timeout(5000)
-  });
-  if (!response.ok) throw new Error(`Catalog request failed: ${response.status}`);
+  };
+  let response = await fetch(endpoint.toString(), requestOptions);
+
+  if (!response.ok) {
+    const details = await response.text();
+    const missingFashionFields = response.status === 400
+      && /inventory_policy|column .* does not exist|could not find the .* column/i.test(details);
+    if (!missingFashionFields) throw new Error(`Catalog request failed: ${response.status}`);
+
+    // Backward-compatible mode until the separately approved Supabase migration is applied.
+    endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,active");
+    response = await fetch(endpoint.toString(), requestOptions);
+    if (!response.ok) throw new Error(`Legacy catalog request failed: ${response.status}`);
+  }
 
   const rows = await response.json();
   if (!Array.isArray(rows) || rows.length !== 1) return null;
