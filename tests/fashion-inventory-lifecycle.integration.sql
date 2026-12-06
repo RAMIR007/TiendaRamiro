@@ -150,6 +150,22 @@ begin
     if sqlerrm like 'TEST_FAIL:%' then raise; end if;
   end;
 
+  begin
+    update public.product_variants set stock=1, active=true
+    where id='10000000-0000-4000-8000-000000000001';
+    raise exception 'TEST_FAIL: unique variant restock was accepted';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL:%' then raise; end if;
+  end;
+
+  begin
+    update public.products set initial_stock_total=3
+    where id='00000000-0000-4000-8000-000000000002';
+    raise exception 'TEST_FAIL: initial product stock was mutable after publication';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL:%' then raise; end if;
+  end;
+
   -- Replenishable product remains active at zero and can later be restocked.
   insert into public.products (
     id, name, category, price_cents, stock, supplier_available, active
