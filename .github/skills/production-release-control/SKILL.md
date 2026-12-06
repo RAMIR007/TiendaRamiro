@@ -26,7 +26,7 @@ Neither profile may expand this scope to another repository or another PR. Neith
 
 ## Release procedure
 ### A. Pin the candidate
-Record PR number, base SHA, current head SHA, changed paths and whether merge to `main` triggers Cloudflare production deployment. If any value changes, restart validation.
+Record PR number, base SHA, current head SHA, current PR merge_commit_sha, changed paths and expected Cloudflare production build consequence. If any value changes, restart validation. When the PR head is behind main, confirm the merge ref combines the current main SHA and exact head SHA, and that checks tested that merge ref.
 
 ### B. Collect evidence
 - `release-readiness`: READY for the exact head SHA.
