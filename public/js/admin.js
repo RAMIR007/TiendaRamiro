@@ -1062,6 +1062,10 @@ async function handleSaveProduct(event) {
     } else {
       initialStockTotal = published ? existing.initialStockTotal : finalStock;
     }
+    if (existing && !published && initialStockTotal !== existing.stock) {
+      showToast('La suma inicial de las variantes debe coincidir con el stock actual del producto antes de convertirlo a moda. Revisa el inventario antes de publicar.');
+      return;
+    }
     if (inventoryPolicy === 'unique_lot' && !published && (initialStockTotal < 1 || initialStockTotal > 2)) {
       showToast('Un lote único debe comenzar con 1 o 2 unidades.'); return;
     }
