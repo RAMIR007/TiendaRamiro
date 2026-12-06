@@ -1044,6 +1044,9 @@ async function handleSaveProduct(event) {
       showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
     }
 
+    if (existing && existing.variants.length > 0 && inventoryVariants.length === 0) {
+      showToast('Este producto tiene opciones de texto. Crea una variante de inventario por cada talla/color antes de convertirlo a moda.'); return;
+    }
     if (inventoryVariants.length > 0) {
       variants = [];
       finalStock = inventoryVariants.reduce((total, variant) => total + variant.stock, 0);
