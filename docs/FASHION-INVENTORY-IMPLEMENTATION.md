@@ -10,11 +10,12 @@
 - Política inicial: `unique_lot` para 1–2 unidades; `replenishable` para más de 2.
 - Editor de variantes talla/color con stock por combinación. Los accesorios pueden usar una etiqueta como `Unitalla` sin talla ni sistema.
 - El inventario inicial y la estructura de variantes se bloquean después de publicar.
+- La conversión de un producto legacy a moda lo oculta primero del catálogo; solo vuelve a publicarse cuando las variantes y la política quedan guardadas correctamente. Si una operación falla, el producto permanece inactivo.
 - En lotes únicos no se puede aumentar stock; el panel permite editar stock de reponibles.
 - Retirar productos de moda es una retirada lógica: conserva la ficha, las variantes y las relaciones históricas. Un reponible retirado manualmente puede reactivarse desde el panel.
 
 ### Tienda y carrito
-- El catálogo carga metadatos y variantes relacionales cuando el esquema está disponible.
+- El catálogo carga metadatos y variantes relacionales cuando el esquema está disponible. La selección pública no expone cantidades iniciales ni motivos/fechas internos de retirada.
 - Filtros de tipo, marca, talla, condición, disponibilidad y rango de precio.
 - Las variantes agotadas aparecen deshabilitadas y no pueden añadirse al carrito.
 - El carrito conserva `variantId` y envía `variant_id` al RPC. El servidor valida y descuenta stock bajo bloqueo transaccional.
