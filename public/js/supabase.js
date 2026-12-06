@@ -328,6 +328,10 @@ function productToRow(product) {
     row.initial_stock_total = Number.isInteger(product.initialStockTotal)
       ? product.initialStockTotal
       : null;
+    if (product.clearRetirement === true) {
+      row.retired_at = null;
+      row.retirement_reason = null;
+    }
   }
 
   return row;
@@ -618,6 +622,23 @@ async function deleteProductInApi(productId) {
   await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
     method: 'DELETE',
     token,
+    prefer: 'return=minimal'
+  });
+}
+
+async function retireFashionProductInApi(productId, reason = 'manual_retirement') {
+  if (!fashionSchemaAvailable) {
+    throw new SupabaseError('No se puede retirar una ficha de moda hasta que el esquema esté disponible.', 409, null);
+  }
+  const token = await requireAccessToken();
+  await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      active: false,
+      retired_at: new Date().toISOString(),
+      retirement_reason: reason
+    },
     prefer: 'return=minimal'
   });
 }
