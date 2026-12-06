@@ -682,7 +682,7 @@ function renderFashionVariantRows() {
   const uniqueLot = published && existing.inventoryPolicy === 'unique_lot';
   list.innerHTML = fashionVariantDrafts.map((variant, index) => {
     const lockDetails = published;
-    const stockLocked = uniqueLot;
+    const stockLocked = !published || uniqueLot;
     return `<div class='fashion-variant-row' data-variant-index='${index}'>
       <label><span>Etiqueta *</span><input class='form-control' data-variant-field='label' value='${escapeHtml(variant.label || '')}' maxlength='120' ${lockDetails ? 'disabled' : ''}></label>
       <label><span>Talla</span><input class='form-control' data-variant-field='size' value='${escapeHtml(variant.size || '')}' maxlength='40' ${lockDetails ? 'disabled' : ''}></label>
@@ -1007,6 +1007,9 @@ async function handleSaveProduct(event) {
     }));
     if (inventoryVariants.some((variant) => !variant.label || !Number.isInteger(variant.initialStock) || variant.initialStock <= 0 || !Number.isInteger(variant.stock) || variant.stock < 0)) {
       showToast('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
+    }
+    if (!published && inventoryVariants.some((variant) => variant.stock !== variant.initialStock)) {
+      showToast('Antes de publicar, el stock actual de cada variante debe coincidir con su cantidad inicial.'); return;
     }
     const labels = inventoryVariants.map((variant) => variant.label.toLocaleLowerCase());
     if (new Set(labels).size !== labels.length) { showToast('No puede haber dos variantes con la misma etiqueta.'); return; }
