@@ -3,6 +3,9 @@ const SUPABASE_ORIGIN = 'https://zpttucawhdmhgqeuzaup.supabase.co';
 const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 const REPLENISHABLE_ID = '22222222-2222-4222-8222-222222222222';
 const SOLD_OUT_UNIQUE_ID = '33333333-3333-4333-8333-333333333333';
+
+// El rol anon solo recibe variantes activas con stock > 0 por la política RLS;
+// las variantes agotadas permanecen visibles para el panel autenticado.
 const products = [
   {
     id: PRODUCT_ID, name: 'Camiseta de prueba', category: 'moda', price_cents: 2800, stock: 1,
