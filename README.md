@@ -63,14 +63,15 @@ La conexión a Supabase vive en **`public/js/supabase-config.js`** (URL del proy
    - el servidor valida precio, stock, teléfono y dirección con `create_order()`,
    - se guarda el pedido en Supabase, se descuenta el inventario y se registra el vendedor
      responsable y sus comisiones en una transacción,
-   - se abre WhatsApp con el **vale ya redactado** (Nº de pedido tipo `TR-AAMMDD-NNN`,
-     productos, total, teléfono, entrega y vendedor).
-4. La tienda llama al teléfono del cliente para confirmar disponibilidad y entrega, envía el
-   mensajero (o prepara la recogida) y cobra **en efectivo al recibir la mercancía**.
+   - solo después de confirmar el registro se abre WhatsApp con el **vale ya redactado** (Nº de pedido tipo `TR-AAMMDD-NNN`, productos, subtotal confirmado por el servidor, teléfono, entrega y vendedor; la mensajería queda pendiente de acuerdo y no se suma al subtotal).
+4. La tienda llama al teléfono del cliente para confirmar disponibilidad y entrega, acuerda
+   directamente con él el coste de mensajería cuando corresponda (no se calcula automáticamente),
+   envía el mensajero (o prepara la recogida) y cobra **en efectivo al recibir la mercancía**.
 
-> **Sin conexión:** si el pedido no se puede guardar, la tienda ofrece enviarlo igual por
-> WhatsApp para no perder la venta y avisa que quedó sin registrar. Si la recogida ya fue
-> confirmada, actualiza el estado en la pestaña **Pedidos** (pendiente → contactado → entregado).
+> **Sin conexión:** si el pedido no se puede guardar, no se abre WhatsApp ni se vacía el carrito.
+> El cliente conserva los productos y puede reintentar cuando se restablezca la conexión; no se
+> considera realizado ningún pedido. Si la recogida ya fue confirmada, actualiza el estado en la
+> pestaña **Pedidos** (pendiente → contactado → entregado).
 
 ### Precios con proveedores y comisiones
 
@@ -367,7 +368,7 @@ docs/CLOUDFLARE-ACCESS.md Proteger /admin con Cloudflare Access
 
 1. **Cloudflare Access** sobre `/admin` (ver [`docs/CLOUDFLARE-ACCESS.md`](docs/CLOUDFLARE-ACCESS.md)).
 2. **Reemplazar las fotos de demo** por fotos reales del negocio en `public/img/products/`.
-3. **Costo de envío** por municipio y total desglosado.
+3. **Mensajería negociada directamente con el comprador**; no se calcula ni se estima automáticamente y queda fuera del subtotal de productos.
 4. **Filtros y paginación** de pedidos por fecha/estado (hoy se listan los últimos 100).
 5. **Protección anti-spam** en `create_order()`: Cloudflare Turnstile o límite por IP.
 6. **WhatsApp Cloud API** en una Edge Function para enviar la confirmación automática.

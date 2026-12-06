@@ -314,9 +314,9 @@
           </select>
           <p id="clientTimeRangeError" class="field-error" role="alert"></p>
 
-          <label class="sr-only" for="clientPaymentNote">Con qué billete pagas (para el vuelto)</label>
+          <label class="sr-only" for="clientPaymentNote">Billete previsto para el pago (opcional)</label>
           <input type="number" id="clientPaymentNote" class="checkout-input" min="1" step="1" inputmode="numeric"
-            placeholder="Pagas con un billete de... ($, para tener tu vuelto listo)" data-field="domicilio"
+            placeholder="Billete con el que piensas pagar (opcional)" data-field="domicilio"
             aria-describedby="clientPaymentNoteError">
           <p id="clientPaymentNoteError" class="field-error" role="alert" data-field="domicilio"></p>
 
@@ -330,11 +330,11 @@
             maxlength="200" aria-describedby="clientNotesError">
           <p id="clientNotesError" class="field-error" role="alert"></p>
 
-          <p class="checkout-payment-note">💵 Pago en <strong>efectivo</strong> al recibir la mercancía. Te llamaremos para confirmar la disponibilidad y coordinar la entrega.</p>
+          <p class="checkout-payment-note">💵 Pago en <strong>efectivo</strong> al recibir. Si eliges mensajería, su coste se acuerda directamente contigo y no está incluido en el subtotal de productos. Te llamaremos para confirmar disponibilidad y entrega.</p>
         </div>
 
         <div class="cart-subtotal-row">
-          <span>Total a pagar:</span>
+          <span>Subtotal estimado de productos:</span>
           <strong id="cartSubtotal">$0 USD</strong>
         </div>
 
