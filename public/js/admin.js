@@ -1286,6 +1286,9 @@ function handleImportFile(event) {
       if (!Array.isArray(parsed)) {
         throw new Error('El archivo no contiene una lista de productos.');
       }
+      if (containsFashionInventoryData(parsed)) {
+        throw new Error('Este archivo contiene inventario de moda por talla/color. La importación JSON actual no puede reconstruirlo con seguridad; no se importó ningún producto. Usa el editor de moda.');
+      }
 
       const imported = parsed
         .filter((item) => item && typeof item === 'object' && String(item.name || '').trim())
