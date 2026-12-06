@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   preflight:
+    if: github.event.pull_request.draft == false
     name: Revalidate exact release candidate
     runs-on: ubuntu-latest
     steps:
