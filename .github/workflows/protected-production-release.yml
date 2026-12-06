@@ -58,7 +58,7 @@ jobs:
           for attempt in $(seq 1 40); do
             checks="$(gh api "repos/$GH_REPO/commits/$EXPECTED_SHA/check-runs?per_page=100")"
             total="$(jq '.total_count' <<<"$checks")"
-            supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and ((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")))] | length > 0' <<<"$checks")"
+            supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and (((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")) or ((.output.summary // "") | contains("This git branch is not associated with any Supabase Branch."))))] | length > 0' <<<"$checks")"
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
             security="1"
