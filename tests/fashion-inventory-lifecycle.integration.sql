@@ -58,6 +58,14 @@ begin
     raise exception 'Fixed commission was not preserved';
   end if;
 
+  begin
+    delete from public.products
+    where id='00000000-0000-4000-8000-000000000001';
+    raise exception 'TEST_FAIL: fashion product hard delete was accepted';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL:%' then raise; end if;
+  end;
+
   select * into v_order from public.orders
   where id=(v_result ->> 'order_id')::uuid;
   if v_order.total_cents <> 2500 then
