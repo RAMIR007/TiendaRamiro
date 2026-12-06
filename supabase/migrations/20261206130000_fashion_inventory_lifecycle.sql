@@ -163,7 +163,7 @@ begin
       raise exception 'La disponibilidad de proveedor no se permite en inventario de moda';
     end if;
 
-    select count(*), coalesce(sum(initial_stock), 0), coalesce(sum(stock), 0)
+    select count(*), coalesce(sum(initial_stock), 0), coalesce(sum(case when active then stock else 0 end), 0)
       into v_variant_count, v_initial_sum, v_current_sum
     from public.product_variants
     where product_id = new.id;
@@ -259,7 +259,7 @@ begin
   v_product_id := coalesce(new.product_id, old.product_id);
   select coalesce(sum(stock), 0) into v_total
   from public.product_variants
-  where product_id = v_product_id;
+  where product_id = v_product_id and active;
 
   update public.products
   set stock = v_total,
@@ -284,7 +284,7 @@ $function$;
 
 drop trigger if exists product_variants_sync_product_stock on public.product_variants;
 create trigger product_variants_sync_product_stock
-  after insert or update of stock on public.product_variants
+  after insert or update of stock, active on public.product_variants
   for each row execute function private.sync_product_stock_from_variants();
 
 -- Impide editar directamente el stock agregado cuando hay variantes y
@@ -476,7 +476,7 @@ begin
 
         select coalesce(sum(stock), 0) into v_remaining_stock
         from public.product_variants
-        where product_id = v_product.id;
+        where product_id = v_product.id and active;
 
         update public.products
         set stock = v_remaining_stock,
