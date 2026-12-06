@@ -12,6 +12,7 @@ This skill governs every PR merge to `main` and production-impacting release for
 2. No direct pushes to `main`; work through pull requests.
 3. Never bypass branch protection or required checks.
 4. Never merge based on a green check from an older or different commit.
+   Exception: for docs/agent/Skill/release-governance-only changes, prior successful tests/Preview may be reused if Git blob SHA comparison proves every relevant deployable/test path is identical to the current merge ref. Record the tested SHA, current merge ref and compared path count; never claim the current SHA was directly tested.
 5. No SQL writes, migration execution, schema/RPC/SECURITY DEFINER/grant/RLS changes, commercial data changes, secrets, DNS, payments, permissions or production configuration changes under this delegation. Restoring already-applied migration source files is permitted only under the documented `READ_ONLY_REMOTE_STATE_MATCH` exception and never authorizes running them.
 6. Never use production accounts or real customer/order/payment data in tests.
 7. Never expose tokens, secret values, customer data or sensitive response bodies.
