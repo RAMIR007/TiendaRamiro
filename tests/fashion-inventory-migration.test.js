@@ -16,6 +16,7 @@ const checks = [
   ['el estado disponible de variante se deriva del stock', /new\.active := new\.stock > 0/i],
   ['el acceso de servicio a variantes está explícitamente concedido', /grant select, insert, update, delete on table public\.product_variants to service_role/i],
   ['las variantes históricas no pueden borrarse', /Las variantes históricas no se eliminan/i],
+  ['los productos de moda solo admiten retirada lógica', /prevent_fashion_product_hard_delete[\s\S]*Los productos de moda se retiran lógicamente/i],
   ['la RPC bloquea producto y variante antes de descontar', /from public\.products[\s\S]*for update[\s\S]*from public\.product_variants[\s\S]*for update/i],
   ['el pedido conserva la etiqueta de variante como snapshot', /v_variant := v_variant_row\.label[\s\S]*insert into public\.order_items[\s\S]*variant/i],
   ['el lote único se retira cuando el stock agregado llega a cero', /inventory_policy = 'unique_lot' and v_remaining_stock = 0 then false/i],
