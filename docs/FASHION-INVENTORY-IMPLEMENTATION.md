@@ -1,52 +1,68 @@
-# Moda — paquete de inventario y RPC
+# Moda — integración de inventario y catálogo
 
-**Estado: propuesta en rama de GitHub. No aplicada a Supabase.**
+**Estado del código: integrado en la PR #25. Estado de base de datos: migración propuesta, todavía no aplicada.**
 
-## Incluido en este paquete
+## Funcionalidad incluida en la rama
 
-- `20261206130000_fashion_inventory_lifecycle.sql`: esquema aditivo, RLS de la nueva tabla de variantes, guardas de cantidad inicial inmutable, sincronización de stock agregado y reemplazo forward-only de `private.create_order(text,text,text,text,text,text,jsonb)`.
-- `fashion-inventory-migration.test.js`: verificaciones estáticas. No conecta con Supabase.
-- `npm test` ejecuta las nuevas comprobaciones.
+### Administración
+- Clasificación del artículo: ropa, calzado o accesorio.
+- Marca opcional y condición: `Nuevo con etiquetas`, `Nuevo` o `Como nuevo`.
+- Política inicial: `unique_lot` para 1–2 unidades; `replenishable` para más de 2.
+- Editor de variantes talla/color con stock por combinación. Los accesorios pueden usar una etiqueta como `Unitalla` sin talla ni sistema.
+- El inventario inicial y la estructura de variantes se bloquean después de publicar.
+- En lotes únicos no se puede aumentar stock; el panel permite editar stock de reponibles.
+- Retirar productos de moda es una retirada lógica: conserva la ficha, las variantes y las relaciones históricas. Un reponible retirado manualmente puede reactivarse desde el panel.
 
-## Modelo de datos
+### Tienda y carrito
+- El catálogo carga metadatos y variantes relacionales cuando el esquema está disponible.
+- Filtros de tipo, marca, talla, condición, disponibilidad y rango de precio.
+- Las variantes agotadas aparecen deshabilitadas y no pueden añadirse al carrito.
+- El carrito conserva `variantId` y envía `variant_id` al RPC. El servidor valida y descuenta stock bajo bloqueo transaccional.
+- Los artículos únicos desaparecen del catálogo al agotarse todas sus variantes; los reponibles siguen visibles como agotados.
+- El stock agregado del producto se muestra como suma de variantes activas.
+- Los productos que no son moda mantienen la ruta actual.
 
-- Los productos existentes conservan `inventory_policy IS NULL` y continúan por la ruta actual de stock general y variantes de texto.
-- Publicar moda exige `fashion_type`, `condition`, `initial_stock_total` y una política fija.
-- `unique_lot` requiere 1–2 piezas iniciales; `replenishable` requiere más de 2.
-- El inventario por talla/color vive en `product_variants`. Cada fila representa una combinación comprable; `label` se copia a `order_items.variant` como instantánea histórica.
-- `products.stock` se sincroniza como suma del stock de variantes activas; no debe editarse como segunda fuente de verdad. Una variante inactiva no aporta disponibilidad pública.
-- Las cantidades iniciales y la política no pueden cambiar tras publicar. Las variantes se desactivan, no se borran.
-- Los accesorios sin talla siguen siendo válidos: se puede crear una variante sin `size` ni `size_system`, usando una etiqueta descriptiva.
+### Compatibilidad antes de aplicar la migración
+- La consulta de productos intenta leer el esquema extendido.
+- Si Supabase aún no tiene las columnas/tabla, la app vuelve a la consulta anterior y mantiene el catálogo existente.
+- El panel muestra que la gestión de moda está pendiente y no permite publicar fichas de moda antes de que el esquema esté disponible.
+- El Worker de vistas previas sociales también tiene fallback al esquema anterior.
 
-## Secuencia para publicar
+### Enlaces sociales
+- Los botones de compartir usan `/share/{product_id}`.
+- Cloudflare Worker consulta nombre, imagen, precio y disponibilidad actual.
+- Un lote único agotado o inactivo devuelve 404; un reponible agotado conserva su ficha y se muestra como agotado.
+- Las vistas previas usan `Cache-Control: no-store`: se consulta el estado actual en cada petición y no se sirven metadatos cacheados de una pieza única vendida.
+- El Worker obtiene la URL y la clave publishable desde el archivo público existente `/js/supabase-config.js`; no duplica credenciales en `wrangler.jsonc`.
 
-Para un artículo con variantes:
-1. Crear el producto con `inventory_policy = NULL`.
-2. Crear todas las filas de `product_variants` con cantidades iniciales positivas.
-3. Actualizar el producto fijando `fashion_type`, `condition`, `initial_stock_total` e `inventory_policy`. El trigger valida que la suma de cantidades iniciales coincida.
+## Validación automatizada
 
-Para un artículo sin variantes, publicar con `stock = initial_stock_total`.
+- `npm test`: pruebas existentes, verificaciones estáticas de migración y pruebas unitarias del Worker.
+- `npm run build`: comprueba assets y que Wrangler enruta únicamente `/share/*` al Worker.
+- Playwright: filtros, variante disponible/agotada, carrito local, artículos retirados y enlaces WhatsApp/Facebook/Telegram. Las pruebas usan fixtures sintéticos y bloquean escrituras.
+- Workflow `Fashion inventory PostgreSQL migration tests`: aplica la migración en un PostgreSQL 17 efímero y comprueba:
+  - retirada de lotes únicos con y sin variantes;
+  - conservación de reponibles agotados y reposición;
+  - bloqueo de cambios a política/cantidad inicial y eliminación de variantes;
+  - snapshots de variante y comisiones;
+  - compatibilidad del checkout legacy y wrapper de ocho argumentos;
+  - grants, políticas RLS y SECURITY DEFINER/search_path de la RPC propuesta.
+- El preflight acepta un Supabase Preview omitido únicamente si la omisión está justificada por la configuración del proyecto y pasa el test PostgreSQL exacto de la migración. Si no existe ni Preview exitoso ni test local exitoso, bloquea el merge.
 
-## Checkout
+## Límites de despliegue y activación
 
-- El artículo con variantes debe enviar `variant_id`; la RPC bloquea producto y variante, valida stock, descuenta dentro de la transacción y guarda la etiqueta de variante como snapshot.
-- Un lote único se retira lógicamente (`active=false`, `retired_at`, `retirement_reason`) cuando el stock agregado llega a cero.
-- Un reponible permanece activo pero no comprable cuando llega a cero.
-- Los productos no clasificados siguen usando el flujo existente.
-- Se conservan comisiones, snapshots de pedido, checkout invitado y las firmas públicas actuales de siete y ocho argumentos.
-- No se permite disponibilidad de proveedor para moda clasificada.
+1. La migración `20261206130000_fashion_inventory_lifecycle.sql` está versionada en GitHub, pero **no se ha ejecutado en Supabase**.
+2. La función RPC y los grants/RLS incluidos en el archivo son código propuesto, no cambios remotos.
+3. Hasta aplicar la migración con autorización específica, el panel de moda permanece desactivado y el catálogo funciona con el esquema legacy.
+4. Aplicar la migración en Supabase, modificar RPC/SECURITY DEFINER, RLS/grants o crear/backfillear productos reales requiere autorización específica posterior.
+5. La integración de código no declara la tienda lista para vender. Tras el merge deben verificarse el build de Cloudflare para el SHA exacto, la versión activa, el smoke test público y la activación de la migración por separado.
 
-## Integración de aplicación pendiente
+## Secuencia operativa al autorizar la migración
 
-Esta PR no modifica todavía el formulario de administración ni la tienda pública. Antes de activar productos de moda, falta:
-1. Añadir al panel tipo, marca, condición, política y gestión de stock por variante.
-2. Leer y mapear `product_variants` en consultas públicas y administrativas.
-3. Mostrar solo variantes disponibles y enviar `variant_id` en el carrito.
-4. Excluir lotes únicos retirados del catálogo, búsqueda, filtros, sitemap, feed y vistas previas sociales; invalidar cachés.
-5. Añadir pruebas de navegador/integración para ciclo único/reponible, selección de variante y retirada de enlaces compartidos.
-
-Por tanto, este paquete es una **propuesta de implementación de base de datos/RPC**, no una declaración de que la sección de moda está lista para vender.
-
-## Límites de aprobación
-
-Que el SQL exista en GitHub no autoriza su ejecución. Aplicar esta migración, cambiar esquema/RPC/RLS/grants o completar backfills de productos reales requiere una aprobación expresa posterior para la operación exacta. Esta PR no ejecuta SQL ni modifica datos reales.
+1. Confirmar que el SHA de producción contiene la migración revisada.
+2. Obtener autorización explícita para aplicar exactamente `20261206130000_fashion_inventory_lifecycle.sql`.
+3. Ejecutar una sola vez mediante el flujo controlado de migraciones; no usar SQL ad hoc.
+4. Verificar columnas, tabla, índices, triggers, funciones, grants y RLS mediante consultas de solo lectura.
+5. Comprobar que la app detecta el esquema y habilita el editor de moda.
+6. Crear primero un producto sintético en un entorno de prueba autorizado; nunca crear pedidos/pagos reales.
+7. No publicar inventario comercial hasta completar las pruebas y revisión humana del catálogo.
