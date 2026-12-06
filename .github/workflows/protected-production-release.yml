@@ -46,6 +46,7 @@ jobs:
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add')"
           db_changed="$(jq '[.[] | select(.filename | test("^(supabase/|.*\\.sql$|.*schema.*|.*migration.*)"))] | length > 0' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
+          security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/workflows/|\\.github/dependabot\\.yml)"))] | length > 0' <<<"$files")"
 
           ready=false
           for attempt in $(seq 1 40); do
@@ -53,7 +54,10 @@ jobs:
             total="$(jq '.total_count' <<<"$checks")"
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
-            security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
+            security="1"
+            if [[ "$security_changed" == "true" ]]; then
+              security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
+            fi
             pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))))] | length' --argjson db_changed "$db_changed" <<<"$checks")"
             failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))] | length' --argjson db_changed "$db_changed" <<<"$checks")"
 
@@ -72,7 +76,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA checks to finish (attempt $attempt/40; quality=$quality security=$security pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -83,6 +87,11 @@ jobs:
           state_status="$(jq -r '.state' <<<"$statuses")"
           [[ "$contexts" -eq 0 || "$state_status" == "success" ]] || { echo "Commit status contexts are not successful: $state_status"; exit 1; }
 
-          echo "READY TO MERGE MANUALLY: PR #$PR_NUMBER at $EXPECTED_SHA passed exact-SHA release preflight."
+          echo "READY FOR DELEGATED RELEASE REVIEW: PR #$PR_NUMBER at $EXPECTED_SHA passed exact-SHA preflight."
+          if [[ "$security_changed" == "true" ]]; then
+            echo "Dependency vulnerability audit was required and passed."
+          else
+            echo "Dependency vulnerability audit was not applicable: dependency manifests and workflows were unchanged."
+          fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
-          echo "The repository owner must review the PR and click Merge in GitHub. That merge may trigger Cloudflare production deployment."
+          echo "The delegated release manager must approve this exact PR/head SHA before the branch integration manager merges it."
