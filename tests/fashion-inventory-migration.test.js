@@ -35,5 +35,5 @@ for (const [name, condition] of checks) {
     console.error(`  FAIL ${name}: ${error.message}`);
   }
 }
-console.log(`\\n${checks.length - failures}/${checks.length} comprobaciones estáticas correctas`);
+console.log(`\n${checks.length - failures}/${checks.length} comprobaciones estáticas correctas`);
 if (failures) process.exitCode = 1;
