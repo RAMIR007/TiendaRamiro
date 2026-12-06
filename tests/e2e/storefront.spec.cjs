@@ -175,6 +175,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   await page.goto('/');
   expect(await page.evaluate(() => typeof STORE_CONFIG.deliveryPrice)).toBe('undefined');
   await expect(page.locator('.checkout-payment-note')).toContainText('su coste se acuerda directamente contigo');
+  await expect(page.locator('#clientPaymentNote')).toHaveAttribute('placeholder', 'Billete con el que piensas pagar (opcional)');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
