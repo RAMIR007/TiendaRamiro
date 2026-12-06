@@ -684,7 +684,7 @@ function renderFashionVariantRows() {
   const uniqueLot = published && existing.inventoryPolicy === 'unique_lot';
   list.innerHTML = fashionVariantDrafts.map((variant, index) => {
     const lockDetails = published;
-    const stockLocked = !published || uniqueLot;
+    const stockLocked = !published || uniqueLot || !isAdmin();
     return `<div class='fashion-variant-row' data-variant-index='${index}'>
       <label><span>Etiqueta *</span><input class='form-control' data-variant-field='label' value='${escapeHtml(variant.label || '')}' maxlength='120' ${lockDetails ? 'disabled' : ''}></label>
       <label><span>Talla</span><input class='form-control' data-variant-field='size' value='${escapeHtml(variant.size || '')}' maxlength='40' ${lockDetails ? 'disabled' : ''}></label>
@@ -699,6 +699,7 @@ function renderFashionVariantRows() {
 }
 
 function addFashionVariantRow() {
+  if (!isAdmin()) { showToast('Solo un administrador puede configurar variantes.'); return; }
   if (!fashionSchemaAvailable) { showToast('La migración de inventario de moda aún no está activa.'); return; }
   const existing = currentEditingProduct();
   if (existing && existing.inventoryPolicy) return;
@@ -992,6 +993,10 @@ async function handleSaveProduct(event) {
     showToast('Este artículo ya fue publicado como moda y no puede perder su clasificación de inventario.');
     return;
   }
+  if (fashionType && existing && !isAdmin() && !existing.inventoryPolicy) {
+    showToast('Solo un administrador puede publicar un artículo con inventario de moda.');
+    return;
+  }
   if (fashionType && !fashionSchemaAvailable) {
     showToast('El modelo de inventario de moda aún no está activo en Supabase.');
     return;
@@ -1127,6 +1132,7 @@ async function handleSaveProduct(event) {
     inventoryPolicy: inventoryPolicy || null,
     initialStockTotal,
     inventoryVariants,
+    manageFashionVariants: isAdmin(),
     active: existing
       ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : existing.active)
       : true,
