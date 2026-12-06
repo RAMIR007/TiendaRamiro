@@ -198,6 +198,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   expect(orderPayload.p_items[0]).not.toHaveProperty('price_cents');
   expect(orderPayload.p_items[0]).not.toHaveProperty('stock');
   expect(orderPayload).not.toHaveProperty('p_total_cents');
+  // Messenger is negotiated separately; the RPC receives product items, never a delivery charge.
   expect(orderPayload).not.toHaveProperty('p_delivery_fee_cents');
   expect(orderPayload).not.toHaveProperty('p_delivery_cost_cents');
   expect(orderPayload).not.toHaveProperty('p_shipping_fee_cents');
