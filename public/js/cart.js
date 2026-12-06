@@ -575,6 +575,7 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
   vale += `Rango de horario de mensajería: ${data.timeRange}\n`;
   vale += `Producto:\n${productsText}\n`;
   vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
+  // Business rule: messenger cost is negotiated with the buyer, never calculated or added here.
   vale += 'Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.\n';
   vale += 'El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.\n';
   if (data.paysWith > 0) {
