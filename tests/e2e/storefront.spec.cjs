@@ -205,6 +205,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   expect(voucher).toContain('Nº de vale: E2E-DELIVERY-001');
   expect(voucher).toContain('Subtotal de productos (confirmado por el servidor): $395 USD');
   expect(voucher).toContain('Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.');
+  expect(voucher).not.toContain('Mensajería (estimación local');
   expect(voucher).toContain('El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.');
   expect(voucher).toContain('Billete previsto por el cliente: $500 USD');
   expect(voucher).not.toContain('Total estimado (subtotal confirmado + mensajería estimada)');
