@@ -92,11 +92,11 @@ jobs:
             supabase_preview_success="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
             supabase_preview_present="$(jq '[.check_runs[] | select(.name == "Supabase Preview")] | length > 0' <<<"$checks")"
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && "$fashion_migration_scope" == "true" && "$migration_test_success" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
+            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && "$fashion_migration_scope" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
               supabase_skip_ok=true
             fi
             supabase_preview_required_pending=0
-            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( "$supabase_skip_allowed" == "true" && "$supabase_skip_ok" == "true" ) ]]; then
+            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( "$supabase_skip_allowed" == "true" && ( "$migration_recovery" == "true" || ( "$fashion_migration_scope" == "true" && "$migration_test_success" == "true" ) ) ) ]]; then
               supabase_preview_required_pending=1
             fi
 
