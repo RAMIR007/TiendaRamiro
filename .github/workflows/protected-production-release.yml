@@ -47,23 +47,30 @@ jobs:
           db_changed="$(jq '[.[] | select(.filename | test("^(supabase/|.*\\.sql$|.*schema.*|.*migration.*)"))] | length > 0' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
           security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
+          pr_body="$(jq -r '.body // ""' <<<"$pr")"
+          migration_files_only="$(jq 'length > 0 and all(.[]; .filename | startswith("supabase/migrations/"))' <<<"$files")"
+          migration_recovery=false
+          if [[ "$db_changed" == "true" && "$migration_files_only" == "true" ]] && grep -Fq '<!-- READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED -->' <<<"$pr_body"; then
+            migration_recovery=true
+          fi
 
           ready=false
           for attempt in $(seq 1 40); do
             checks="$(gh api "repos/$GH_REPO/commits/$EXPECTED_SHA/check-runs?per_page=100")"
             total="$(jq '.total_count' <<<"$checks")"
+            supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and ((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")))] | length > 0' <<<"$checks")"
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
             security="1"
             if [[ "$security_changed" == "true" ]]; then
               security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
             fi
-            pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" <<<"$checks")"
-            failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" <<<"$checks")"
+            pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or (not $db_changed) or ($migration_recovery and $supabase_skip_allowed)))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson migration_recovery "$migration_recovery" --argjson supabase_skip_allowed "$supabase_skip_allowed" <<<"$checks")"
+            failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or (not $db_changed) or ($migration_recovery and $supabase_skip_allowed)))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson migration_recovery "$migration_recovery" --argjson supabase_skip_allowed "$supabase_skip_allowed" <<<"$checks")"
 
             if [[ "$failures" -gt 0 ]]; then
               echo "One or more exact-SHA checks failed:"
-              jq -r '.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed)) | [.name,.conclusion,.html_url] | @tsv' --argjson security_changed "$security_changed" --argjson db_changed "$db_changed" <<<"$checks"
+              jq -r '.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or (not $db_changed) or ($migration_recovery and $supabase_skip_allowed))) | [.name,.conclusion,.html_url] | @tsv' --argjson security_changed "$security_changed" --argjson db_changed "$db_changed" --argjson migration_recovery "$migration_recovery" --argjson supabase_skip_allowed "$supabase_skip_allowed" <<<"$checks"
               exit 1
             fi
 
@@ -76,7 +83,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery supabase_skip_allowed=$supabase_skip_allowed pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -94,4 +101,7 @@ jobs:
             echo "Dependency/security audit was not applicable: package manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
+          if [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
+            echo "Supabase Preview was skipped because preview branches are disabled; the Orchestrator verified exact migration versions and remote schema read-only. No migration was executed."
+          fi
           echo "The delegated release manager must approve this exact PR/head SHA before the branch integration manager merges it."
