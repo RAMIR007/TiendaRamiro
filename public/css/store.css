@@ -1768,3 +1768,49 @@ select.checkout-input option {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
 }
+
+
+/* Filtros específicos de moda */
+.fashion-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+  width: 100%;
+  margin-top: .85rem;
+  padding: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-glass);
+}
+.fashion-filters label { display: grid; gap: .35rem; min-width: 0; }
+.fashion-filters label > span { color: var(--text-muted); font-size: .76rem; font-weight: 600; }
+.fashion-filters .form-control { min-width: 0; width: 100%; }
+.fashion-filters > button { align-self: end; min-height: 42px; }
+.product-fashion-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
+.product-fashion-meta span, .fashion-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--text-muted);
+  font-size: .76rem;
+}
+.product-fashion-meta span {
+  padding: .18rem .45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+}
+.fashion-meta {
+  display: block;
+  margin: .55rem 0 .8rem;
+  line-height: 1.5;
+}
+.variant-btn { display: inline-flex; flex-direction: column; align-items: flex-start; gap: .18rem; }
+.variant-btn small { color: var(--text-muted); font-size: .7rem; font-weight: 500; }
+.variant-btn.is-unavailable { opacity: .48; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .fashion-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .8rem; }
+}
+@media (max-width: 420px) {
+  .fashion-filters { grid-template-columns: 1fr 1fr; gap: .55rem; }
+  .fashion-filters > button { grid-column: 1 / -1; }
+}
