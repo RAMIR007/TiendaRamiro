@@ -658,6 +658,9 @@ async function retireFashionProductInApi(productId, reason = 'manual_retirement'
 }
 
 async function importProductsToApi(products) {
+  if (containsFashionInventoryData(products)) {
+    throw new SupabaseError('La importación JSON actual no puede reconstruir el inventario de moda por talla/color. No se importó ningún producto; usa el editor de moda para conservar sus variantes.', 400, null);
+  }
   const token = await requireAccessToken();
   await supabaseRequest('/rest/v1/products', {
     method: 'POST',
