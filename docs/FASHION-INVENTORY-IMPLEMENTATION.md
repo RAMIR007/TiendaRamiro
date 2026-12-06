@@ -7,7 +7,7 @@
 ### Administración
 - Clasificación del artículo: ropa, calzado o accesorio.
 - Marca opcional y condición: `Nuevo con etiquetas`, `Nuevo` o `Como nuevo`.
-- Política inicial: `unique_lot` para 1–2 unidades; `replenishable` para más de 2.
+- Política inicial calculada automáticamente: `unique_lot` para 1–2 unidades; `replenishable` para más de 2. El administrador no puede escoger una política que contradiga la cantidad inicial.
 - Editor de variantes talla/color con stock por combinación. Los accesorios pueden usar una etiqueta como `Unitalla` sin talla ni sistema.
 - El inventario inicial y la estructura de variantes se bloquean después de publicar.
 - La conversión de un producto legacy a moda lo oculta primero del catálogo; solo vuelve a publicarse cuando las variantes y la política quedan guardadas correctamente. Si una operación falla, el producto permanece inactivo.
