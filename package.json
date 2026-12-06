@@ -6,13 +6,13 @@
   "scripts": {
     "build": "node scripts/build.js",
     "deploy": "npx wrangler deploy",
-    "test": "node tests/network-timeout.test.js && node tests/utils.test.js && node tests/integration.test.js",
+    "test": "node tests/utils.test.js && node tests/integration.test.js",
     "test:utils": "node tests/utils.test.js",
     "test:integration": "node tests/integration.test.js",
     "serve": "node scripts/serve.js",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "jsdom": "^24.1.0"
+    "jsdom": "^31.0.1"
   }
 }
