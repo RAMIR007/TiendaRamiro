@@ -111,6 +111,8 @@
 
     <input type="file" id="importFile" accept="application/json,.json" hidden>
 
+    <div id="fashionSchemaStatus" class="fashion-schema-status" hidden role="status"></div>
+
     <!-- Pestaña 1: Tabla de Productos -->
     <div id="tabContentProducts" class="products-table-card" role="tabpanel" aria-labelledby="tabBtnProducts">
       <table>
@@ -325,9 +327,72 @@
           <small class="form-hint">Pega enlaces https://. Si se deja vacío al editar, se conservan las imágenes actuales.</small>
         </div>
 
-        <div class="form-group">
+        <div id="fashionEditorSection" class="form-section fashion-editor-section">
+          <h3 class="form-section-title">Moda · Ropa, calzado y accesorios</h3>
+          <p class="form-hint">Activa estos campos solo para artículos de moda. La condición describe el estado físico; el inventario controla las unidades disponibles.</p>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="pFashionType">Tipo de artículo</label>
+              <select id="pFashionType" class="form-control">
+                <option value="">No es un artículo de moda</option>
+                <option value="ropa">Ropa</option>
+                <option value="calzado">Calzado</option>
+                <option value="accesorio">Accesorio</option>
+              </select>
+            </div>
+            <div class="form-group" id="fashionBrandRow" hidden>
+              <label for="pBrand">Marca (opcional)</label>
+              <input type="text" id="pBrand" class="form-control" maxlength="80" placeholder="Marca confirmada">
+            </div>
+          </div>
+          <div id="fashionSpecificFields" hidden>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="pCondition">Condición del artículo *</label>
+                <select id="pCondition" class="form-control">
+                  <option value="">Selecciona la condición</option>
+                  <option value="Nuevo con etiquetas">Nuevo con etiquetas</option>
+                  <option value="Nuevo">Nuevo</option>
+                  <option value="Como nuevo">Como nuevo</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="pInventoryPolicy">Política de inventario (automática)</label>
+                <select id="pInventoryPolicy" class="form-control">
+                  <option value="">Selecciona el tipo de inventario</option>
+                  <option value="unique_lot">Lote único · 1–2 unidades iniciales</option>
+                  <option value="replenishable">Reponible · más de 2 unidades iniciales</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="pInitialStockTotal">Inventario inicial total *</label>
+              <input type="number" id="pInitialStockTotal" class="form-control" min="1" step="1" readonly>
+              <small class="form-hint">Se calcula desde las variantes o el stock inicial. No cambia después de publicar.</small>
+            </div>
+            <div class="form-group" id="fashionActiveRow" hidden>
+              <label class="checkbox-label"><input type="checkbox" id="pActive"> Mostrar artículo reponible en la tienda</label>
+              <small class="form-hint">Solo puedes reactivar un artículo reponible. Un lote único agotado no vuelve a publicarse.</small>
+            </div>
+            <div class="fashion-variants-editor">
+              <div class="fashion-variants-heading">
+                <div>
+                  <strong>Tallas, colores y existencias</strong>
+                  <small>Los accesorios pueden dejar talla y sistema de tallas vacíos. Cada combinación debe tener su propio stock.</small>
+                </div>
+                <button type="button" id="addFashionVariantBtn" class="btn btn-secondary btn-sm">+ Añadir variante</button>
+              </div>
+              <div id="fashionVariantsList" class="fashion-variants-list"></div>
+              <small id="fashionVariantHint" class="form-hint"></small>
+            </div>
+          </div>
+          <div id="fashionEditorNotice" class="fashion-editor-notice" hidden></div>
+        </div>
+
+        <div class="form-group" id="legacyVariantsField">
           <label for="pVariants">Variantes / Tallas / Opciones (separadas por coma)</label>
           <input type="text" id="pVariants" class="form-control" placeholder="ej. Negro, Blanco ó Talla S, Talla M">
+          <small class="form-hint">Para productos que no utilizan inventario independiente por talla/color.</small>
         </div>
 
         <div class="form-group">

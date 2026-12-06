@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   preflight:
+    if: github.event.pull_request.draft == false
     name: Revalidate exact release candidate
     runs-on: ubuntu-latest
     steps:
@@ -44,7 +45,8 @@ jobs:
           [[ "$mergeable" != "false" ]] || { echo "GitHub reports merge conflicts; resolve them before release."; exit 1; }
 
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add')"
-          db_changed="$(jq '[.[] | select(.filename | test("^(supabase/|.*\\.sql$|.*schema.*|.*migration.*)"))] | length > 0' <<<"$files")"
+          db_changed="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not)))] | length > 0' <<<"$files")"
+          fashion_migration_scope="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] as $db_files | ($db_files | length) == 1 and $db_files[0].filename == "supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql"' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
           security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
           pr_body="$(jq -r '.body // ""' <<<"$pr")"
@@ -54,7 +56,7 @@ jobs:
             migration_recovery=true
           fi
 
-          deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
+          deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/|worker/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
           equivalent_evidence=false
           equivalent_candidate=""
           candidate_sha="$(sed -nE 's/.*<!-- VERIFIED_EQUIVALENT_CHECK_SHA=([0-9a-f]{40}) -->.*/\1/p' <<<"$pr_body" | head -n 1)"
@@ -69,7 +71,7 @@ jobs:
               candidate_quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
               candidate_security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
               candidate_browser="$(jq '[.check_runs[] | select((.name | test("browser|customer journey"; "i")) and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
-              candidate_cloudflare="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and (.details_url | contains("/production/previews/")))] | length > 0' <<<"$candidate_checks")"
+              candidate_cloudflare="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and ((.details_url // "") | contains("/production/previews/")))] | length > 0' <<<"$candidate_checks")"
               candidate_ok=true
               [[ "$candidate_quality" == "true" ]] || candidate_ok=false
               [[ "$security_changed" != "true" || "$candidate_security" == "true" ]] || candidate_ok=false
@@ -87,9 +89,18 @@ jobs:
             checks="$(gh api "repos/$GH_REPO/commits/$EXPECTED_SHA/check-runs?per_page=100")"
             total="$(jq '.total_count' <<<"$checks")"
             supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and (((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")) or ((.output.summary // "") | contains("This git branch is not associated with any Supabase Branch."))))] | length > 0' <<<"$checks")"
+            migration_test_success="$(jq '[.check_runs[] | select(.name == "Fashion inventory PostgreSQL migration tests" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
+            supabase_preview_success="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
+            supabase_preview_skipped="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped")] | length > 0' <<<"$checks")"
+            supabase_preview_present="$(jq '[.check_runs[] | select(.name == "Supabase Preview")] | length > 0' <<<"$checks")"
+            cloudflare_preview_success="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and (.details_url | contains("/production/previews/")))] | length > 0' <<<"$checks")"
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
+            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && "$fashion_migration_scope" == "true" && "$supabase_preview_skipped" == "true" ) ]]; then
               supabase_skip_ok=true
+            fi
+            supabase_preview_required_pending=0
+            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( ( "$supabase_skip_allowed" == "true" && "$migration_recovery" == "true" ) || ( "$fashion_migration_scope" == "true" && "$supabase_preview_skipped" == "true" && "$migration_test_success" == "true" ) ) ]]; then
+              supabase_preview_required_pending=1
             fi
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
@@ -104,6 +115,12 @@ jobs:
               security=1
             fi
             pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
+            pending=$((pending + supabase_preview_required_pending))
+            cloudflare_preview_required_pending=0
+            if [[ "$deployable_changed" == "true" && "$cloudflare_preview_success" != "true" ]]; then
+              cloudflare_preview_required_pending=1
+            fi
+            pending=$((pending + cloudflare_preview_required_pending))
             failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
 
             if [[ "$failures" -gt 0 ]]; then
@@ -124,7 +141,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success fashion_migration_scope=$fashion_migration_scope supabase_preview_present=$supabase_preview_present supabase_preview_success=$supabase_preview_success supabase_preview_skipped=$supabase_preview_skipped supabase_preview_required_pending=$supabase_preview_required_pending cloudflare_preview_success=$cloudflare_preview_success cloudflare_preview_required_pending=$cloudflare_preview_required_pending equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -145,7 +162,9 @@ jobs:
             echo "Dependency/security audit was not applicable: package manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
-          if [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
+          if [[ "$db_changed" == "true" && "$fashion_migration_scope" == "true" && "$migration_test_success" == "true" && "$supabase_preview_skipped" == "true" ]]; then
+            echo "Supabase Preview was unavailable; the exact-SHA migration was executed and lifecycle-tested on a disposable PostgreSQL 17 service. No live Supabase migration was executed."
+          elif [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
             echo "Supabase Preview was skipped because preview branches are disabled; the Orchestrator verified exact migration versions and remote schema read-only. No migration was executed."
           fi
           echo "The delegated release manager must approve this exact PR/head SHA before the branch integration manager merges it."

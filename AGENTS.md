@@ -35,7 +35,7 @@ Never expose secrets or customer data. Use synthetic test fixtures. Treat browse
 2. Check for existing work to avoid duplication.
 3. Define one bounded change and acceptance criteria.
 4. Work on a feature branch from current main.
-5. Add regression tests; run available tests/build.
+5. Add regression tests; run available tests/build. For SQL migration PRs, require Supabase Preview or the exact-head disposable PostgreSQL 17 migration/lifecycle test when Supabase Preview is explicitly unavailable; this local test never authorizes applying the migration remotely.
 6. Review diff for data, DB, secret and config changes.
 7. Open/update PR; verify exact workflow runs for the final commit.
 8. Apply the delegated release sequence only for eligible PRs.

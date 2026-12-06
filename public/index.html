@@ -122,6 +122,50 @@
     <div id="categoriesPills" class="categories-pills" role="group" aria-label="Filtrar por categoría">
       <!-- Generado desde STORE_CONFIG.categories -->
     </div>
+
+    <div id="fashionFilters" class="fashion-filters" hidden aria-label="Filtros de moda">
+      <label>
+        <span>Tipo</span>
+        <select id="fashionTypeFilter" class="form-control" data-fashion-filter="type">
+          <option value="all">Todos</option>
+        </select>
+      </label>
+      <label>
+        <span>Marca</span>
+        <select id="fashionBrandFilter" class="form-control" data-fashion-filter="brand">
+          <option value="all">Todas</option>
+        </select>
+      </label>
+      <label>
+        <span>Talla</span>
+        <select id="fashionSizeFilter" class="form-control" data-fashion-filter="size">
+          <option value="all">Todas</option>
+        </select>
+      </label>
+      <label>
+        <span>Condición</span>
+        <select id="fashionConditionFilter" class="form-control" data-fashion-filter="condition">
+          <option value="all">Todas</option>
+        </select>
+      </label>
+      <label>
+        <span>Disponibilidad</span>
+        <select id="fashionAvailabilityFilter" class="form-control" data-fashion-filter="availability">
+          <option value="all">Todas</option>
+          <option value="available">Disponible</option>
+          <option value="out">Agotado</option>
+        </select>
+      </label>
+      <label>
+        <span>Precio desde</span>
+        <input id="fashionPriceMin" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" data-fashion-filter="price-min" placeholder="0">
+      </label>
+      <label>
+        <span>Precio hasta</span>
+        <input id="fashionPriceMax" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" data-fashion-filter="price-max" placeholder="Sin límite">
+      </label>
+      <button type="button" id="clearFashionFilters" class="btn btn-secondary btn-sm">Limpiar filtros</button>
+    </div>
   </section>
 
   <!-- Catálogo Principal de Productos -->
@@ -167,6 +211,7 @@
           </div>
 
           <p id="modalDesc" class="modal-desc">Descripción detallada del producto...</p>
+          <div id="modalFashionMeta" class="fashion-meta" hidden></div>
 
           <!-- Variantes / Tallas / Colores -->
           <div id="modalVariantsSection" class="variants-section" hidden>

@@ -94,7 +94,7 @@ const USERS = {
   'pending@test.com': { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'pending@test.com', password: 'Pending12345', name: 'Pendiente', role: 'pending' }
 };
 
-function createMock() {
+function createMock(mockOptions = {}) {
   const state = {
     products: clone(PRODUCTS),
     categories: [
@@ -195,6 +195,9 @@ function createMock() {
     if (route === '/rest/v1/products' && method === 'GET') {
       const activeOnly = url.searchParams.get('active') === 'eq.true';
       const select = url.searchParams.get('select') || '';
+      if (mockOptions.fashionSchemaMissing && select.includes('fashion_type')) {
+        return respond({ message: 'column products.fashion_type does not exist' }, 400);
+      }
       const withLocations = select.includes('product_locations(');
       const isAdmin = userId === USERS['admin@test.com'].id;
       const rows = state.products
@@ -403,6 +406,18 @@ async function login(win, doc, email, password) {
   const storeMock = createMock();
   const store = await loadPage('public/index.html', storeMock);
   const { win, doc } = store;
+
+  const legacySchemaMock = createMock({ fashionSchemaMissing: true });
+  const legacySchemaStore = await loadPage('public/index.html', legacySchemaMock);
+  await check('el catálogo mantiene compatibilidad cuando la migración de moda no está aplicada', () => {
+    const productQueries = legacySchemaMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'GET');
+    assert.strictEqual(productQueries.length, 2, 'debe intentar el esquema extendido y luego el esquema legacy');
+    assert.ok(productQueries[0].query.get('select').includes('fashion_type'));
+    assert.ok(!productQueries[1].query.get('select').includes('fashion_type'));
+    assert.strictEqual(legacySchemaStore.doc.querySelectorAll('.product-card').length, 3);
+  });
+  legacySchemaStore.dom.window.close();
+
 
   await check('carga sin errores y sin login local', () => {
     assert.deepStrictEqual(store.errors, []);
@@ -673,6 +688,17 @@ async function login(win, doc, email, password) {
   const adminWin = admin.win;
   const adminDoc = admin.doc;
 
+  const legacyAdminMock = createMock({ fashionSchemaMissing: true });
+  const legacyAdmin = await loadPage('public/admin.html', legacyAdminMock);
+  await login(legacyAdmin.win, legacyAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('el panel bloquea el editor de moda y explica la migración pendiente', () => {
+    assert.strictEqual(legacyAdmin.doc.getElementById('fashionSchemaStatus').hidden, false);
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionType').disabled, true);
+    assert.strictEqual(legacyAdmin.doc.querySelectorAll('#adminTableBody tr').length, 3);
+  });
+  legacyAdmin.dom.window.close();
+
+
   await check('muestra el login por correo, sin credenciales demo', () => {
     assert.deepStrictEqual(admin.errors, []);
     assert.ok(adminDoc.getElementById('adminEmail'));
@@ -703,6 +729,43 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('adminLayout').style.display, 'block');
     assert.match(adminDoc.getElementById('adminUserBadge').textContent, /Administrador/);
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
+  });
+
+  await check('bloquea importaciones JSON de moda sin perder variantes ni escribir productos', async () => {
+    const before = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
+    await assert.rejects(
+      adminWin.importProductsToApi([{
+        name: 'Camiseta', fashionType: 'ropa', inventoryPolicy: 'unique_lot',
+        inventoryVariants: [{ id: 'aaaaaaaa-1111-4111-8111-111111111111', label: 'S', size: 'S', stock: 1, active: true }]
+      }]),
+      /inventario de moda por talla\/color/i
+    );
+    const after = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
+    assert.strictEqual(after, before);
+  });
+
+  await check('el editor de moda habilita clasificación y oculta las variantes legacy', () => {
+    const type = adminDoc.getElementById('pFashionType');
+    assert.ok(type, 'falta el selector de tipo de moda');
+    assert.strictEqual(type.disabled, false, 'el esquema simulado debe habilitar el editor');
+    type.value = 'ropa';
+    type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    assert.strictEqual(adminDoc.getElementById('fashionSpecificFields').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, true);
+    assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, true);
+    const stock = adminDoc.getElementById('pStock');
+    const policy = adminDoc.getElementById('pInventoryPolicy');
+    stock.value = '2';
+    stock.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.strictEqual(policy.value, 'unique_lot');
+    assert.strictEqual(policy.disabled, true);
+    stock.value = '3';
+    stock.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.strictEqual(policy.value, 'replenishable');
+    type.value = '';
+    type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, false);
   });
 
   await check('el campo para crear categorías tiene una etiqueta accesible', () => {

@@ -4,7 +4,9 @@
 let currentCategory = 'all';
 let searchQuery = '';
 let selectedVariant = null;
+let selectedVariantId = null;
 let currentModalProduct = null;
+const fashionFilterState = { type: 'all', brand: 'all', size: 'all', condition: 'all', availability: 'all', priceMin: '', priceMax: '' };
 let shareProduct = null;
 let shareLastFocused = null;
 let shareOpenedFromProductModal = false;
@@ -20,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCategoryEvents();
   setupCatalogEvents();
   setupSearchEvents();
+  setupFashionFilterEvents();
   setupModalEvents();
   setupShareEvents();
   window.addEventListener('storage', handleStorageChange);
@@ -179,6 +182,7 @@ function renderProductCard(product) {
       </div>
       <div class="product-info">
         <span class="product-category">${escapeHtml(getCategoryLabel(product.category))}</span>
+        ${product.fashionType ? `<div class="product-fashion-meta"><span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}</div>` : ''}
         <h3 class="product-title">
           <button type="button" class="product-title-btn" data-open="${escapeHtml(product.id)}">${escapeHtml(product.name)}</button>
         </h3>
@@ -215,12 +219,88 @@ function renderCatalogStatus(html) {
   if (container) container.innerHTML = `<div class="catalog-status">${html}</div>`;
 }
 
+function fashionTypeLabel(type) {
+  return ({ ropa: 'Ropa', calzado: 'Calzado', accesorio: 'Accesorios' })[type] || type || '';
+}
+
+function fashionVariantSizes(product) {
+  if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length) {
+    return product.inventoryVariants.map((variant) => variant.size).filter(Boolean);
+  }
+  return product.variants || [];
+}
+
+function fillFashionFilter(select, values, firstLabel) {
+  if (!select) return;
+  const current = select.value || 'all';
+  const unique = Array.from(new Set(values.filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
+  select.innerHTML = `<option value='all'>${escapeHtml(firstLabel)}</option>` + unique.map((value) => `<option value='${escapeHtml(value)}'>${escapeHtml(value)}</option>`).join('');
+  select.value = unique.includes(current) ? current : 'all';
+}
+
+function renderFashionFilters(products) {
+  const section = document.getElementById('fashionFilters');
+  if (!section) return;
+  const fashionProducts = products.filter((product) => product.fashionType);
+  const shouldShow = currentCategory === 'moda' || (currentCategory === 'all' && fashionProducts.length > 0);
+  section.hidden = !shouldShow;
+  if (!shouldShow) return;
+  fillFashionFilter(document.getElementById('fashionTypeFilter'), fashionProducts.map((product) => fashionTypeLabel(product.fashionType)), 'Todos');
+  fillFashionFilter(document.getElementById('fashionBrandFilter'), fashionProducts.map((product) => product.brand), 'Todas');
+  fillFashionFilter(document.getElementById('fashionSizeFilter'), fashionProducts.flatMap(fashionVariantSizes), 'Todas');
+  fillFashionFilter(document.getElementById('fashionConditionFilter'), fashionProducts.map((product) => product.condition), 'Todas');
+  Object.entries({ type: 'fashionTypeFilter', brand: 'fashionBrandFilter', size: 'fashionSizeFilter', condition: 'fashionConditionFilter', availability: 'fashionAvailabilityFilter', priceMin: 'fashionPriceMin', priceMax: 'fashionPriceMax' }).forEach(([key, id]) => {
+    const input = document.getElementById(id);
+    if (input && input.value !== fashionFilterState[key]) input.value = fashionFilterState[key];
+  });
+}
+
+function setupFashionFilterEvents() {
+  const section = document.getElementById('fashionFilters');
+  if (!section) return;
+  section.addEventListener('change', (event) => {
+    const input = event.target.closest('[data-fashion-filter]');
+    if (!input) return;
+    const key = input.getAttribute('data-fashion-filter');
+    const stateKey = key === 'price-min' ? 'priceMin' : (key === 'price-max' ? 'priceMax' : key);
+    fashionFilterState[stateKey] = input.value.trim();
+    renderCatalog();
+  });
+  section.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-fashion-filter="price-min"], [data-fashion-filter="price-max"]');
+    if (!input) return;
+    const key = input.getAttribute('data-fashion-filter') === 'price-min' ? 'priceMin' : 'priceMax';
+    fashionFilterState[key] = input.value.trim();
+    renderCatalog();
+  });
+  document.getElementById('clearFashionFilters')?.addEventListener('click', () => {
+    Object.keys(fashionFilterState).forEach((key) => { fashionFilterState[key] = ['priceMin', 'priceMax'].includes(key) ? '' : 'all'; });
+    renderCatalog();
+  });
+}
+
+function productMatchesFashionFilters(product) {
+  if (currentCategory !== 'moda' && currentCategory !== 'all') return true;
+  if (!product.fashionType) return Object.values(fashionFilterState).every((value) => value === 'all' || value === '');
+  if (fashionFilterState.type !== 'all' && fashionTypeLabel(product.fashionType) !== fashionFilterState.type) return false;
+  if (fashionFilterState.brand !== 'all' && product.brand !== fashionFilterState.brand) return false;
+  if (fashionFilterState.condition !== 'all' && product.condition !== fashionFilterState.condition) return false;
+  if (fashionFilterState.size !== 'all' && !fashionVariantSizes(product).includes(fashionFilterState.size)) return false;
+  if (fashionFilterState.availability === 'available' && !productCanBeOrdered(product)) return false;
+  if (fashionFilterState.availability === 'out' && productCanBeOrdered(product)) return false;
+  if (fashionFilterState.priceMin !== '' && product.price < Number(fashionFilterState.priceMin)) return false;
+  if (fashionFilterState.priceMax !== '' && product.price > Number(fashionFilterState.priceMax)) return false;
+  return true;
+}
+
 function renderCatalog() {
   const container = document.getElementById('productsGrid');
   const countEl = document.getElementById('productsCount');
   if (!container) return;
 
   const products = getCachedProducts().filter((product) => product.active !== false);
+
+  renderFashionFilters(products);
 
   if (products.length === 0 && catalogState === 'loading') {
     renderCatalogStatus(`
@@ -252,17 +332,13 @@ function renderCatalog() {
   const query = searchQuery.toLowerCase();
 
   const filtered = products.filter((product) => {
-    if (currentCategory !== 'all' && product.category !== currentCategory) return false;
+    if (currentCategory === 'moda') {
+      if (product.category !== 'moda' && !product.fashionType) return false;
+    } else if (currentCategory !== 'all' && product.category !== currentCategory) return false;
+    if (!productMatchesFashionFilters(product)) return false;
     if (!query) return true;
-
-    const haystack = [
-      product.name,
-      product.description,
-      getCategoryLabel(product.category),
-      product.variants.join(' '),
-      product.badge || ''
-    ].join(' ').toLowerCase();
-
+    const fashionAttributes = [product.brand || '', product.condition || '', fashionTypeLabel(product.fashionType), ...fashionVariantSizes(product), ...(product.inventoryVariants || []).map((variant) => variant.color || '')];
+    const haystack = [product.name, product.description, getCategoryLabel(product.category), product.variants.join(' '), product.badge || '', ...fashionAttributes].join(' ').toLowerCase();
     return haystack.includes(query);
   });
 
@@ -325,7 +401,9 @@ function setupCatalogEvents() {
     if (addButton) {
       event.stopPropagation();
       if (addButton.disabled) return;
-      addToCart(addButton.getAttribute('data-add'), 1);
+      const product = findProduct(addButton.getAttribute('data-add'));
+      if (product && product.inventoryVariants && product.inventoryVariants.length > 0) openProductModal(product.id);
+      else addToCart(addButton.getAttribute('data-add'), 1);
       return;
     }
 
@@ -394,16 +472,26 @@ function setModalVariants(product) {
   const section = document.getElementById('modalVariantsSection');
   const list = document.getElementById('modalVariantsList');
   if (!section || !list) return;
-
-  if (product.variants.length > 0) {
+  if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length > 0) {
+    const available = product.inventoryVariants.filter((variant) => variant.active && variant.stock > 0);
+    if (!selectedVariantId || !available.some((variant) => variant.id === selectedVariantId)) selectedVariantId = available[0]?.id || null;
+    const selected = available.find((variant) => variant.id === selectedVariantId);
+    selectedVariant = selected ? selected.label : null;
+    const stockEl = document.getElementById('modalStock');
+    if (stockEl) stockEl.textContent = selected ? `${selected.stock} disponibles en esta variante` : 'Todas las variantes están agotadas';
     section.hidden = false;
-    list.innerHTML = product.variants
-      .map((variant, index) => `
-        <button type="button" class="variant-btn${index === 0 ? ' selected' : ''}"
-          data-variant="${escapeHtml(variant)}" aria-pressed="${index === 0}">${escapeHtml(variant)}</button>
-      `)
-      .join('');
+    list.innerHTML = product.inventoryVariants.map((variant) => {
+      const inStock = variant.active && variant.stock > 0;
+      const selectedNow = variant.id === selectedVariantId;
+      const detail = [variant.size, variant.sizeSystem, variant.color].filter(Boolean).join(' · ');
+      return `<button type='button' class='variant-btn${selectedNow ? ' selected' : ''}${inStock ? '' : ' is-unavailable'}' data-variant='${escapeHtml(variant.label)}' data-variant-id='${escapeHtml(variant.id)}' aria-pressed='${selectedNow}' ${inStock ? '' : 'disabled'}><span>${escapeHtml(variant.label)}</span>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}<small>${inStock ? `${variant.stock} disponible(s)` : 'Agotada'}</small></button>`;
+    }).join('');
+  } else if (product.variants.length > 0) {
+    section.hidden = false;
+    list.innerHTML = product.variants.map((variant, index) => `<button type='button' class='variant-btn${index === 0 ? ' selected' : ''}' data-variant='${escapeHtml(variant)}' aria-pressed='${index === 0}'>${escapeHtml(variant)}</button>`).join('');
   } else {
+    selectedVariantId = null;
+    selectedVariant = null;
     section.hidden = true;
     list.innerHTML = '';
   }
@@ -417,6 +505,7 @@ function openProductModal(productId) {
   }
 
   currentModalProduct = product;
+  selectedVariantId = null;
   selectedVariant = product.variants.length > 0 ? product.variants[0] : null;
   currentModalQty = 1;
 
@@ -425,12 +514,19 @@ function openProductModal(productId) {
   document.getElementById('modalPrice').textContent = formatMoney(product.price);
   document.getElementById('modalDesc').textContent = product.description;
   document.getElementById('modalQty').textContent = '1';
+  const fashionMeta = document.getElementById('modalFashionMeta');
+  if (fashionMeta) {
+    const policyLabel = product.inventoryPolicy === 'unique_lot' ? 'Pieza única' : (product.inventoryPolicy === 'replenishable' ? 'Artículo reponible' : '');
+    const details = [product.fashionType ? fashionTypeLabel(product.fashionType) : '', policyLabel, product.brand || '', product.condition || ''].filter(Boolean);
+    fashionMeta.hidden = details.length === 0;
+    fashionMeta.textContent = details.join(' · ');
+  }
 
   const stockEl = document.getElementById('modalStock');
   if (stockEl) {
     const canBeOrdered = productCanBeOrdered(product);
     stockEl.textContent = product.stock > 0
-      ? `${product.stock} disponibles`
+      ? `${product.stock} unidades disponibles`
       : (product.supplierAvailable ? 'Disponible con proveedor' : 'Producto agotado');
     stockEl.className = `modal-stock${canBeOrdered ? '' : ' out'}`;
   }
@@ -463,6 +559,7 @@ function closeProductModal() {
   overlay.setAttribute('aria-hidden', 'true');
   currentModalProduct = null;
   selectedVariant = null;
+  selectedVariantId = null;
   unlockPageScroll();
 
   if (modalLastFocused && typeof modalLastFocused.focus === 'function') {
@@ -485,6 +582,17 @@ function switchModalGalleryImage(url, button) {
 
 function selectVariant(variantName, button) {
   selectedVariant = variantName;
+  selectedVariantId = button?.getAttribute('data-variant-id') || null;
+  if (selectedVariantId && currentModalProduct) {
+    currentModalQty = Math.min(currentModalQty, Math.max(1, productCartLimit(currentModalProduct, selectedVariantId)));
+  }
+  const qtyEl = document.getElementById('modalQty');
+  if (qtyEl) qtyEl.textContent = String(currentModalQty);
+  const stockEl = document.getElementById('modalStock');
+  if (stockEl && currentModalProduct && selectedVariantId) {
+    const variant = currentModalProduct.inventoryVariants.find((item) => item.id === selectedVariantId);
+    stockEl.textContent = variant ? `${variant.stock} disponibles en esta variante` : 'Variante no disponible';
+  }
 
   const buttons = document.querySelectorAll('#modalVariantsList .variant-btn');
   buttons.forEach((item) => {
@@ -495,7 +603,7 @@ function selectVariant(variantName, button) {
 }
 
 function changeModalQty(delta) {
-  const max = currentModalProduct ? Math.max(1, productCartLimit(currentModalProduct)) : 1;
+  const max = currentModalProduct ? Math.max(1, productCartLimit(currentModalProduct, selectedVariantId)) : 1;
   currentModalQty = Math.min(max, Math.max(1, currentModalQty + delta));
 
   const qtyEl = document.getElementById('modalQty');
@@ -503,9 +611,7 @@ function changeModalQty(delta) {
 }
 
 function getProductShareUrl(product) {
-  const url = new URL('/', window.location.origin);
-  url.searchParams.set('product', product.id);
-  return url.toString();
+  return new URL(`/share/${encodeURIComponent(product.id)}`, window.location.origin).toString();
 }
 
 function getProductShareMessage(product, productUrl) {
@@ -644,7 +750,11 @@ function openSharedProductFromUrl(products) {
   if (!productId || productId === lastSharedProductId) return;
 
   const product = products.find((item) => item.id === productId);
-  if (!product) return;
+  if (!product) {
+    if (lastSharedProductId !== productId) showToast('Este artículo ya no está disponible en la tienda');
+    lastSharedProductId = productId;
+    return;
+  }
 
   lastSharedProductId = productId;
   openProductModal(productId);
@@ -657,7 +767,7 @@ function addCurrentModalToCart() {
     return;
   }
 
-  const added = addToCart(currentModalProduct.id, currentModalQty, selectedVariant);
+  const added = addToCart(currentModalProduct.id, currentModalQty, selectedVariant, selectedVariantId);
   if (added) closeProductModal();
 }
 
@@ -692,7 +802,7 @@ function setupModalEvents() {
     if (variantsList) {
       variantsList.addEventListener('click', (event) => {
         const button = event.target.closest('[data-variant]');
-        if (button) selectVariant(button.getAttribute('data-variant'), button);
+        if (button && !button.disabled) selectVariant(button.getAttribute('data-variant'), button);
       });
     }
   }

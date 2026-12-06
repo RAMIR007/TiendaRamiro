@@ -1,0 +1,67 @@
+name: Fashion inventory PostgreSQL migration tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/fashion-inventory*'
+      - 'tests/fixtures/**'
+      - '.github/workflows/fashion-inventory-postgres.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/fashion-inventory*'
+      - 'tests/fixtures/**'
+      - '.github/workflows/fashion-inventory-postgres.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fashion-inventory-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration:
+    name: Fashion inventory PostgreSQL migration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ramirox_migration_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ramirox_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: ramirox_migration_test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Create synthetic Supabase-compatible baseline
+        run: psql -v ON_ERROR_STOP=1 -f tests/fixtures/fashion-inventory-schema.sql
+
+      - name: Apply proposed migration to disposable PostgreSQL 17
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql
+
+      - name: Verify inventory lifecycle, checkout and security contracts
+        run: psql -v ON_ERROR_STOP=1 -f tests/fashion-inventory-lifecycle.integration.sql

@@ -40,6 +40,11 @@ Record PR number, base SHA, current head SHA, current PR merge_commit_sha, chang
 
 Missing, pending, stale or mismatched evidence is not a pass. A skipped check is acceptable only where the workflow and changed-file scope prove the check is not applicable. Narrow migration-source recovery exception: if all changed files are in this exact recovery scope: migration source files, the recovery evidence document, and only these supporting gate files: `.github/agents/release-readiness.agent.md`, `.github/agents/branch-integration-manager.agent.md`, `.github/agents/production-release-manager.agent.md`, `.github/skills/production-release-control/SKILL.md`, and `.github/workflows/protected-production-release.yml`, and every version is already in remote history, the full local/remote version lists match, read-only schema/function/ACL/RLS inspection confirms the final state, Supabase explicitly reports preview branches disabled, and the PR carries `<!-- READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED -->`, the preflight may classify the skipped Preview as `READ_ONLY_REMOTE_STATE_MATCH`. This is not a Preview pass and never authorizes running migrations or making database changes.
 
+### Migration validation fallback
+- For a PR that changes `supabase/` or SQL/migration files, a Supabase Preview success remains preferred.
+- Only for the sole database migration `supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql`, if the Preview check is skipped, require the exact-head `Fashion inventory PostgreSQL migration tests` check to pass on disposable PostgreSQL 17 and require the protected preflight to explicitly accept the exact-file fallback. Any additional/different database change still requires Supabase Preview PASS.
+- A local PostgreSQL pass is not evidence that live Supabase was migrated. Never execute the migration, alter live RPC/SECURITY DEFINER, grants, RLS or records without a separate explicit owner approval.
+
 ### C. Production release authorization
 - Invoke `production-release-manager` after all specialist and CI evidence is available.
 - It returns RELEASE APPROVED or RELEASE BLOCKED for the exact PR/head SHA.

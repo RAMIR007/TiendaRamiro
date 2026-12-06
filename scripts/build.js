@@ -1,56 +1,49 @@
 // scripts/build.js — Verificación previa al despliegue.
-// No compila nada: el sitio es estático y vive en public/.
-// Cloudflare ejecuta `npm run build` (si está configurado) y luego
-// `npx wrangler deploy`, que publica únicamente la carpeta public/.
+// Comprueba los assets estáticos y la ruta dinámica de vistas previas.
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
-const publicDir = path.join(__dirname, '..', 'public');
-
-// Record the build runtime alongside the locked jsdom engine requirement.
-// jsdom is a development dependency; read the lockfile rather than importing it,
-// so production builds remain valid even when devDependencies are omitted.
-const lockfilePath = path.join(__dirname, '..', 'package-lock.json');
-const lockfile = JSON.parse(fs.readFileSync(lockfilePath, 'utf8'));
-const jsdomLock = lockfile.packages?.['node_modules/jsdom'];
-
-if (jsdomLock) {
-  console.log(
-    `Build runtime: Node ${process.version}; jsdom ${jsdomLock.version}; required Node engine: ${jsdomLock.engines?.node || 'not declared'}.`
-  );
-}
-
+const rootDir = path.join(__dirname, '..');
+const publicDir = path.join(rootDir, 'public');
 
 const requiredFiles = [
-  'index.html',
-  'admin.html',
-  'reset-password.html',
-  'robots.txt',
-  'sitemap.xml',
-  '_headers',
-  'css/store.css',
-  'css/admin.css',
-  'js/config.js',
-  'js/utils.js',
-  'js/supabase-config.js',
-  'js/supabase.js',
-  'js/data.js',
-  'js/cart.js',
-  'js/store.js',
-  'js/admin.js',
-  'js/reset-password.js',
-  'img/placeholder-800.webp',
-  'img/placeholder-400.webp',
-  'img/products/p1-1-800.webp'
+  'index.html', 'admin.html', 'reset-password.html', 'robots.txt', 'sitemap.xml',
+  '_headers', 'css/store.css', 'css/admin.css', 'js/config.js', 'js/utils.js',
+  'js/supabase-config.js', 'js/supabase.js', 'js/data.js', 'js/cart.js',
+  'js/store.js', 'js/admin.js', 'js/reset-password.js',
+  'img/placeholder-800.webp', 'img/placeholder-400.webp', 'img/products/p1-1-800.webp'
 ];
 
 const missing = requiredFiles.filter((file) => !fs.existsSync(path.join(publicDir, file)));
+const workerEntry = path.join(rootDir, 'worker', 'index.mjs');
+const wranglerConfig = path.join(rootDir, 'wrangler.jsonc');
+
+if (!fs.existsSync(workerEntry)) missing.push('worker/index.mjs');
+if (!fs.existsSync(wranglerConfig)) missing.push('wrangler.jsonc');
 
 if (missing.length > 0) {
-  console.error('Faltan archivos de producción en public/:');
+  console.error('Faltan archivos necesarios para el despliegue:');
   missing.forEach((file) => console.error(`  - ${file}`));
   process.exit(1);
 }
 
-console.log(`public/ listo para desplegar (${requiredFiles.length} archivos verificados).`);
+const config = fs.readFileSync(wranglerConfig, 'utf8');
+let parsedConfig;
+try {
+  parsedConfig = JSON.parse(config);
+} catch (error) {
+  console.error(`wrangler.jsonc no contiene JSON válido: ${error.message}`);
+  process.exit(1);
+}
+const workerSyntax = spawnSync(process.execPath, ['--check', workerEntry], { stdio: 'inherit' });
+if (workerSyntax.status !== 0) process.exit(workerSyntax.status || 1);
+if (parsedConfig.main !== './worker/index.mjs'
+  || parsedConfig.assets?.binding !== 'ASSETS'
+  || !parsedConfig.assets?.run_worker_first?.includes('/share/*')) {
+  console.error('La configuración de Wrangler no limita el Worker a /share/*.');
+  process.exit(1);
+}
+
+console.log(`public/ listo para desplegar (${requiredFiles.length} archivos verificados); Worker de previews configurado.`);

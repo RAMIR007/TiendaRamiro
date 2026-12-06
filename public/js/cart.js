@@ -29,13 +29,15 @@ function normalizeCart(raw) {
       if (!UUID_PATTERN.test(id) || !Number.isFinite(quantity) || quantity <= 0) return null;
 
       const variant = item.variant ? String(item.variant) : null;
+      const variantId = UUID_PATTERN.test(String(item.variantId || '')) ? String(item.variantId) : null;
       return {
-        key: String(item.key || `${id}__${variant || 'default'}`),
+        key: String(item.key || `${id}__${variantId || variant || 'default'}`),
         id,
         name: String(item.name || ''),
         price: Number(item.price) || 0,
         image: typeof item.image === 'string' ? item.image : '',
         variant,
+        variantId,
         quantity
       };
     })
@@ -58,29 +60,48 @@ function reconcileWithCatalog() {
       const product = byId.get(item.id);
       if (!productCanBeOrdered(product)) return null;
 
-      const available = productCartLimit(product) - (used.get(item.id) || 0);
+      const hasInventoryVariants = Array.isArray(product.inventoryVariants)
+        && product.inventoryVariants.length > 0;
+      let variant = item.variant;
+      let variantId = null;
+      let limitKey = product.id;
+      let availableStock = productCartLimit(product);
+
+      if (hasInventoryVariants) {
+        const selected = product.inventoryVariants.find((candidate) =>
+          candidate.id === item.variantId && candidate.active && candidate.stock > 0
+        );
+        if (!selected) return null;
+        variant = selected.label;
+        variantId = selected.id;
+        limitKey = `${product.id}__${selected.id}`;
+        availableStock = selected.stock;
+      } else {
+        variant = product.variants.includes(item.variant)
+          ? item.variant
+          : (product.variants[0] || null);
+      }
+
+      const available = availableStock - (used.get(limitKey) || 0);
       if (available <= 0) return null;
 
       const quantity = Math.min(item.quantity, available);
-      used.set(item.id, (used.get(item.id) || 0) + quantity);
-
-      const variant = product.variants.includes(item.variant)
-        ? item.variant
-        : (product.variants[0] || null);
+      used.set(limitKey, (used.get(limitKey) || 0) + quantity);
 
       return {
-        key: `${product.id}__${variant || 'default'}`,
+        key: `${product.id}__${variantId || variant || 'default'}`,
         id: product.id,
         name: product.name,
         price: product.price,
         image: product.images[0],
         variant,
+        variantId,
         quantity
       };
     })
     .filter(Boolean);
 
-  // Dos variantes antiguas pueden colapsar en la misma clave: se suman.
+  // Si varias entradas antiguas convergen en la misma variante, se agrupan.
   const merged = [];
   reconciled.forEach((item) => {
     const existing = merged.find((candidate) => candidate.key === item.key);
@@ -91,18 +112,7 @@ function reconcileWithCatalog() {
     }
   });
 
-  // Último recorte por producto: la suma de variantes respeta el límite de compra.
-  const limitById = new Map(products.map((product) => [product.id, productCartLimit(product)]));
-  const usedAfterMerge = new Map();
-
-  cart = merged.filter((item) => {
-    const available = limitById.get(item.id) - (usedAfterMerge.get(item.id) || 0);
-    if (available <= 0) return false;
-
-    item.quantity = Math.min(item.quantity, available);
-    usedAfterMerge.set(item.id, (usedAfterMerge.get(item.id) || 0) + item.quantity);
-    return true;
-  });
+  cart = merged;
 }
 
 // Se llama desde store.js después de refrescar el catálogo.
@@ -154,7 +164,7 @@ function findProduct(productId) {
   return getCachedProducts().find((product) => product.id === productId) || null;
 }
 
-function addToCart(productId, quantity = 1, variant = null) {
+function addToCart(productId, quantity = 1, variant = null, variantId = null) {
   const product = findProduct(productId);
 
   if (!product) {
@@ -168,21 +178,35 @@ function addToCart(productId, quantity = 1, variant = null) {
   }
 
   const wanted = Math.max(1, Math.floor(Number(quantity) || 1));
+  const hasInventoryVariants = Array.isArray(product.inventoryVariants)
+    && product.inventoryVariants.length > 0;
+  const selectedInventoryVariant = hasInventoryVariants
+    ? product.inventoryVariants.find((candidate) =>
+      candidate.id === variantId && candidate.active && candidate.stock > 0
+    )
+    : null;
+
+  if (hasInventoryVariants && !selectedInventoryVariant) {
+    showToast('Selecciona una talla o variante disponible');
+    return false;
+  }
+
+  const chosenVariant = selectedInventoryVariant
+    ? selectedInventoryVariant.label
+    : (product.variants.includes(variant) ? variant : (product.variants[0] || null));
+  const chosenVariantId = selectedInventoryVariant ? selectedInventoryVariant.id : null;
+  const key = `${product.id}__${chosenVariantId || chosenVariant || 'default'}`;
   const inCart = cart
-    .filter((item) => item.id === productId)
+    .filter((item) => item.id === productId && (hasInventoryVariants ? item.variantId === chosenVariantId : true))
     .reduce((total, item) => total + item.quantity, 0);
-  const available = productCartLimit(product) - inCart;
+  const available = productCartLimit(product, chosenVariantId) - inCart;
 
   if (available <= 0) {
-    showToast(`Ya tienes todo el stock disponible de "${product.name}"`);
+    showToast(`Ya tienes todo el stock disponible de "${product.name}" en esa variante`);
     return false;
   }
 
   const added = Math.min(wanted, available);
-  const chosenVariant = product.variants.includes(variant)
-    ? variant
-    : (product.variants[0] || null);
-  const key = `${product.id}__${chosenVariant || 'default'}`;
   const existing = cart.find((item) => item.key === key);
 
   if (existing) {
@@ -195,6 +219,7 @@ function addToCart(productId, quantity = 1, variant = null) {
       price: product.price,
       image: product.images[0],
       variant: chosenVariant,
+      variantId: chosenVariantId,
       quantity: added
     });
   }
@@ -221,9 +246,11 @@ function updateCartItemQty(cartKey, delta) {
   }
 
   const otherLines = cart
-    .filter((candidate) => candidate.id === item.id && candidate.key !== cartKey)
+    .filter((candidate) => candidate.id === item.id
+      && candidate.key !== cartKey
+      && (item.variantId ? candidate.variantId === item.variantId : true))
     .reduce((total, candidate) => total + candidate.quantity, 0);
-  const maxForLine = Math.max(0, productCartLimit(product) - otherLines);
+  const maxForLine = Math.max(0, productCartLimit(product, item.variantId) - otherLines);
   const nextQuantity = Math.max(0, Math.min(maxForLine, item.quantity + delta));
 
   if (nextQuantity === 0) {
@@ -651,11 +678,15 @@ async function checkoutWhatsApp() {
         notes: data.notes,
         deliveryMethod: data.deliveryMethod,
         sellerCode: data.sellerCode,
-        items: cart.map((item) => ({
-          product_id: item.id,
-          variant: item.variant,
-          quantity: item.quantity
-        }))
+        items: cart.map((item) => {
+          const payload = {
+            product_id: item.id,
+            variant: item.variant,
+            quantity: item.quantity
+          };
+          if (item.variantId) payload.variant_id = item.variantId;
+          return payload;
+        })
       });
 
       totalCents = result.totalCents;
