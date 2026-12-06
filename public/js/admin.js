@@ -467,6 +467,7 @@ function renderAdminTable() {
     const lowStock = !outOfStock && product.stock > 0 && product.stock <= 3;
     const stockClass = outOfStock ? 'out' : (lowStock ? 'low' : '');
     const inactive = product.active === false;
+    const retired = Boolean(product.retiredAt);
     const badgeText = inferAutomaticBadge(product) || product.badge || '';
     const name = escapeHtml(product.name);
     const id = escapeHtml(product.id);
@@ -495,7 +496,7 @@ function renderAdminTable() {
               <strong>${name}</strong>
               <div class="table-id">${escapeHtml(getCategoryLabel(product.category))} · ${id.slice(0, 8)}</div>
               ${badgeText ? `<span class="state-pill">${escapeHtml(badgeText)}</span>` : ''}
-              ${inactive ? '<span class="state-pill">Inactivo</span>' : ''}
+              ${retired ? `<span class="state-pill" title="${escapeHtml(product.retirementReason || 'Retirada del catálogo')}">Retirado</span>` : (inactive ? '<span class="state-pill">Inactivo</span>' : '')}
             </div>
           </div>
         </td>
