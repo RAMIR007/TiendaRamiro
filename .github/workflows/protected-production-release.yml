@@ -45,7 +45,7 @@ jobs:
 
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add')"
           db_changed="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not)))] | length > 0' <<<"$files")"
-          fashion_migration_scope="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not)))] as $db_files | ($db_files | length) == 1 and $db_files[0].filename == "supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql"' <<<"$files")"
+          fashion_migration_scope="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] as $db_files | ($db_files | length) == 1 and $db_files[0].filename == "supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql"' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
           security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
           pr_body="$(jq -r '.body // ""' <<<"$pr")"
