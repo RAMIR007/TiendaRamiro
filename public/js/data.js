@@ -18,15 +18,19 @@ function normalizeProduct(raw) {
   if (!UUID_PATTERN.test(id) || !name) return null;
 
   const price = Number(raw.price);
-  const inventoryVariants = (Array.isArray(raw.product_variants) ? raw.product_variants : [])
+  const rawInventoryVariants = Array.isArray(raw.product_variants)
+    ? raw.product_variants
+    : (Array.isArray(raw.inventoryVariants) ? raw.inventoryVariants : []);
+  const inventoryVariants = rawInventoryVariants
     .map((variant) => ({
       id: String(variant.id || ''),
       sku: typeof variant.sku === 'string' ? variant.sku : null,
       label: String(variant.label || '').trim(),
       size: typeof variant.size === 'string' ? variant.size.trim() : null,
-      sizeSystem: typeof variant.size_system === 'string' ? variant.size_system.trim() : null,
+      sizeSystem: typeof (variant.size_system ?? variant.sizeSystem) === 'string'
+        ? String(variant.size_system ?? variant.sizeSystem).trim() : null,
       color: typeof variant.color === 'string' ? variant.color.trim() : null,
-      initialStock: Math.max(0, Math.floor(Number(variant.initial_stock) || 0)),
+      initialStock: Math.max(0, Math.floor(Number(variant.initial_stock ?? variant.initialStock) || 0)),
       stock: Math.max(0, Math.floor(Number(variant.stock) || 0)),
       active: variant.active !== false
     }))
@@ -57,7 +61,12 @@ function normalizeProduct(raw) {
   const commission = Number(raw.commissionPercent);
   const commissionFixed = Number(raw.commissionFixed);
   const commissionType = raw.commissionType === 'amount' ? 'amount' : 'percent';
-  const createdAt = typeof raw.created_at === 'string' ? raw.created_at : null;
+  const createdAt = typeof (raw.created_at ?? raw.createdAt) === 'string' ? (raw.created_at ?? raw.createdAt) : null;
+  const fashionType = raw.fashion_type ?? raw.fashionType;
+  const inventoryPolicy = raw.inventory_policy ?? raw.inventoryPolicy;
+  const initialStockTotalRaw = raw.initial_stock_total ?? raw.initialStockTotal;
+  const retiredAt = raw.retired_at ?? raw.retiredAt;
+  const retirementReason = raw.retirement_reason ?? raw.retirementReason;
 
   return {
     id,
@@ -70,16 +79,16 @@ function normalizeProduct(raw) {
     description: typeof raw.description === 'string' ? raw.description.trim() : '',
     images: images.length > 0 ? images : [PRODUCT_PLACEHOLDER_IMAGE],
     variants,
-    fashionType: ['ropa', 'calzado', 'accesorio'].includes(raw.fashion_type) ? raw.fashion_type : null,
+    fashionType: ['ropa', 'calzado', 'accesorio'].includes(fashionType) ? fashionType : null,
     brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : null,
     condition: ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(raw.condition) ? raw.condition : null,
-    inventoryPolicy: ['unique_lot', 'replenishable'].includes(raw.inventory_policy) ? raw.inventory_policy : null,
-    initialStockTotal: raw.initial_stock_total !== null && raw.initial_stock_total !== undefined
-      && Number.isInteger(Number(raw.initial_stock_total)) && Number(raw.initial_stock_total) >= 0
-      ? Number(raw.initial_stock_total)
+    inventoryPolicy: ['unique_lot', 'replenishable'].includes(inventoryPolicy) ? inventoryPolicy : null,
+    initialStockTotal: initialStockTotalRaw !== null && initialStockTotalRaw !== undefined
+      && Number.isInteger(Number(initialStockTotalRaw)) && Number(initialStockTotalRaw) >= 0
+      ? Number(initialStockTotalRaw)
       : null,
-    retiredAt: typeof raw.retired_at === 'string' ? raw.retired_at : null,
-    retirementReason: typeof raw.retirement_reason === 'string' ? raw.retirement_reason : null,
+    retiredAt: typeof retiredAt === 'string' ? retiredAt : null,
+    retirementReason: typeof retirementReason === 'string' ? retirementReason : null,
     inventoryVariants,
     active: raw.active !== false,
     createdAt,
