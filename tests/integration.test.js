@@ -740,6 +740,15 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('fashionSpecificFields').hidden, false);
     assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, true);
     assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, true);
+    const stock = adminDoc.getElementById('pStock');
+    const policy = adminDoc.getElementById('pInventoryPolicy');
+    stock.value = '2';
+    stock.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.strictEqual(policy.value, 'unique_lot');
+    assert.strictEqual(policy.disabled, true);
+    stock.value = '3';
+    stock.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.strictEqual(policy.value, 'replenishable');
     type.value = '';
     type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
     assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, false);
