@@ -544,21 +544,21 @@ async function login(win, doc, email, password) {
     assert.ok(doc.getElementById('clientName').classList.contains('invalid'));
   });
 
-  await check('rechaza un billete que no cubre producto y mensajería antes de crear el pedido', async () => {
+  await check('no calcula mensajería ni bloquea el checkout por una tarifa pendiente de acuerdo', async () => {
     doc.getElementById('clientName').value = 'María López';
     doc.getElementById('clientPhone').value = '+53 5838 2989';
     doc.getElementById('clientMunicipality').value = 'Playa';
     doc.getElementById('clientAddress').value = 'Calle 23, número 12';
     doc.getElementById('clientReference').value = 'Frente al parque';
     doc.getElementById('clientTimeRange').value = 'Tarde (15:00 — 19:00)';
-    doc.getElementById('clientPaymentNote').value = '397';
+    doc.getElementById('clientPaymentNote').value = '1';
 
-    submit(doc.getElementById('checkoutForm'));
-    await tick(50);
-
+    const validation = win.validateCheckout();
+    assert.strictEqual(validation.ok, true);
+    assert.strictEqual(validation.paysWith, 1);
+    assert.strictEqual(doc.getElementById('clientPaymentNote').classList.contains('invalid'), false);
     assert.strictEqual(storeMock.state.lastOrderPayload, null);
-    assert.ok(doc.getElementById('clientPaymentNote').classList.contains('invalid'));
-    assert.match(doc.getElementById('clientPaymentNoteError').textContent, /398/);
+    assert.strictEqual(win.eval('typeof STORE_CONFIG.deliveryPrice'), 'undefined');
   });
 
   await check('crea el pedido en Supabase, limpia el carrito y abre WhatsApp', async () => {
@@ -609,12 +609,14 @@ async function login(win, doc, email, password) {
     assert.ok(voucher.includes('Punto de referencia: Frente al parque'));
     assert.ok(voucher.includes('Teléfono fijo en caso de tener: —'));
     assert.ok(voucher.includes('Subtotal de productos (confirmado por el servidor): $395 USD'));
-    assert.ok(voucher.includes('Mensajería (estimación local; confirmar con la tienda): $2 USD'));
-    assert.ok(voucher.includes('Total estimado (subtotal confirmado + mensajería estimada): $397 USD'));
+    assert.ok(voucher.includes('Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.'));
+    assert.ok(voucher.includes('El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.'));
+    assert.ok(voucher.includes('Billete previsto por el cliente: $500 USD'));
+    assert.ok(!voucher.includes('Total estimado (subtotal confirmado + mensajería estimada)'));
+    assert.ok(!voucher.includes('Vuelto estimado:'));
     assert.ok(voucher.includes('Forma de pago: Efectivo'));
-    assert.ok(voucher.includes('Vuelto estimado: $103 USD'));
     assert.ok(!voucher.includes('Precio del producto:'));
-    assert.ok(voucher.includes('La mensajería es obligatoria pagarla aunque el cliente no se quede con el producto.'));
+    assert.ok(!voucher.includes('La mensajería es obligatoria pagarla aunque el cliente no se quede con el producto.'));
   });
 
   await check('genera el vale de recogida con sus campos y sin datos de mensajería', async () => {
@@ -625,17 +627,10 @@ async function login(win, doc, email, password) {
     doc.getElementById('clientName').value = 'Carlos Pérez';
     doc.getElementById('clientPhone').value = '5358382989';
     doc.getElementById('clientTimeRange').value = 'Mañana (9:00 — 12:00)';
-    doc.getElementById('clientPaymentNote').value = '27';
+    doc.getElementById('clientPaymentNote').value = '';
     storeMock.state.orderResponseOverride = null;
     storeMock.state.lastOrderPayload = null;
 
-    submit(doc.getElementById('checkoutForm'));
-    await tick(50);
-    assert.strictEqual(storeMock.state.lastOrderPayload, null);
-    assert.ok(doc.getElementById('clientPaymentNote').classList.contains('invalid'));
-    assert.match(doc.getElementById('clientPaymentNoteError').textContent, /28/);
-
-    doc.getElementById('clientPaymentNote').value = '30';
     submit(doc.getElementById('checkoutForm'));
     await tick(260);
 
