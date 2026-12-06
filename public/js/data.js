@@ -67,6 +67,9 @@ function normalizeProduct(raw) {
   const initialStockTotalRaw = raw.initial_stock_total ?? raw.initialStockTotal;
   const retiredAt = raw.retired_at ?? raw.retiredAt;
   const retirementReason = raw.retirement_reason ?? raw.retirementReason;
+  const supplierCity = raw.supplier_city ?? raw.supplierCity;
+  const supplierMunicipality = raw.supplier_municipality ?? raw.supplierMunicipality;
+  const supplierAddress = raw.supplier_address ?? raw.supplierAddress;
 
   return {
     id,
@@ -104,14 +107,14 @@ function normalizeProduct(raw) {
     supplier: typeof raw.supplier === 'string' && raw.supplier.trim()
       ? raw.supplier.trim()
       : null,
-    supplierCity: typeof raw.supplier_city === 'string' && raw.supplier_city.trim()
-      ? raw.supplier_city.trim()
+    supplierCity: typeof supplierCity === 'string' && supplierCity.trim()
+      ? supplierCity.trim()
       : null,
-    supplierMunicipality: typeof raw.supplier_municipality === 'string' && raw.supplier_municipality.trim()
-      ? raw.supplier_municipality.trim()
+    supplierMunicipality: typeof supplierMunicipality === 'string' && supplierMunicipality.trim()
+      ? supplierMunicipality.trim()
       : null,
-    supplierAddress: typeof raw.supplier_address === 'string' && raw.supplier_address.trim()
-      ? raw.supplier_address.trim()
+    supplierAddress: typeof supplierAddress === 'string' && supplierAddress.trim()
+      ? supplierAddress.trim()
       : null
   };
 }
@@ -140,6 +143,19 @@ function productCartLimit(product, variantId = null) {
 function normalizeProducts(list) {
   if (!Array.isArray(list)) return [];
   return list.map(normalizeProduct).filter(Boolean);
+}
+
+// Detecta exportaciones de moda que el importador JSON legacy todavía no puede
+// reconstruir sin perder variantes, política e inventario por talla/color.
+function containsFashionInventoryData(list) {
+  if (!Array.isArray(list)) return false;
+  return list.some((product) => {
+    if (!product || typeof product !== 'object') return false;
+    const fashionType = product.fashion_type ?? product.fashionType;
+    const inventoryPolicy = product.inventory_policy ?? product.inventoryPolicy;
+    const variants = product.product_variants ?? product.inventoryVariants;
+    return Boolean(fashionType || inventoryPolicy || (Array.isArray(variants) && variants.length > 0));
+  });
 }
 
 // Última copia válida del catálogo (puede estar vacía en la primera visita).
