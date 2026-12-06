@@ -24,7 +24,7 @@ Cuando el stock disponible de todas sus variantes llega a cero:
 Cuando el stock llega a cero:
 - No eliminar el producto ni su ficha administrativa.
 - Mantenerlo como agotado/no comprable, con estado claro en la tienda según el comportamiento de catálogo que se apruebe.
-- Permitir reponer stock en el futuro y volver a publicarlo sin recrear el artículo ni perder su historial.
+- Permitir reponer stock en el futuro y volver a publicarlo sin recrear el producto ni perder su historial.
 - No mostrar variantes agotadas como disponibles.
 
 ## Variantes
@@ -55,6 +55,40 @@ Marca, tipo, talla, sistema de tallas, color y demás atributos se mantienen seg
 - La política única/reponible debe ser explícita y persistente; no derivarla del stock vivo después de publicar.
 - Preferir retirada lógica/archivado a borrado físico para conservar referencias de pedidos, líneas, auditoría y analítica.
 - Cualquier campo, tabla, índice, trigger, RPC, política RLS o migración necesaria se presenta primero como propuesta separada. No ejecutar ni aplicar cambios de esquema en esta fase.
+
+## Modelo actual verificado (Supabase, lectura 2026-12-06)
+La tabla `public.products` contiene `id`, `name`, `category`, `price_cents`, `stock`, `badge`, `description`, `images`, `variants` (arreglo de texto), `active`, `created_at`, `updated_at` y `supplier_available`. No existen actualmente columnas para marca, condición, tipo de artículo, política único/reponible, stock inicial ni fecha/motivo de retirada. Tampoco existe una tabla relacional de variantes con stock por talla/color.
+
+La función remota `private.create_order` (firmas de 7 y 8 argumentos) bloquea la fila de producto, comprueba `active`, valida el texto de variante, comprueba stock general o disponibilidad de proveedor, guarda una instantánea de nombre/variante/precio/cantidad en `order_items` y descuenta `products.stock`. **No** mantiene inventario por variante ni desactiva/archiva automáticamente un producto cuando el stock llega a cero.
+
+La FK `order_items.product_id → products.id` utiliza `ON DELETE SET NULL`. Las líneas de pedido conservan instantáneas propias de nombre, variante, precio, cantidad, coste y comisión; sin embargo, borrar físicamente el producto elimina el vínculo relacional desde la línea histórica. Por eso, para piezas únicas se recomienda retirada lógica, no borrado físico.
+
+## Propuesta técnica compatible (no aplicada)
+### Campos en `products`
+- `fashion_type`: ropa, calzado o accesorio.
+- `brand`: marca confirmada por quien publica.
+- `condition`: conservar los tres valores exactos visibles: `Nuevo con etiquetas`, `Nuevo`, `Como nuevo`.
+- `inventory_policy`: `unique_lot` o `replenishable`; se fija al publicar y no cambia cuando baja el stock.
+- `initial_stock_total`: fotografía inmutable de la cantidad inicial total al publicar; en artículos con variantes equivale a la suma inicial de sus variantes.
+- `retired_at` y `retirement_reason`: auditoría de retirada de lotes únicos agotados.
+
+### Tabla propuesta `product_variants`
+- `id`, `product_id`, SKU opcional, talla opcional, sistema de tallas opcional, color, cantidad inicial, stock actual y estado.
+- Accesorios sin talla siguen siendo válidos.
+- El stock de cada combinación talla/color es independiente. El stock general del producto, si se conserva por compatibilidad, debe ser la suma de sus variantes y no una segunda fuente editable.
+
+### Reglas de servidor que habrá que diseñar
+- Para artículos sin variantes, validar y descontar `products.stock` como hoy.
+- Para artículos con variantes, recibir un identificador de variante, bloquear la fila de esa variante, validar su stock y descontarlo dentro de la misma transacción.
+- Al agotarse una variante, marcar solo esa variante como no disponible.
+- Si `inventory_policy = unique_lot` y todas las variantes (o el stock general) llegan a cero, desactivar y archivar el producto en la misma transacción del pedido.
+- Si `inventory_policy = replenishable`, conservar la ficha como agotada/no comprable y permitir reposición futura sin recrear el producto.
+- No permitir disponibilidad de proveedor para un lote declarado único.
+- Mantener `order_items.variant` como instantánea legible de talla/color; cualquier nueva referencia `variant_id` debe ser nullable y preservar la línea histórica si la variante se archiva.
+- La retirada debe propagarse a catálogo, búsqueda, filtros, feed, sitemap y vistas sociales. Las cachés de piezas únicas no pueden seguir sirviendo metadatos después de la retirada.
+
+### Límite de autorización
+Esta propuesta no autoriza SQL, migraciones, cambios de esquema, RPC, SECURITY DEFINER, grants, RLS ni modificación de inventario real. Cada cambio de base de datos se presentará como una operación concreta para aprobación separada. Hasta entonces, la sección de moda no debe simular control de stock por talla/color.
 
 ## Pruebas de aceptación
 1. Producto con 1 unidad inicial: se retira de la tienda al venderse la última unidad.
