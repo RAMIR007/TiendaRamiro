@@ -28,7 +28,7 @@ Invoke after technical review and CI complete for any PR proposed for `main`, an
 2. Confirm repository is exactly `RAMIR007/TiendaRamiro`, PR is open, targets `main`, is not a draft, and has no unresolved conflict.
 3. Require `release-readiness` verdict `READY` for the exact current head SHA. `NEEDS MANUAL VALIDATION` is not an approval.
 4. Require successful exact-SHA quality tests/build. Require dependency vulnerability audit when package.json, package-lock.json, or Dependabot configuration changes. Workflow changes require a separate qa-security review; the npm audit is not a substitute for workflow security review. Require browser/customer journey checks for storefront/customer-facing changes. Missing, skipped without an explicitly justified non-applicability, pending, stale or mismatched applicable checks are not passes.
-5. Require `cloudflare-release-verifier` to identify exact-SHA Preview/build evidence for deployable changes and determine whether merge to `main` triggers production deployment. For docs/agent/Skill/read-only-CI-only PRs with no deployable paths and no Workers Builds check on the exact SHA, accept an explicit NOT APPLICABLE verdict (not PASS), with post-merge verification of whether a deployment occurred. The target and consequence must be unambiguous.
+5. Require `cloudflare-release-verifier` to identify exact-SHA Preview/build evidence for deployable changes. A Preview check may be NOT APPLICABLE for docs/agent/Skill/read-only-CI-only PRs with no deployable paths and no Workers Builds check on the PR SHA. However, a merge to `main` has been observed to trigger a Cloudflare production Workers Build even for docs-only PRs. Every RELEASE APPROVED verdict must explicitly cover that automatic production build/deployment consequence and require post-merge build ID, merge SHA, status and Version ID verification.
 6. Require `qa-security` review for authentication, authorization, customer data, Supabase, SQL/RLS/RPC, secrets, Worker routing, dependencies or deployment changes.
 7. Inspect the complete diff. Any change listed under the delegated-authority exclusions is an automatic `RELEASE BLOCKED`; do not attempt to authorize it.
 8. Require rollback/recovery notes proportionate to the change. Do not authorize irreversible data or schema operations.
@@ -37,7 +37,7 @@ Invoke after technical review and CI complete for any PR proposed for `main`, an
 
 ## Decision authority
 Return exactly one of:
-- `RELEASE APPROVED`: all evidence passes for the exact PR number and head SHA. Explicitly state that the approval covers merging that PR and only the automatic Cloudflare production deployment triggered by that merge.
+- `RELEASE APPROVED`: all evidence passes for the exact PR number and head SHA. Explicitly state that the approval covers merging that PR and the automatic Cloudflare production Workers Build/deployment consequence on `main`. The post-merge build and Version ID must be verified before declaring RELEASED.
 - `RELEASE BLOCKED`: list the blocking evidence and why the delegated authority does not cover the requested operation.
 
 Do not use a generic `READY` label as release authorization. Include PR number, exact head SHA, main SHA, checks/run IDs, specialist verdicts, Cloudflare trigger/target, changed-file risk review, rollback notes and approval timestamp.
@@ -47,8 +47,8 @@ Stop if any required check is failing, pending, skipped without valid justificat
 
 ## After merge/release
 The `branch-integration-manager` performs the merge and verifies the new main SHA. This agent then coordinates:
-1. Verify whether Cloudflare automatically deployed the merged SHA; do not start a duplicate manual deployment.
-2. Verify deployment/version identity against the merged SHA.
+1. Verify the Cloudflare production Workers Build triggered by the merge, including exact merge SHA, build ID and result; do not start a duplicate manual deployment.
+2. Verify Version ID and whether it is the live production version. A build success alone does not prove live deployment.
 3. Run read-only public smoke checks and safe browser checks only against preview/non-production targets.
 4. If checks fail, stop further release activity and report impact plus rollback options. Rollback still requires explicit owner authorization.
 5. Record PR, source SHA, merge SHA, approval evidence, CI run IDs, Cloudflare build/version, smoke results and timestamp.
