@@ -678,12 +678,15 @@ async function checkoutWhatsApp() {
         notes: data.notes,
         deliveryMethod: data.deliveryMethod,
         sellerCode: data.sellerCode,
-        items: cart.map((item) => ({
-          product_id: item.id,
-          variant: item.variant,
-          variant_id: item.variantId || null,
-          quantity: item.quantity
-        }))
+        items: cart.map((item) => {
+          const payload = {
+            product_id: item.id,
+            variant: item.variant,
+            quantity: item.quantity
+          };
+          if (item.variantId) payload.variant_id = item.variantId;
+          return payload;
+        })
       });
 
       totalCents = result.totalCents;
