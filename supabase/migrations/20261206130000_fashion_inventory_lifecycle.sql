@@ -299,7 +299,7 @@ declare
   v_variant_stock integer;
 begin
   if old.inventory_policy is not null then
-    select count(*), coalesce(sum(stock), 0)
+    select count(*), coalesce(sum(case when active then stock else 0 end), 0)
       into v_variant_count, v_variant_stock
     from public.product_variants
     where product_id = old.id;
