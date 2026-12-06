@@ -41,8 +41,10 @@ function renderProductPage(product, requestUrl) {
   const title = cleanText(product.name, 120) || "Producto";
   const description = cleanText(product.description, 160);
   const price = formatPrice(product.price_cents);
-  const inStock = Number(product.stock) > 0;
-  const availability = inStock ? "Disponible" : "Agotado";
+  const inStock = Number(product.stock) > 0 || product.supplier_available === true;
+  const availability = Number(product.stock) > 0
+    ? "Disponible"
+    : (product.supplier_available === true ? "Disponible con proveedor" : "Agotado");
   const socialDescription = [
     description,
     price ? `Precio: $${price} USD` : "",
@@ -140,7 +142,7 @@ async function getProduct(productId, env, origin) {
   const endpoint = new URL(`${baseUrl}/rest/v1/products`);
   endpoint.searchParams.set("id", `eq.${productId}`);
   endpoint.searchParams.set("active", "eq.true");
-  endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,inventory_policy");
+  endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,inventory_policy");
   endpoint.searchParams.set("limit", "1");
 
   const requestOptions = {
@@ -156,7 +158,7 @@ async function getProduct(productId, env, origin) {
     if (!missingFashionFields) throw new Error(`Catalog request failed: ${response.status}`);
 
     // Backward-compatible mode until the separately approved Supabase migration is applied.
-    endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,active");
+    endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,active");
     response = await fetch(endpoint.toString(), requestOptions);
     if (!response.ok) throw new Error(`Legacy catalog request failed: ${response.status}`);
   }
@@ -174,11 +176,11 @@ export default {
     if (!url.pathname.startsWith("/share/")) return env.ASSETS.fetch(request);
 
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+      return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } });
     }
 
     const productId = url.pathname.slice("/share/".length);
-    if (!PRODUCT_ID_PATTERN.test(productId)) return new Response("Not Found", { status: 404 });
+    if (!PRODUCT_ID_PATTERN.test(productId)) return new Response("Not Found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
     try {
       const product = await getProduct(productId, env, url.origin);
