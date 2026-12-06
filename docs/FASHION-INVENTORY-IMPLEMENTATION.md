@@ -14,7 +14,7 @@
 - Publicar moda exige `fashion_type`, `condition`, `initial_stock_total` y una política fija.
 - `unique_lot` requiere 1–2 piezas iniciales; `replenishable` requiere más de 2.
 - El inventario por talla/color vive en `product_variants`. Cada fila representa una combinación comprable; `label` se copia a `order_items.variant` como instantánea histórica.
-- `products.stock` se sincroniza como suma del stock de variantes; no debe editarse como segunda fuente de verdad.
+- `products.stock` se sincroniza como suma del stock de variantes activas; no debe editarse como segunda fuente de verdad. Una variante inactiva no aporta disponibilidad pública.
 - Las cantidades iniciales y la política no pueden cambiar tras publicar. Las variantes se desactivan, no se borran.
 - Los accesorios sin talla siguen siendo válidos: se puede crear una variante sin `size` ni `size_system`, usando una etiqueta descriptiva.
 
