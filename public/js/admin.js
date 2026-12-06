@@ -666,7 +666,15 @@ function updateFashionInventoryTotals() {
   if (stockInput) stockInput.disabled = hasVariants || (published && existing.inventoryPolicy === 'unique_lot')
     || (Boolean(document.getElementById('pSupplierAvailable')?.checked) && !fashionType);
   const policy = document.getElementById('pInventoryPolicy');
-  if (policy && published) { policy.value = existing.inventoryPolicy; policy.disabled = true; }
+  if (policy && published) {
+    policy.value = existing.inventoryPolicy;
+    policy.disabled = true;
+  } else if (policy) {
+    policy.value = initialTotal >= 1 && initialTotal <= 2
+      ? 'unique_lot'
+      : (initialTotal > 2 ? 'replenishable' : '');
+    policy.disabled = true;
+  }
   const addButton = document.getElementById('addFashionVariantBtn');
   if (addButton) addButton.hidden = published;
   const activeRow = document.getElementById('fashionActiveRow');
