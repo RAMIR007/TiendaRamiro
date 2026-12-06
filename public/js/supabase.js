@@ -626,7 +626,7 @@ async function deleteProductInApi(productId) {
   });
 }
 
-async function retireFashionProductInApi(productId, reason = 'manual_retirement') {
+async function retireFashionProductInApi(productId, reason = 'manual_retirement', existing = null) {
   if (!fashionSchemaAvailable) {
     throw new SupabaseError('No se puede retirar una ficha de moda hasta que el esquema esté disponible.', 409, null);
   }
@@ -636,8 +636,8 @@ async function retireFashionProductInApi(productId, reason = 'manual_retirement'
     token,
     body: {
       active: false,
-      retired_at: new Date().toISOString(),
-      retirement_reason: reason
+      retired_at: existing?.retiredAt || new Date().toISOString(),
+      retirement_reason: existing?.retirementReason || reason
     },
     prefer: 'return=minimal'
   });
