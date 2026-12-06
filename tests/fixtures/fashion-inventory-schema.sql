@@ -78,13 +78,19 @@ create table public.audit_logs (
 );
 
 create function private.is_admin()
-returns boolean language sql stable as $function$ select true $function$;
+returns boolean language sql stable as $function$ select current_user = 'postgres' $function$;
 
 create function private.is_staff()
 returns boolean language sql stable as $function$ select false $function$;
 
 grant usage on schema private to anon, authenticated;
 grant execute on all functions in schema private to anon, authenticated;
+
+alter table public.products enable row level security;
+create policy products_public_active_read on public.products
+  for select to anon, authenticated using (active);
+create policy products_admin_all on public.products
+  for all to authenticated using (private.is_admin()) with check (private.is_admin());
 
 -- Existing 8-argument private wrapper; the migration must leave it intact.
 create function private.create_order(
