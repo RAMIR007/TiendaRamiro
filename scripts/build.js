@@ -8,6 +8,20 @@ const path = require('path');
 
 const publicDir = path.join(__dirname, '..', 'public');
 
+// Record the build runtime alongside the locked jsdom engine requirement.
+// jsdom is a development dependency; read the lockfile rather than importing it,
+// so production builds remain valid even when devDependencies are omitted.
+const lockfilePath = path.join(__dirname, '..', 'package-lock.json');
+const lockfile = JSON.parse(fs.readFileSync(lockfilePath, 'utf8'));
+const jsdomLock = lockfile.packages?.['node_modules/jsdom'];
+
+if (jsdomLock) {
+  console.log(
+    `Build runtime: Node ${process.version}; jsdom ${jsdomLock.version}; required Node engine: ${jsdomLock.engines?.node || 'not declared'}.`
+  );
+}
+
+
 const requiredFiles = [
   'index.html',
   'admin.html',
