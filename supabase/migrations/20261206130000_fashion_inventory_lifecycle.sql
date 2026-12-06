@@ -132,6 +132,26 @@ create policy product_variants_admin_delete
   on public.product_variants for delete to authenticated
   using (private.is_admin());
 
+-- Los productos de moda se archivan lógicamente para conservar las
+-- referencias y snapshots de pedidos, incluso cuando no tienen variantes.
+create or replace function private.prevent_fashion_product_hard_delete()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $function$
+begin
+  if old.fashion_type is not null or old.inventory_policy is not null then
+    raise exception 'Los productos de moda se retiran lógicamente; no se eliminan físicamente';
+  end if;
+  return old;
+end;
+$function$;
+
+drop trigger if exists products_prevent_fashion_hard_delete on public.products;
+create trigger products_prevent_fashion_hard_delete
+  before delete on public.products
+  for each row execute function private.prevent_fashion_product_hard_delete();
+
 -- Política inicial inmutable y validación de publicación. Para artículos con
 -- variantes se crean primero las filas de product_variants y se fija inventory_policy
 -- al final; para artículos sin variantes, stock debe coincidir con initial_stock_total.
