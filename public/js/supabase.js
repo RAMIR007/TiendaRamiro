@@ -600,7 +600,7 @@ async function updateProductInApi(productId, product) {
     throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
   }
 
-  if (isFashion) {
+  if (isFashion && product.manageFashionVariants !== false) {
     await writeFashionVariants(productId, product.inventoryVariants, token);
   }
 
