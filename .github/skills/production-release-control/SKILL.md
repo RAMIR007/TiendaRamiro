@@ -33,7 +33,7 @@ Record PR number, base SHA, current head SHA, changed paths and whether merge to
 - Quality: tests and build successful for the exact head SHA.
 - Security/dependency audit: successful for the exact head SHA when package.json, package-lock.json, or Dependabot configuration changes. Workflow changes require a separate security review; the npm audit is not a substitute for workflow security review.
 - Browser journeys: successful for customer-facing changes, using synthetic fixtures and no production writes.
-- Cloudflare verification: exact Preview/build association and production trigger/target understood.
+- Cloudflare verification: exact Preview/build association for deployable changes. For docs/agent/Skill/read-only-CI-only PRs with no deployable paths and no Workers Builds check, record NOT APPLICABLE (not PASS) and verify after merge whether a deployment occurred.
 - Security specialist review for auth, data, SQL/RLS/RPC, Worker or deployment changes.
 - Documentation and rollback/recovery plan complete.
 
