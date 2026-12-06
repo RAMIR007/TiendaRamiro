@@ -711,12 +711,14 @@ function addFashionVariantRow() {
 function syncFashionEditorVisibility() {
   const type = document.getElementById('pFashionType');
   const fields = document.getElementById('fashionSpecificFields');
+  const brandRow = document.getElementById('fashionBrandRow');
   const legacy = document.getElementById('legacyVariantsField');
   const notice = document.getElementById('fashionEditorNotice');
   if (!type) return;
   const selected = Boolean(type.value);
   const existing = currentEditingProduct();
   if (fields) fields.hidden = !selected;
+  if (brandRow) brandRow.hidden = !selected;
   if (legacy) legacy.hidden = selected;
   if (type) type.disabled = !fashionSchemaAvailable && !(existing && existing.fashionType);
   if (notice) {
@@ -726,6 +728,14 @@ function syncFashionEditorVisibility() {
   const supplier = document.getElementById('pSupplierAvailable');
   if (supplier && selected) supplier.checked = false;
   if (supplier) supplier.disabled = selected;
+  if (!selected) {
+    const stockInput = document.getElementById('pStock');
+    if (stockInput) stockInput.disabled = Boolean(supplier?.checked);
+    const policy = document.getElementById('pInventoryPolicy');
+    if (policy) policy.disabled = false;
+    const activeRow = document.getElementById('fashionActiveRow');
+    if (activeRow) activeRow.hidden = true;
+  }
   updateFashionInventoryTotals();
   renderFashionVariantRows();
 }
