@@ -54,6 +54,34 @@ jobs:
             migration_recovery=true
           fi
 
+          deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
+          equivalent_evidence=false
+          equivalent_candidate=""
+          candidate_sha="$(sed -nE 's/.*<!-- VERIFIED_EQUIVALENT_CHECK_SHA=([0-9a-f]{40}) -->.*/\\1/p' <<<"$pr_body" | head -n 1)"
+          if [[ -n "$candidate_sha" ]]; then
+            pr_commits="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/commits?per_page=100" | jq -s 'add')"
+            candidate_in_pr="$(jq --arg sha "$candidate_sha" '[.[] | select(.sha == $sha)] | length > 0' <<<"$pr_commits")"
+            current_merge_sha="$(jq -r '.merge_commit_sha // ""' <<<"$pr")"
+            if [[ "$candidate_in_pr" == "true" && -n "$current_merge_sha" ]]; then
+              comparison="$(gh api "repos/$GH_REPO/compare/$candidate_sha...$current_merge_sha")"
+              equivalent_scope="$(jq '(.files // []) as $files | ($files | length) > 0 and ([ $files[] | select((.filename | startswith(".github/agents/")) or (.filename | startswith(".github/skills/")) or (.filename | startswith("docs/")) or .filename == ".github/workflows/protected-production-release.yml")] | length) == ($files | length)' <<<"$comparison")"
+              candidate_checks="$(gh api "repos/$GH_REPO/commits/$candidate_sha/check-runs?per_page=100")"
+              candidate_quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
+              candidate_security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
+              candidate_browser="$(jq '[.check_runs[] | select((.name | test("browser|customer journey"; "i")) and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$candidate_checks")"
+              candidate_cloudflare="$(jq '[.check_runs[] | select((.name | test("Workers Builds"; "i")) and .status == "completed" and .conclusion == "success" and (.details_url | contains("/production/previews/")))] | length > 0' <<<"$candidate_checks")"
+              candidate_ok=true
+              [[ "$candidate_quality" == "true" ]] || candidate_ok=false
+              [[ "$security_changed" != "true" || "$candidate_security" == "true" ]] || candidate_ok=false
+              [[ "$customer_changed" != "true" || "$candidate_browser" == "true" ]] || candidate_ok=false
+              [[ "$deployable_changed" != "true" || "$candidate_cloudflare" == "true" ]] || candidate_ok=false
+              if [[ "$equivalent_scope" == "true" && "$candidate_ok" == "true" ]]; then
+                equivalent_evidence=true
+                equivalent_candidate="$candidate_sha"
+              fi
+            fi
+          fi
+
           ready=false
           for attempt in $(seq 1 40); do
             checks="$(gh api "repos/$GH_REPO/commits/$EXPECTED_SHA/check-runs?per_page=100")"
@@ -65,9 +93,15 @@ jobs:
             fi
 
             quality="$(jq '[.check_runs[] | select(.name == "Tests and static build check" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
+            if [[ "$quality" -eq 0 && "$equivalent_evidence" == "true" ]]; then
+              quality=1
+            fi
             security="1"
             if [[ "$security_changed" == "true" ]]; then
               security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
+            fi
+            if [[ "$security_changed" == "true" && "$security" -eq 0 && "$equivalent_evidence" == "true" ]]; then
+              security=1
             fi
             pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
             failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate|Protected production release preflight"; "i") | not) and ((.name != "Dependency vulnerability audit" and .name != "RamiroX Market scheduled security audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or ($supabase_skip_ok | not)))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" --argjson supabase_skip_ok "$supabase_skip_ok" <<<"$checks")"
@@ -82,12 +116,15 @@ jobs:
             if [[ "$customer_changed" == "true" ]]; then
               browser_ok="$(jq -r '[.check_runs[] | select((.name | test("browser|customer journey"; "i")) and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
             fi
+            if [[ "$customer_changed" == "true" && "$browser_ok" != "true" && "$equivalent_evidence" == "true" ]]; then
+              browser_ok=true
+            fi
 
             if [[ "$total" -gt 0 && "$quality" -gt 0 && "$security" -gt 0 && "$pending" -eq 0 && "$browser_ok" == "true" ]]; then
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -99,6 +136,9 @@ jobs:
           [[ "$contexts" -eq 0 || "$state_status" == "success" ]] || { echo "Commit status contexts are not successful: $state_status"; exit 1; }
 
           echo "READY FOR DELEGATED RELEASE REVIEW: PR #$PR_NUMBER at $EXPECTED_SHA passed exact-SHA preflight."
+          if [[ "$equivalent_evidence" == "true" ]]; then
+            echo "Verified equivalent deployable/test tree from source SHA $equivalent_candidate to current merge ref $current_merge_sha; only governance documentation/agent/Skill/workflow paths changed."
+          fi
           if [[ "$security_changed" == "true" ]]; then
             echo "Dependency vulnerability audit was required and passed."
           else
