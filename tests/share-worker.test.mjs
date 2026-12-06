@@ -106,6 +106,31 @@ test("each share request revalidates inventory instead of serving stale cached m
   }
 });
 
+test("falls back to the legacy catalog while the fashion migration is not yet applied", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls += 1;
+    const endpoint = new URL(String(url));
+    if (endpoint.searchParams.get("select").includes("inventory_policy")) {
+      return new Response(JSON.stringify({ message: "column products.inventory_policy does not exist" }), { status: 400 });
+    }
+    return Response.json([{
+      id: productId, name: "Legacy shared product", description: "Still shareable",
+      images: [], price_cents: 1000, stock: 2, active: true
+    }]);
+  };
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Legacy shared product/);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("invalid product ids are rejected without contacting Supabase", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
