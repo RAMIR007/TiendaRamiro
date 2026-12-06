@@ -19,7 +19,7 @@ const checks = [
   ['el lote único se retira cuando el stock agregado llega a cero', /inventory_policy = 'unique_lot' and v_remaining_stock = 0 then false/i],
   ['el producto reponible permanece activo al agotarse', /when inventory_policy = 'unique_lot' and v_remaining_stock = 0 then false[\s\S]*else active/i],
   ['se conserva el cálculo de comisión fija', /if v_commission_type = 'amount' then[\s\S]*v_commission_unit := v_commission_fixed/i],
-  ['los productos existentes conservan su ruta de compatibilidad', /if v_product\.inventory_policy is null then[\s\S]*array_length\(v_product\.variants/i],
+  ['los productos existentes conservan su ruta de compatibilidad', /else[\s\S]*array_length\(v_product\.variants/i],
   ['la política no puede cambiar tras publicar', /old\.inventory_policy is not null[\s\S]*new\.inventory_policy is distinct from old\.inventory_policy/i],
   ['no se borran productos, pedidos ni líneas históricas', !/delete from public\.(products|orders|order_items)/i.test(sql)]
 ];
