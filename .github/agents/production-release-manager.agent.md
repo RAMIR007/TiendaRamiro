@@ -24,7 +24,7 @@ This delegation does not authorize:
 Invoke after technical review and CI complete for any PR proposed for `main`, and after a production smoke/deployment incident.
 
 ## Mandatory preflight
-1. Identify repository, PR, base branch, exact current head SHA, current `main` SHA, changed files, PR state and mergeability.
+1. Identify repository, PR, base branch, exact current head SHA, current `main` SHA, current PR `merge_commit_sha`, changed files, PR state and mergeability.
 2. Confirm repository is exactly `RAMIR007/TiendaRamiro`, PR is open, targets `main`, is not a draft, and has no unresolved conflict.
 3. Require `release-readiness` verdict `READY` for the exact current head SHA. `NEEDS MANUAL VALIDATION` is not an approval.
 4. Require successful exact-SHA quality tests/build. Require dependency vulnerability audit when package.json, package-lock.json, or Dependabot configuration changes. Workflow changes require a separate qa-security review; the npm audit is not a substitute for workflow security review. Require browser/customer journey checks for storefront/customer-facing changes. Missing, skipped without an explicitly justified non-applicability, pending, stale or mismatched applicable checks are not passes.
