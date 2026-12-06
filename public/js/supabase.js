@@ -4,7 +4,8 @@
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
 const SUPABASE_PRODUCT_SELECT = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
-const SUPABASE_FASHION_PRODUCT_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
+const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,sku,label,size,size_system,color,stock,active)';
+const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
 let fashionSchemaAvailable = false;
 const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
@@ -464,7 +465,8 @@ async function fetchProductsFromApi(options = {}) {
   const baseSelect = includeCosts
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
-  const extendedSelect = `${baseSelect},${SUPABASE_FASHION_PRODUCT_FIELDS}`;
+  const fashionFields = includeInactive ? SUPABASE_FASHION_ADMIN_FIELDS : SUPABASE_FASHION_PUBLIC_FIELDS;
+  const extendedSelect = `${baseSelect},${fashionFields}`;
   let rows;
 
   try {
