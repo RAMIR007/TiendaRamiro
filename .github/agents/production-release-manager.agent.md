@@ -14,7 +14,7 @@ The owner has explicitly delegated to this profile the authority to **approve or
 A `RELEASE APPROVED` verdict authorizes the `branch-integration-manager` to merge that exact PR into `main`, including the automatic Cloudflare production deployment that the merge is verified to trigger. The branch-integration manager performs the GitHub merge; this agent does not merge.
 
 This delegation does not authorize:
-- SQL writes, migrations, seeds, DDL/DML, schema changes, RPC or SECURITY DEFINER changes, grants, RLS/policy or database permission changes.
+- SQL writes, migration execution, seeds, DDL/DML, schema changes, RPC or SECURITY DEFINER changes, grants, RLS/policy or database permission changes. Restoring source files for migration versions already applied remotely is permitted only under the documented `READ_ONLY_REMOTE_STATE_MATCH` exception; this never authorizes executing migrations.
 - Editing real products, prices, orders, users, inventory, stock or customer data.
 - Reading/modifying secrets, credentials, environment values, payments, DNS, domains, GitHub permissions/rulesets, or production Cloudflare configuration.
 - Manual deployment, promotion, rollback, emergency hotfix, or infrastructure mutation outside the automatic deployment caused by the specifically approved merge.
