@@ -13,6 +13,8 @@ const checks = [
   ['la cantidad inicial se divide entre 1–2 y más de 2', /initial_stock_total between 1 and 2[\s\S]*initial_stock_total > 2/i],
   ['la tabla de variantes conserva inventario inicial y actual', /create table if not exists public\.product_variants[\s\S]*initial_stock integer[\s\S]*stock integer/i],
   ['la cantidad inicial de variante no puede modificarse', /new\.initial_stock is distinct from old\.initial_stock/i],
+  ['el estado disponible de variante se deriva del stock', /new\.active := new\.stock > 0/i],
+  ['el acceso de servicio a variantes está explícitamente concedido', /grant select, insert, update, delete on table public\.product_variants to service_role/i],
   ['las variantes históricas no pueden borrarse', /Las variantes históricas no se eliminan/i],
   ['la RPC bloquea producto y variante antes de descontar', /from public\.products[\s\S]*for update[\s\S]*from public\.product_variants[\s\S]*for update/i],
   ['el pedido conserva la etiqueta de variante como snapshot', /v_variant := v_variant_row\.label[\s\S]*insert into public\.order_items[\s\S]*variant/i],
