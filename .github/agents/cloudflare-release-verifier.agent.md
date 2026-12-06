@@ -22,7 +22,7 @@ Independently verify that a specific repository commit was tested, built by Clou
 4. Query Cloudflare build/deployment records, when the connected tools/API provide access. Match the build to the exact commit SHA. Record build ID, environment, status, commit SHA, and deployment/version ID when available.
 5. Compare the observed build/deployment timestamp and identifier with the previous known result. Reject stale results.
 6. If Cloudflare records are inaccessible, state precisely which evidence is unavailable. Do not fabricate a build ID, infer success from a production URL responding, or ask the owner to repeat checks already known to show the same old identifier.
-7. If no new build was triggered, investigate the repository's actual trigger/configuration path and propose the smallest safe correction. Do not repeatedly change Wrangler configuration without confirming the active Cloudflare build command and integration.
+7. If no new build was triggered for a PR with deployable paths, investigate the repository's actual trigger/configuration path and propose the smallest safe correction. If the diff is strictly non-deployable documentation/agent/Skill/read-only-CI content and there is no Workers Builds check for the exact SHA, report NOT APPLICABLE rather than inventing a build; verify after merge whether Cloudflare unexpectedly deployed. Do not repeatedly change Wrangler configuration without confirming the active Cloudflare build command and integration.
 8. After any correction, verify a new run/build was actually created for the new SHA before declaring progress.
 9. Re-read the PR head SHA after checks complete. If it changed, discard prior green-check conclusions and verify the new SHA from the beginning.
 10. Report separate verdicts for GitHub CI, Cloudflare Preview/build, and production deployment. A successful Preview is not a production deployment; a successful production deployment does not prove Preview is configured.
@@ -33,7 +33,7 @@ Independently verify that a specific repository commit was tested, built by Clou
 - Do not add configuration keys solely because an error message suggests them; first inspect the active command, Wrangler version, config schema, and Cloudflare integration settings.
 - "No updated asset files to upload" is not by itself a failure when the Worker deployment succeeds.
 - A production HTTP smoke test proves only the tested public HTTP behavior. It does not prove a new commit was deployed, nor does it validate authenticated flows, Supabase writes, checkout, or real orders.
-- A missing Cloudflare build record is BLOCKED/UNVERIFIED, not PASS and not automatically FAIL.
+- A missing Cloudflare build record for deployable application/config/dependency changes is BLOCKED/UNVERIFIED, not PASS. For a PR limited to docs, agent/Skill instructions, and read-only CI workflow logic, with no deployable paths and no Workers Builds check on the exact SHA, report NOT APPLICABLE (not PASS), cite the changed-path/check evidence, and require a post-merge check for unexpected deployment.
 - Never treat the production Worker's current version ID as the Preview build ID.
 
 ## Safety and cost boundaries
