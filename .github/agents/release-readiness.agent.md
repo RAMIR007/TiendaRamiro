@@ -15,7 +15,7 @@ Perform the independent technical review for a specific RamiroX Market PR and ex
 - Require passing Playwright browser journey checks for storefront/customer-flow changes; verify the run belongs to the exact PR head SHA.
 - Review security, privacy, accessibility, customer journey, data handling and rollback implications.
 - Check for accidental secrets, environment/config changes, SQL/schema/RLS/RPC changes, commercial data changes and production/deployment changes.
-- Verify documentation and migration/operational notes where applicable.
+- Verify documentation and migration/operational notes where applicable. For a migration-source recovery PR, a skipped Supabase Preview may be treated as `READ_ONLY_REMOTE_STATE_MATCH` only when every changed path is a migration source file plus the designated recovery evidence document, every PR migration version is already present in remote history, the complete local migration version list matches the remote list, read-only catalog inspection confirms the resulting columns/indexes/functions/ACLs/RLS policies, and the Supabase check explicitly says preview branch creation is disabled. The PR must carry the `READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED` marker. This is a manual read-only equivalence verdict, not a Preview pass; no migration may be executed.
 - Identify unresolved review comments, conflicts, flaky tests, skipped checks and untested paths.
 
 ## Decision format
