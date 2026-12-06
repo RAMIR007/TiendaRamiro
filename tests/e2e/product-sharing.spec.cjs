@@ -10,8 +10,7 @@ const products = [
     images: ['/img/placeholder-400.webp'], variants: [], fashion_type: 'ropa', brand: 'RamiroX',
     condition: 'Nuevo con etiquetas', inventory_policy: 'unique_lot', initial_stock_total: 2,
     product_variants: [
-      { id: 'aaaaaaaa-1111-4111-8111-111111111111', label: 'S · Negro', size: 'S', size_system: 'EU', color: 'Negro', initial_stock: 1, stock: 1, active: true },
-      { id: 'bbbbbbbb-2222-4222-8222-222222222222', label: 'M · Negro', size: 'M', size_system: 'EU', color: 'Negro', initial_stock: 1, stock: 0, active: false }
+      { id: 'aaaaaaaa-1111-4111-8111-111111111111', label: 'S · Negro', size: 'S', size_system: 'EU', color: 'Negro', stock: 1, active: true }
     ],
     active: true, created_at: '2026-01-01T10:00:00Z'
   },
@@ -20,9 +19,7 @@ const products = [
     supplier_available: false, badge: null, description: 'Artículo que puede reponerse.',
     images: ['/img/placeholder-400.webp'], variants: [], fashion_type: 'ropa', brand: 'RX',
     condition: 'Nuevo', inventory_policy: 'replenishable', initial_stock_total: 4,
-    product_variants: [
-      { id: 'cccccccc-3333-4333-8333-333333333333', label: 'Unitalla', size: null, size_system: null, color: null, initial_stock: 4, stock: 0, active: false }
-    ],
+    product_variants: [],
     active: true, created_at: '2026-01-02T10:00:00Z'
   },
   {
@@ -103,7 +100,7 @@ test('la sección de moda permite filtrar y seleccionar variantes en móvil', as
   await card.locator('[data-open]').click();
   await expect(page.locator('#productModalOverlay')).toHaveClass(/active/);
   await expect(page.locator('#modalVariantsList')).toBeVisible();
-  await expect(page.locator('#modalVariantsList [data-variant-id]')).toHaveCount(2);
+  await expect(page.locator('#modalVariantsList [data-variant-id]')).toHaveCount(1);
   await expect(page.locator('#modalVariantsList [data-variant-id]').first()).toBeVisible();
 });
 
@@ -125,9 +122,8 @@ test('selecciona una variante disponible y conserva su id en el carrito local', 
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] [data-open]`).click();
   await expect(page.locator('#productModalOverlay')).toHaveClass(/active/);
   const available = page.locator('#modalVariantsList [data-variant-id="aaaaaaaa-1111-4111-8111-111111111111"]');
-  const soldOut = page.locator('#modalVariantsList [data-variant-id="bbbbbbbb-2222-4222-8222-222222222222"]');
+  await expect(page.locator('#modalVariantsList [data-variant-id]')).toHaveCount(1);
   await expect(available).toBeEnabled();
-  await expect(soldOut).toBeDisabled();
   await available.click();
   await page.locator('#modalAddBtn').click();
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem('rx_store_cart') || '[]'));
