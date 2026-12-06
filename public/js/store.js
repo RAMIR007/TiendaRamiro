@@ -182,7 +182,7 @@ function renderProductCard(product) {
       </div>
       <div class="product-info">
         <span class="product-category">${escapeHtml(getCategoryLabel(product.category))}</span>
-        ${product.fashionType ? `<div class="product-fashion-meta"><span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}</div>` : ''}
+        ${product.fashionType ? `<div class="product-fashion-meta"><span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}</div>` : ''}
         <h3 class="product-title">
           <button type="button" class="product-title-btn" data-open="${escapeHtml(product.id)}">${escapeHtml(product.name)}</button>
         </h3>
