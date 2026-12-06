@@ -477,6 +477,8 @@ function setModalVariants(product) {
     if (!selectedVariantId || !available.some((variant) => variant.id === selectedVariantId)) selectedVariantId = available[0]?.id || null;
     const selected = available.find((variant) => variant.id === selectedVariantId);
     selectedVariant = selected ? selected.label : null;
+    const stockEl = document.getElementById('modalStock');
+    if (stockEl) stockEl.textContent = selected ? `${selected.stock} disponibles en esta variante` : 'Todas las variantes están agotadas';
     section.hidden = false;
     list.innerHTML = product.inventoryVariants.map((variant) => {
       const inStock = variant.active && variant.stock > 0;
