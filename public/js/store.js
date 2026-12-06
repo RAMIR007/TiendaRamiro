@@ -582,9 +582,11 @@ function switchModalGalleryImage(url, button) {
 function selectVariant(variantName, button) {
   selectedVariant = variantName;
   selectedVariantId = button?.getAttribute('data-variant-id') || null;
-  currentModalQty = 1;
+  if (selectedVariantId && currentModalProduct) {
+    currentModalQty = Math.min(currentModalQty, Math.max(1, productCartLimit(currentModalProduct, selectedVariantId)));
+  }
   const qtyEl = document.getElementById('modalQty');
-  if (qtyEl) qtyEl.textContent = '1';
+  if (qtyEl) qtyEl.textContent = String(currentModalQty);
   const stockEl = document.getElementById('modalStock');
   if (stockEl && currentModalProduct && selectedVariantId) {
     const variant = currentModalProduct.inventoryVariants.find((item) => item.id === selectedVariantId);
