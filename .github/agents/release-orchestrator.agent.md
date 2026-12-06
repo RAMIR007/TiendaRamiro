@@ -33,7 +33,7 @@ Own the end-to-end release verification loop for `RAMIR007/TiendaRamiro`. Coordi
 ## Cloudflare rules
 - Separate Preview builds from production deployments.
 - Match every build/deployment to the exact Git SHA.
-- Merging to `main` is understood to trigger Cloudflare production deployment for this repository; the production-release-manager must explicitly cover this consequence in its RELEASE APPROVED verdict.
+- Verify per PR and changed paths whether Cloudflare Workers Builds triggers a production build/deployment after merging to `main`; do not assume every main merge deploys. If it does, the production-release-manager must explicitly cover that automatic consequence in its RELEASE APPROVED verdict.
 - A successful build is not proof that production serves that version.
 - Never change production settings, DNS, secrets, routes or deployment configuration.
 
