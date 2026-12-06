@@ -601,6 +601,17 @@ async function updateProductInApi(productId, product) {
     throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
   }
 
+  if (isFashion && product.stageFashionPublication) {
+    // Hide a legacy product before adding relational variants. If a later request
+    // fails, it cannot continue selling against a half-published inventory model.
+    await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
+      method: 'PATCH',
+      token,
+      body: { active: false },
+      prefer: 'return=minimal'
+    });
+  }
+
   if (isFashion && product.manageFashionVariants !== false) {
     await writeFashionVariants(productId, product.inventoryVariants, token);
   }
