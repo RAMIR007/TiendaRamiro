@@ -190,9 +190,9 @@ check('conserva metadatos y variantes de moda ya mapeados por la API', () => {
   assert.strictEqual(product.createdAt, '2026-01-01T10:00:00Z');
 });
 check('detecta exportaciones de moda sin bloquear catálogos legacy', () => {
-  assert.strictEqual(containsFashionInventoryData([{ fashionType: 'ropa', inventoryPolicy: 'unique_lot' }]), true);
-  assert.strictEqual(containsFashionInventoryData([{ fashion_type: 'calzado', product_variants: [{ id: 'a' }] }]), true);
-  assert.strictEqual(containsFashionInventoryData([{ name: 'Auriculares', stock: 3, variants: ['Negro'] }]), false);
+  assert.strictEqual(api.containsFashionInventoryData([{ fashionType: 'ropa', inventoryPolicy: 'unique_lot' }]), true);
+  assert.strictEqual(api.containsFashionInventoryData([{ fashion_type: 'calzado', product_variants: [{ id: 'a' }] }]), true);
+  assert.strictEqual(api.containsFashionInventoryData([{ name: 'Auriculares', stock: 3, variants: ['Negro'] }]), false);
 });
 check('respeta productos inactivos', () => {
   assert.strictEqual(api.normalizeProduct(validProduct({ active: false })).active, false);
