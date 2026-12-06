@@ -199,6 +199,8 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   expect(orderPayload.p_items[0]).not.toHaveProperty('stock');
   expect(orderPayload).not.toHaveProperty('p_total_cents');
   expect(orderPayload).not.toHaveProperty('p_delivery_fee_cents');
+  expect(orderPayload).not.toHaveProperty('p_delivery_cost_cents');
+  expect(orderPayload).not.toHaveProperty('p_shipping_fee_cents');
 
   const whatsappUrl = await page.evaluate(() => window.__testWhatsAppUrl);
   const voucher = new URL(whatsappUrl).searchParams.get('text');
@@ -270,6 +272,8 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
   expect(voucher).not.toContain('no cubre el total estimado');
   expect(voucher).not.toContain('Total a pagar:');
   expect(orderPayload).not.toHaveProperty('p_delivery_fee_cents');
+  expect(orderPayload).not.toHaveProperty('p_delivery_cost_cents');
+  expect(orderPayload).not.toHaveProperty('p_shipping_fee_cents');
   expect(page.sideEffects).toEqual([]);
 });
 
