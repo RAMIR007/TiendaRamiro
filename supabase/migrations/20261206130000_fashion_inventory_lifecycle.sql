@@ -142,6 +142,7 @@ as $function$
 declare
   v_variant_count integer;
   v_initial_sum integer;
+  v_current_sum integer;
 begin
   if tg_op = 'UPDATE' and old.initial_stock_total is not null
      and new.initial_stock_total is distinct from old.initial_stock_total then
@@ -162,8 +163,8 @@ begin
       raise exception 'La disponibilidad de proveedor no se permite en inventario de moda';
     end if;
 
-    select count(*), coalesce(sum(initial_stock), 0)
-      into v_variant_count, v_initial_sum
+    select count(*), coalesce(sum(initial_stock), 0), coalesce(sum(stock), 0)
+      into v_variant_count, v_initial_sum, v_current_sum
     from public.product_variants
     where product_id = new.id;
 
@@ -173,6 +174,10 @@ begin
 
     if v_variant_count > 0 and v_initial_sum <> new.initial_stock_total then
       raise exception 'La suma del inventario inicial de variantes debe coincidir con initial_stock_total';
+    end if;
+
+    if v_variant_count > 0 and v_current_sum <> v_initial_sum then
+      raise exception 'El stock actual inicial debe coincidir con el inventario inicial al publicar';
     end if;
 
     if v_variant_count = 0 and new.stock <> new.initial_stock_total then
@@ -202,6 +207,13 @@ begin
   end if;
   if tg_op = 'UPDATE' and new.product_id is distinct from old.product_id then
     raise exception 'Una variante no se puede mover a otro producto';
+  end if;
+  if tg_op = 'UPDATE' and new.stock > old.stock
+     and exists (
+       select 1 from public.products p
+       where p.id = old.product_id and p.inventory_policy = 'unique_lot'
+     ) then
+    raise exception 'Un lote único agotado no puede reponerse';
   end if;
   if tg_op = 'DELETE' then
     raise exception 'Las variantes históricas no se eliminan; desactívalas';
@@ -244,6 +256,40 @@ drop trigger if exists product_variants_sync_product_stock on public.product_var
 create trigger product_variants_sync_product_stock
   after insert or update of stock or delete on public.product_variants
   for each row execute function private.sync_product_stock_from_variants();
+
+-- Impide editar directamente el stock agregado cuando hay variantes y
+-- bloquea cualquier reposición de un lote único, incluso desde el panel.
+create or replace function private.protect_product_fashion_stock()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $function$
+declare
+  v_variant_count integer;
+  v_variant_stock integer;
+begin
+  if old.inventory_policy is not null then
+    select count(*), coalesce(sum(stock), 0)
+      into v_variant_count, v_variant_stock
+    from public.product_variants
+    where product_id = old.id;
+
+    if v_variant_count > 0 and new.stock <> v_variant_stock then
+      raise exception 'El stock agregado se calcula desde las variantes';
+    end if;
+
+    if old.inventory_policy = 'unique_lot' and new.stock > old.stock then
+      raise exception 'Un lote único agotado no puede reponerse';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists products_protect_fashion_stock on public.products;
+create trigger products_protect_fashion_stock
+  before update of stock on public.products
+  for each row execute function private.protect_product_fashion_stock();
 
 -- Checkout transaccional. Se conserva la firma pública y la ruta histórica de
 -- productos no clasificados; la variante se valida y descuenta bajo bloqueo.
