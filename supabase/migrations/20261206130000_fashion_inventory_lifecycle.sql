@@ -203,6 +203,9 @@ language plpgsql
 set search_path = pg_catalog
 as $function$
 begin
+  if tg_op <> 'DELETE' then
+    new.active := new.stock > 0;
+  end if;
   if tg_op = 'INSERT' and exists (
     select 1 from public.products p
     where p.id = new.product_id and p.inventory_policy is not null
