@@ -94,7 +94,7 @@ const USERS = {
   'pending@test.com': { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'pending@test.com', password: 'Pending12345', name: 'Pendiente', role: 'pending' }
 };
 
-function createMock(options = {}) {
+function createMock(mockOptions = {}) {
   const state = {
     products: clone(PRODUCTS),
     categories: [
@@ -195,7 +195,7 @@ function createMock(options = {}) {
     if (route === '/rest/v1/products' && method === 'GET') {
       const activeOnly = url.searchParams.get('active') === 'eq.true';
       const select = url.searchParams.get('select') || '';
-      if (options.fashionSchemaMissing && select.includes('fashion_type')) {
+      if (mockOptions.fashionSchemaMissing && select.includes('fashion_type')) {
         return respond({ message: 'column products.fashion_type does not exist' }, 400);
       }
       const withLocations = select.includes('product_locations(');
