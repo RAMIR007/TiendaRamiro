@@ -41,7 +41,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     inventory_policy: "replenishable",
     active: true
   }, (endpoint) => {
-    assert.equal(endpoint.searchParams.get("select"), "id,name,description,images,price_cents,stock,inventory_policy");
+    assert.equal(endpoint.searchParams.get("select"), "id,name,description,images,price_cents,stock,supplier_available,inventory_policy");
   });
 
   try {
