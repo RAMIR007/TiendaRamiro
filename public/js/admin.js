@@ -668,6 +668,8 @@ function updateFashionInventoryTotals() {
   if (policy && published) { policy.value = existing.inventoryPolicy; policy.disabled = true; }
   const addButton = document.getElementById('addFashionVariantBtn');
   if (addButton) addButton.hidden = published;
+  const activeRow = document.getElementById('fashionActiveRow');
+  if (activeRow) activeRow.hidden = !(published && existing.inventoryPolicy === 'replenishable' && existing.active === false);
   const hint = document.getElementById('fashionVariantHint');
   if (hint) hint.textContent = published && existing.inventoryPolicy === 'unique_lot'
     ? 'Lote único: no se puede reponer ni editar el stock manualmente. Las unidades se descuentan al confirmar pedidos.'
@@ -776,6 +778,8 @@ function openCreateModal() {
   document.getElementById('pCondition').value = '';
   document.getElementById('pInventoryPolicy').value = '';
   document.getElementById('pInitialStockTotal').value = '';
+  document.getElementById('pActive').checked = true;
+  document.getElementById('fashionActiveRow').hidden = true;
   document.getElementById('pInventoryPolicy').disabled = false;
   syncSupplierAvailabilityInput();
   syncFashionEditorVisibility();
@@ -817,6 +821,7 @@ function openEditModal(productId) {
   document.getElementById('pInventoryPolicy').value = product.inventoryPolicy || '';
   document.getElementById('pInventoryPolicy').disabled = Boolean(product.inventoryPolicy);
   document.getElementById('pInitialStockTotal').value = product.initialStockTotal ?? '';
+  document.getElementById('pActive').checked = product.active !== false;
   document.getElementById('pName').value = product.name;
   document.getElementById('pCategory').value = product.category;
   document.getElementById('pPrice').value = product.price;
@@ -1112,7 +1117,10 @@ async function handleSaveProduct(event) {
     inventoryPolicy: inventoryPolicy || null,
     initialStockTotal,
     inventoryVariants,
-    active: existing ? existing.active : true
+    active: existing
+      ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : existing.active)
+      : true,
+    clearRetirement: Boolean(existing && existing.inventoryPolicy === 'replenishable' && existing.active === false && document.getElementById('pActive').checked)
   };
 
   if (isAdmin()) {
@@ -1171,13 +1179,23 @@ async function deleteProduct(productId) {
   const product = productsCache.find((item) => item.id === productId);
   if (!product) return;
 
-  if (!confirm(`¿Eliminar "${product.name}" del catálogo? Esta acción no se puede deshacer.`)) return;
+  const usesFashionInventory = Boolean(product.inventoryPolicy || product.fashionType
+    || (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length));
+  const confirmMessage = usesFashionInventory
+    ? `¿Retirar "${product.name}" de la tienda? Se conservará el registro y su historial; no se borrará físicamente.`
+    : `¿Eliminar "${product.name}" del catálogo? Esta acción no se puede deshacer.`;
+  if (!confirm(confirmMessage)) return;
 
   try {
-    await deleteProductInApi(productId);
-    await logAudit(`Eliminó el producto "${product.name}"`);
+    if (usesFashionInventory) {
+      await retireFashionProductInApi(productId, 'manual_retirement', product);
+      await logAudit(`Retiró lógicamente el producto de moda "${product.name}"`);
+    } else {
+      await deleteProductInApi(productId);
+      await logAudit(`Eliminó el producto "${product.name}"`);
+    }
     await loadProducts();
-    showToast('Producto eliminado');
+    showToast(usesFashionInventory ? 'Producto retirado del catálogo; se conservó su historial' : 'Producto eliminado');
   } catch (error) {
     console.error('[delete-product]', error);
     showToast(error.message || 'No se pudo eliminar el producto');
