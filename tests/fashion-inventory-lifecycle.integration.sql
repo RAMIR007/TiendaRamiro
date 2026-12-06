@@ -274,3 +274,35 @@ begin
   end if;
 end;
 $test$;
+
+
+-- Public and authenticated customer roles must see only currently purchasable variants.
+set role anon;
+do $rls$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.product_variants
+  where product_id='00000000-0000-4000-8000-000000000002';
+  if v_count <> 0 then raise exception 'Anonymous users can see variants of a retired unique lot'; end if;
+
+  select count(*) into v_count from public.product_variants
+  where product_id='00000000-0000-4000-8000-000000000003';
+  if v_count <> 1 then raise exception 'Anonymous users cannot see the one available replenishable variant'; end if;
+end;
+$rls$;
+reset role;
+
+set role authenticated;
+do $rls$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.product_variants
+  where product_id='00000000-0000-4000-8000-000000000002';
+  if v_count <> 0 then raise exception 'Authenticated customers can see variants of a retired unique lot'; end if;
+
+  select count(*) into v_count from public.product_variants
+  where product_id='00000000-0000-4000-8000-000000000003';
+  if v_count <> 1 then raise exception 'Authenticated customers cannot see the one available replenishable variant'; end if;
+end;
+$rls$;
+reset role;
