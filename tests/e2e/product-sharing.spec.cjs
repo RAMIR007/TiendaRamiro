@@ -90,6 +90,22 @@ test('comparte una ficha de moda por WhatsApp, Facebook y Telegram', async ({ pa
   }
   expect(page.sideEffects).toEqual([]);
 });
+test('la sección de moda permite filtrar y seleccionar variantes en móvil', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.locator('#categoriesPills [data-cat="moda"]').click();
+
+  await expect(page.locator('#fashionFilters')).toBeVisible();
+  await page.locator('#fashionBrandFilter').selectOption('RamiroX');
+
+  const card = page.locator(`.product-card[data-id="${PRODUCT_ID}"]`);
+  await expect(card).toBeVisible();
+  await card.locator('[data-open]').click();
+  await expect(page.locator('#productModalOverlay')).toHaveClass(/active/);
+  await expect(page.locator('#modalVariantsList')).toBeVisible();
+  await expect(page.locator('#modalVariantsList [data-variant-id]')).toBeVisible();
+});
+
 test('muestra filtros y excluye lotes únicos retirados del catálogo', async ({ page }) => {
   await page.goto('/');
   await page.locator('#categoriesPills [data-cat="moda"]').click();
