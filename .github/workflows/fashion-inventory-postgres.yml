@@ -50,7 +50,7 @@ jobs:
       PGDATABASE: ramirox_migration_test
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install PostgreSQL client
         run: |
