@@ -731,6 +731,19 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
   });
 
+  await check('bloquea importaciones JSON de moda sin perder variantes ni escribir productos', async () => {
+    const before = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
+    await assert.rejects(
+      adminWin.importProductsToApi([{
+        name: 'Camiseta', fashionType: 'ropa', inventoryPolicy: 'unique_lot',
+        inventoryVariants: [{ id: 'aaaaaaaa-1111-4111-8111-111111111111', label: 'S', size: 'S', stock: 1, active: true }]
+      }]),
+      /inventario de moda por talla\/color/i
+    );
+    const after = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
+    assert.strictEqual(after, before);
+  });
+
   await check('el editor de moda habilita clasificación y oculta las variantes legacy', () => {
     const type = adminDoc.getElementById('pFashionType');
     assert.ok(type, 'falta el selector de tipo de moda');
