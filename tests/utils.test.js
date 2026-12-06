@@ -156,6 +156,31 @@ check('filtra imágenes inseguras y usa el placeholder', () => {
   const empty = api.normalizeProduct(validProduct({ images: [] }));
   assert.deepStrictEqual(empty.images, [api.PRODUCT_PLACEHOLDER_IMAGE]);
 });
+check('conserva metadatos y variantes de moda ya mapeados por la API', () => {
+  const product = api.normalizeProduct(validProduct({
+    fashionType: 'ropa',
+    brand: 'RamiroX',
+    condition: 'Nuevo con etiquetas',
+    inventoryPolicy: 'unique_lot',
+    initialStockTotal: 2,
+    inventoryVariants: [{
+      id: 'aaaaaaaa-1111-4111-8111-111111111111',
+      label: 'S · Negro',
+      size: 'S',
+      sizeSystem: 'EU',
+      color: 'Negro',
+      initialStock: 1,
+      stock: 1,
+      active: true
+    }]
+  }));
+  assert.strictEqual(product.fashionType, 'ropa');
+  assert.strictEqual(product.inventoryPolicy, 'unique_lot');
+  assert.strictEqual(product.initialStockTotal, 2);
+  assert.strictEqual(product.inventoryVariants.length, 1);
+  assert.strictEqual(product.inventoryVariants[0].sizeSystem, 'EU');
+  assert.strictEqual(product.stock, 1);
+});
 check('respeta productos inactivos', () => {
   assert.strictEqual(api.normalizeProduct(validProduct({ active: false })).active, false);
 });
