@@ -54,7 +54,7 @@ jobs:
             migration_recovery=true
           fi
 
-          deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
+          deployable_changed="$(jq '[.[] | select(.filename | test("^(public/|scripts/|worker/)|^(wrangler\\.jsonc|package\\.json|package-lock\\.json)$"))] | length > 0' <<<"$files")"
           equivalent_evidence=false
           equivalent_candidate=""
           candidate_sha="$(sed -nE 's/.*<!-- VERIFIED_EQUIVALENT_CHECK_SHA=([0-9a-f]{40}) -->.*/\1/p' <<<"$pr_body" | head -n 1)"
@@ -87,8 +87,9 @@ jobs:
             checks="$(gh api "repos/$GH_REPO/commits/$EXPECTED_SHA/check-runs?per_page=100")"
             total="$(jq '.total_count' <<<"$checks")"
             supabase_skip_allowed="$(jq '[.check_runs[] | select(.name == "Supabase Preview" and .status == "completed" and .conclusion == "skipped" and (((.output.summary // "") | contains("Creating a new preview branch per PR is disabled.")) or ((.output.summary // "") | contains("This git branch is not associated with any Supabase Branch."))))] | length > 0' <<<"$checks")"
+            migration_test_success="$(jq '[.check_runs[] | select(.name == "Fashion inventory PostgreSQL migration tests" and .status == "completed" and .conclusion == "success")] | length > 0' <<<"$checks")"
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
+            if [[ "$db_changed" == "false"               || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" )               || ( "$db_changed" == "true" && "$migration_test_success" == "true" && "$supabase_skip_allowed" == "true" ) ]]; then
               supabase_skip_ok=true
             fi
 
@@ -124,7 +125,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -145,7 +146,9 @@ jobs:
             echo "Dependency/security audit was not applicable: package manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
-          if [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
+          if [[ "$db_changed" == "true" && "$migration_test_success" == "true" && "$supabase_skip_allowed" == "true" ]]; then
+            echo "Supabase Preview was unavailable; the exact-SHA migration was executed and lifecycle-tested on a disposable PostgreSQL 17 service. No live Supabase migration was executed."
+          elif [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
             echo "Supabase Preview was skipped because preview branches are disabled; the Orchestrator verified exact migration versions and remote schema read-only. No migration was executed."
           fi
           echo "The delegated release manager must approve this exact PR/head SHA before the branch integration manager merges it."
