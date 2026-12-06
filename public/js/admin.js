@@ -643,6 +643,8 @@ function renderFashionSchemaStatus() {
   const status = document.getElementById('fashionSchemaStatus');
   if (!status) return;
   status.hidden = Boolean(fashionSchemaAvailable);
+  const type = document.getElementById('pFashionType');
+  if (type) type.disabled = !fashionSchemaAvailable;
   status.textContent = fashionSchemaAvailable
     ? ''
     : 'Inventario de moda pendiente de activar: la tienda sigue usando el catálogo actual. El editor de moda se habilitará automáticamente cuando la migración se aplique mediante el procedimiento autorizado.';
