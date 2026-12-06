@@ -94,7 +94,7 @@ const USERS = {
   'pending@test.com': { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'pending@test.com', password: 'Pending12345', name: 'Pendiente', role: 'pending' }
 };
 
-function createMock() {
+function createMock(options = {}) {
   const state = {
     products: clone(PRODUCTS),
     categories: [
@@ -195,6 +195,9 @@ function createMock() {
     if (route === '/rest/v1/products' && method === 'GET') {
       const activeOnly = url.searchParams.get('active') === 'eq.true';
       const select = url.searchParams.get('select') || '';
+      if (options.fashionSchemaMissing && select.includes('fashion_type')) {
+        return respond({ message: 'column products.fashion_type does not exist' }, 400);
+      }
       const withLocations = select.includes('product_locations(');
       const isAdmin = userId === USERS['admin@test.com'].id;
       const rows = state.products
@@ -403,6 +406,18 @@ async function login(win, doc, email, password) {
   const storeMock = createMock();
   const store = await loadPage('public/index.html', storeMock);
   const { win, doc } = store;
+
+  const legacySchemaMock = createMock({ fashionSchemaMissing: true });
+  const legacySchemaStore = await loadPage('public/index.html', legacySchemaMock);
+  await check('el catálogo mantiene compatibilidad cuando la migración de moda no está aplicada', () => {
+    const productQueries = legacySchemaMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'GET');
+    assert.strictEqual(productQueries.length, 2, 'debe intentar el esquema extendido y luego el esquema legacy');
+    assert.ok(productQueries[0].query.get('select').includes('fashion_type'));
+    assert.ok(!productQueries[1].query.get('select').includes('fashion_type'));
+    assert.strictEqual(legacySchemaStore.doc.querySelectorAll('.product-card').length, 3);
+  });
+  legacySchemaStore.dom.window.close();
+
 
   await check('carga sin errores y sin login local', () => {
     assert.deepStrictEqual(store.errors, []);
@@ -672,6 +687,17 @@ async function login(win, doc, email, password) {
   const admin = await loadPage('public/admin.html', adminMock);
   const adminWin = admin.win;
   const adminDoc = admin.doc;
+
+  const legacyAdminMock = createMock({ fashionSchemaMissing: true });
+  const legacyAdmin = await loadPage('public/admin.html', legacyAdminMock);
+  await login(legacyAdmin.win, legacyAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('el panel bloquea el editor de moda y explica la migración pendiente', () => {
+    assert.strictEqual(legacyAdmin.doc.getElementById('fashionSchemaStatus').hidden, false);
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionType').disabled, true);
+    assert.strictEqual(legacyAdmin.doc.querySelectorAll('#adminTableBody tr').length, 3);
+  });
+  legacyAdmin.dom.window.close();
+
 
   await check('muestra el login por correo, sin credenciales demo', () => {
     assert.deepStrictEqual(admin.errors, []);
