@@ -202,11 +202,29 @@ language plpgsql
 set search_path = pg_catalog
 as $function$
 begin
+  if tg_op = 'INSERT' and exists (
+    select 1 from public.products p
+    where p.id = new.product_id and p.inventory_policy is not null
+  ) then
+    raise exception 'No se pueden añadir variantes después de publicar el producto';
+  end if;
   if tg_op = 'UPDATE' and new.initial_stock is distinct from old.initial_stock then
     raise exception 'La cantidad inicial de una variante no se puede modificar';
   end if;
   if tg_op = 'UPDATE' and new.product_id is distinct from old.product_id then
     raise exception 'Una variante no se puede mover a otro producto';
+  end if;
+  if tg_op = 'UPDATE' and (
+    new.label is distinct from old.label
+    or new.sku is distinct from old.sku
+    or new.size is distinct from old.size
+    or new.size_system is distinct from old.size_system
+    or new.color is distinct from old.color
+  ) and exists (
+    select 1 from public.products p
+    where p.id = old.product_id and p.inventory_policy is not null
+  ) then
+    raise exception 'Los atributos de una variante publicada no se pueden modificar';
   end if;
   if tg_op = 'UPDATE' and new.stock > old.stock
      and exists (
@@ -224,7 +242,7 @@ $function$;
 
 drop trigger if exists product_variants_protect_initial_stock on public.product_variants;
 create trigger product_variants_protect_initial_stock
-  before update or delete on public.product_variants
+  before insert or update or delete on public.product_variants
   for each row execute function private.protect_product_variant_initial_stock();
 
 -- Mantiene una sola fuente de verdad: el stock agregado del producto se deriva
@@ -245,6 +263,18 @@ begin
 
   update public.products
   set stock = v_total,
+      active = case
+        when inventory_policy = 'unique_lot' and v_total = 0 then false
+        else active
+      end,
+      retired_at = case
+        when inventory_policy = 'unique_lot' and v_total = 0 then coalesce(retired_at, now())
+        else retired_at
+      end,
+      retirement_reason = case
+        when inventory_policy = 'unique_lot' and v_total = 0 then coalesce(retirement_reason, 'unique_lot_sold_out')
+        else retirement_reason
+      end,
       updated_at = now()
   where id = v_product_id;
 
@@ -254,7 +284,7 @@ $function$;
 
 drop trigger if exists product_variants_sync_product_stock on public.product_variants;
 create trigger product_variants_sync_product_stock
-  after insert or update of stock or delete on public.product_variants
+  after insert or update of stock on public.product_variants
   for each row execute function private.sync_product_stock_from_variants();
 
 -- Impide editar directamente el stock agregado cuando hay variantes y
@@ -280,6 +310,11 @@ begin
 
     if old.inventory_policy = 'unique_lot' and new.stock > old.stock then
       raise exception 'Un lote único agotado no puede reponerse';
+    end if;
+    if old.inventory_policy = 'unique_lot' and new.stock = 0 then
+      new.active := false;
+      new.retired_at := coalesce(old.retired_at, now());
+      new.retirement_reason := coalesce(old.retirement_reason, 'unique_lot_sold_out');
     end if;
   end if;
   return new;
