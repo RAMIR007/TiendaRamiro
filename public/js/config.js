@@ -21,8 +21,6 @@ const STORE_CONFIG = {
     phone: '5358382989'
   },
 
-  // Precio del servicio de mensajería (en USD) — sale en el vale de mensajería.
-  deliveryPrice: 2,
 
   currency: 'USD',
   locale: 'es-ES',
