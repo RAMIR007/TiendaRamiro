@@ -25,7 +25,7 @@ const api = new Function(
     escapeHtml, isSafeImageUrl, smallImageUrl,
     toCents, roundMoney, formatMoney, formatCents,
     storeRead, storeWrite, storeRemove,
-    normalizeProduct, normalizeProducts,
+    normalizeProduct, normalizeProducts, containsFashionInventoryData,
     getCachedProducts, setCachedProducts, clearCachedProducts,
     STORAGE_KEYS, PRODUCT_PLACEHOLDER_IMAGE, UUID_PATTERN
   };`
@@ -172,7 +172,11 @@ check('conserva metadatos y variantes de moda ya mapeados por la API', () => {
       initialStock: 1,
       stock: 1,
       active: true
-    }]
+    }],
+    supplierCity: 'La Habana',
+    supplierMunicipality: 'Playa',
+    supplierAddress: 'Calle 10',
+    createdAt: '2026-01-01T10:00:00Z'
   }));
   assert.strictEqual(product.fashionType, 'ropa');
   assert.strictEqual(product.inventoryPolicy, 'unique_lot');
@@ -180,6 +184,15 @@ check('conserva metadatos y variantes de moda ya mapeados por la API', () => {
   assert.strictEqual(product.inventoryVariants.length, 1);
   assert.strictEqual(product.inventoryVariants[0].sizeSystem, 'EU');
   assert.strictEqual(product.stock, 1);
+  assert.strictEqual(product.supplierCity, 'La Habana');
+  assert.strictEqual(product.supplierMunicipality, 'Playa');
+  assert.strictEqual(product.supplierAddress, 'Calle 10');
+  assert.strictEqual(product.createdAt, '2026-01-01T10:00:00Z');
+});
+check('detecta exportaciones de moda sin bloquear catálogos legacy', () => {
+  assert.strictEqual(containsFashionInventoryData([{ fashionType: 'ropa', inventoryPolicy: 'unique_lot' }]), true);
+  assert.strictEqual(containsFashionInventoryData([{ fashion_type: 'calzado', product_variants: [{ id: 'a' }] }]), true);
+  assert.strictEqual(containsFashionInventoryData([{ name: 'Auriculares', stock: 3, variants: ['Negro'] }]), false);
 });
 check('respeta productos inactivos', () => {
   assert.strictEqual(api.normalizeProduct(validProduct({ active: false })).active, false);
