@@ -51,7 +51,7 @@ begin
   select * into v_product from public.products
   where id='00000000-0000-4000-8000-000000000001';
   if v_product.stock <> 0 or v_product.active or v_product.retired_at is null
-     or v_product.retirement_reason <> 'unique_lot_sold_out' then
+     or v_product.retirement_reason is distinct from 'unique_lot_sold_out' then
     raise exception 'Unique no-variant item was not retired at zero stock';
   end if;
   if (v_result ->> 'commission_cents')::integer <> 125 then
@@ -97,7 +97,7 @@ begin
      or not (select active from public.products where id='00000000-0000-4000-8000-000000000002') then
     raise exception 'Unique product was retired before every variant sold out';
   end if;
-  if (select variant from public.order_items where order_id=(v_result ->> 'order_id')::uuid) <> 'S / Negro' then
+  if (select variant from public.order_items where order_id=(v_result ->> 'order_id')::uuid) is distinct from 'S / Negro' then
     raise exception 'Order line did not preserve the selected variant label';
   end if;
 
@@ -245,7 +245,7 @@ begin
     'cliente@example.test'
   );
 
-  if (select customer_email from public.orders where id=(v_result ->> 'order_id')::uuid) <> 'cliente@example.test' then
+  if (select customer_email from public.orders where id=(v_result ->> 'order_id')::uuid) is distinct from 'cliente@example.test' then
     raise exception 'Eight-argument customer email wrapper stopped working';
   end if;
 
