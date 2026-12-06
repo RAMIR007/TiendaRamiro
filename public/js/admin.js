@@ -1136,8 +1136,9 @@ async function handleSaveProduct(event) {
     initialStockTotal,
     inventoryVariants,
     manageFashionVariants: isAdmin(),
+    stageFashionPublication: Boolean(existing && fashionType && !existing.inventoryPolicy),
     active: existing
-      ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : existing.active)
+      ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : (fashionType && !existing.inventoryPolicy ? true : existing.active))
       : true,
     clearRetirement: Boolean(existing && existing.inventoryPolicy === 'replenishable' && existing.active === false && document.getElementById('pActive').checked)
   };
