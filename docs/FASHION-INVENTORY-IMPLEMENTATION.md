@@ -17,7 +17,7 @@
 ### Tienda y carrito
 - El catálogo carga metadatos y variantes relacionales cuando el esquema está disponible. La selección pública no expone cantidades iniciales ni motivos/fechas internos de retirada.
 - Filtros de tipo, marca, talla, condición, disponibilidad y rango de precio.
-- Las variantes agotadas aparecen deshabilitadas y no pueden añadirse al carrito.
+- Por RLS, el catálogo público recibe solo variantes disponibles; las agotadas no se exponen ni pueden añadirse al carrito. El panel administrativo conserva la vista de todas las variantes para gestionar reposiciones.
 - El carrito conserva `variantId` y envía `variant_id` al RPC. El servidor valida y descuenta stock bajo bloqueo transaccional.
 - Los artículos únicos desaparecen del catálogo al agotarse todas sus variantes; los reponibles siguen visibles como agotados.
 - El stock agregado del producto se muestra como suma de variantes activas.
@@ -35,6 +35,7 @@
 - Un lote único agotado o inactivo devuelve 404; un reponible agotado conserva su ficha y se muestra como agotado.
 - Las vistas previas usan `Cache-Control: no-store`: se consulta el estado actual en cada petición y no se sirven metadatos cacheados de una pieza única vendida.
 - El Worker obtiene la URL y la clave publishable desde el archivo público existente `/js/supabase-config.js`; no duplica credenciales en `wrangler.jsonc`.
+- El importador JSON legacy rechaza exportaciones que contengan inventario de moda para evitar perder variantes, política y cantidades; los productos de moda se gestionan desde el editor específico.
 
 ## Validación automatizada
 
