@@ -23,3 +23,11 @@
 - Replenishable products are retained as out of stock at zero and may be restocked later.
 - Messenger cost is not calculated or estimated automatically. It is negotiated directly with the buyer and clearly excluded from the product subtotal until agreed.
 - These are planning and application rules only; no database schema, RPC, real catalog, inventory or production data was changed by this decision.
+
+
+## 2026-12-06 — Cloudflare main-merge trigger verified
+- Merging docs/agent/Skill/read-only-CI-only PR #21 triggered Cloudflare `Workers Builds: tiendaramiro` in the production environment.
+- Merge SHA: `89c48862613302b3e35288230bf86503400d8dd7`.
+- Cloudflare build ID: `b64a86ca-6a39-452b-95dd-bc8a6eec6591`; result: success; Version ID: `3a18e44a-dbc4-4bb2-9953-a455c0f57a54`.
+- Every merge to `main` must therefore be treated as production-impacting until contrary evidence is established. A docs-only PR may have no Preview build, but its post-merge production build must still be verified.
+- The same merge produced a failed Supabase Preview check: `Remote migration versions not found in local migrations directory.` No database operation was executed.

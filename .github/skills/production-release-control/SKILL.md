@@ -26,14 +26,14 @@ Neither profile may expand this scope to another repository or another PR. Neith
 
 ## Release procedure
 ### A. Pin the candidate
-Record PR number, base SHA, current head SHA, changed paths and whether merge to `main` triggers Cloudflare production deployment. If any value changes, restart validation.
+Record PR number, base SHA, current head SHA, current PR merge_commit_sha, changed paths and expected Cloudflare production build consequence. If any value changes, restart validation. When the PR head is behind main, confirm the merge ref combines the current main SHA and exact head SHA, and that checks tested that merge ref.
 
 ### B. Collect evidence
 - `release-readiness`: READY for the exact head SHA.
 - Quality: tests and build successful for the exact head SHA.
 - Security/dependency audit: successful for the exact head SHA when package.json, package-lock.json, or Dependabot configuration changes. Workflow changes require a separate security review; the npm audit is not a substitute for workflow security review.
 - Browser journeys: successful for customer-facing changes, using synthetic fixtures and no production writes.
-- Cloudflare verification: exact Preview/build association for deployable changes. For docs/agent/Skill/read-only-CI-only PRs with no deployable paths and no Workers Builds check, record NOT APPLICABLE (not PASS) and verify after merge whether a deployment occurred.
+- Cloudflare Preview: require exact-SHA evidence for deployable changes; Preview may be NOT APPLICABLE for docs-only changes with no Workers Builds check. Production build: every merge to `main` has been observed to trigger a Cloudflare production Workers Build, including docs-only PRs. Require post-merge build ID, exact merge SHA, status and Version ID; do not mark production build NOT APPLICABLE.
 - Security specialist review for auth, data, SQL/RLS/RPC, Worker or deployment changes.
 - Documentation and rollback/recovery plan complete.
 
@@ -54,8 +54,9 @@ Missing, pending, stale or mismatched evidence is not a pass. A skipped check is
 
 ### E. Post-merge verification
 - Verify GitHub reports the PR merged and record the resulting main/merge SHA.
-- Confirm whether Cloudflare automatically built and deployed that exact SHA; do not start a duplicate manual deployment.
-- Verify deployed version identity and run read-only public smoke checks.
+- Confirm the Cloudflare production Workers Build for that exact merge SHA; do not start a duplicate manual deployment.
+- Record build ID/status/Version ID and verify whether the version is live before claiming deployment.
+- Run read-only public smoke checks.
 - A Preview build is not proof of production deployment.
 
 ### F. Failure response
