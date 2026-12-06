@@ -63,14 +63,15 @@ La conexión a Supabase vive en **`public/js/supabase-config.js`** (URL del proy
    - el servidor valida precio, stock, teléfono y dirección con `create_order()`,
    - se guarda el pedido en Supabase, se descuenta el inventario y se registra el vendedor
      responsable y sus comisiones en una transacción,
-   - se abre WhatsApp con el **vale ya redactado** (Nº de pedido tipo `TR-AAMMDD-NNN`,
-     productos, total, teléfono, entrega y vendedor).
-4. La tienda llama al teléfono del cliente para confirmar disponibilidad y entrega, envía el
-   mensajero (o prepara la recogida) y cobra **en efectivo al recibir la mercancía**.
+   - solo después de confirmar el registro se abre WhatsApp con el **vale ya redactado** (Nº de pedido tipo `TR-AAMMDD-NNN`, productos, subtotal confirmado por el servidor, teléfono, entrega y vendedor; la mensajería queda pendiente de acuerdo y no se suma al subtotal).
+4. La tienda llama al teléfono del cliente para confirmar disponibilidad y entrega, acuerda
+   directamente con él el coste de mensajería cuando corresponda (no se calcula automáticamente),
+   envía el mensajero (o prepara la recogida) y cobra **en efectivo al recibir la mercancía**.
 
-> **Sin conexión:** si el pedido no se puede guardar, la tienda ofrece enviarlo igual por
-> WhatsApp para no perder la venta y avisa que quedó sin registrar. Si la recogida ya fue
-> confirmada, actualiza el estado en la pestaña **Pedidos** (pendiente → contactado → entregado).
+> **Sin conexión:** si el pedido no se puede guardar, no se abre WhatsApp ni se vacía el carrito.
+> El cliente conserva los productos y puede reintentar cuando se restablezca la conexión; no se
+> considera realizado ningún pedido. Si la recogida ya fue confirmada, actualiza el estado en la
+> pestaña **Pedidos** (pendiente → contactado → entregado).
 
 ### Precios con proveedores y comisiones
 
