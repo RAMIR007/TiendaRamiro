@@ -22,6 +22,8 @@ create table public.products (
   updated_at timestamptz not null default now()
 );
 
+grant select on public.products to anon, authenticated;
+
 create table public.profiles (
   id uuid primary key default gen_random_uuid(),
   referral_code text,
