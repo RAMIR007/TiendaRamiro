@@ -644,7 +644,7 @@ function renderFashionSchemaStatus() {
   status.hidden = Boolean(fashionSchemaAvailable);
   status.textContent = fashionSchemaAvailable
     ? ''
-    : 'Inventario de moda pendiente de activar: la tienda sigue usando el catálogo actual. El editor de moda se habilitará automáticamente cuando la migración aprobada esté aplicada en Supabase.';
+    : 'Inventario de moda pendiente de activar: la tienda sigue usando el catálogo actual. El editor de moda se habilitará automáticamente cuando la migración se aplique mediante el procedimiento autorizado.';
 }
 
 function updateFashionInventoryTotals() {
