@@ -20,6 +20,8 @@ const checks = [
   ['el producto reponible permanece activo al agotarse', /when inventory_policy = 'unique_lot' and v_remaining_stock = 0 then false[\s\S]*else active/i],
   ['se conserva el cálculo de comisión fija', /if v_commission_type = 'amount' then[\s\S]*v_commission_unit := v_commission_fixed/i],
   ['los productos existentes conservan su ruta de compatibilidad', /else[\s\S]*array_length\(v_product\.variants/i],
+  ['el stock agregado ignora variantes inactivas', /sum\\(stock\\)[\\s\\S]*where product_id = v_product_id and active/i],
+  ['un lote único no admite reposición de variantes', /new\\.stock > old\\.stock[\\s\\S]*inventory_policy = 'unique_lot'[\\s\\S]*Un lote único agotado no puede reponerse/i],
   ['la política no puede cambiar tras publicar', /old\.inventory_policy is not null[\s\S]*new\.inventory_policy is distinct from old\.inventory_policy/i],
   ['no se borran productos, pedidos ni líneas históricas', !/delete from public\.(products|orders|order_items)/i.test(sql)]
 ];
