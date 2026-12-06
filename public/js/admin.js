@@ -663,7 +663,8 @@ function updateFashionInventoryTotals() {
     : Math.max(0, Math.floor(Number(stockInput?.value) || 0));
   if (initialTotalInput) initialTotalInput.value = published ? String(existing.initialStockTotal ?? initialTotal) : String(initialTotal || '');
   if (stockInput && hasVariants) stockInput.value = String(currentTotal);
-  if (stockInput) stockInput.disabled = hasVariants || (published && existing.inventoryPolicy === 'unique_lot') || Boolean(document.getElementById('pSupplierAvailable')?.checked);
+  if (stockInput) stockInput.disabled = hasVariants || (published && existing.inventoryPolicy === 'unique_lot')
+    || (Boolean(document.getElementById('pSupplierAvailable')?.checked) && !fashionType);
   const policy = document.getElementById('pInventoryPolicy');
   if (policy && published) { policy.value = existing.inventoryPolicy; policy.disabled = true; }
   const addButton = document.getElementById('addFashionVariantBtn');
@@ -727,7 +728,6 @@ function syncFashionEditorVisibility() {
     notice.textContent = 'El esquema de inventario de moda aún no está disponible en Supabase. No se guardará una ficha de moda hasta aplicar la migración.';
   }
   const supplier = document.getElementById('pSupplierAvailable');
-  if (supplier && selected) supplier.checked = false;
   if (supplier) supplier.disabled = selected;
   if (!selected) {
     const stockInput = document.getElementById('pStock');
