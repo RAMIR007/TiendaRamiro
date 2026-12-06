@@ -280,6 +280,7 @@ function setupFashionFilterEvents() {
 }
 
 function productMatchesFashionFilters(product) {
+  if (currentCategory !== 'moda' && currentCategory !== 'all') return true;
   if (!product.fashionType) return Object.values(fashionFilterState).every((value) => value === 'all' || value === '');
   if (fashionFilterState.type !== 'all' && fashionTypeLabel(product.fashionType) !== fashionFilterState.type) return false;
   if (fashionFilterState.brand !== 'all' && product.brand !== fashionFilterState.brand) return false;
@@ -555,6 +556,7 @@ function closeProductModal() {
   overlay.setAttribute('aria-hidden', 'true');
   currentModalProduct = null;
   selectedVariant = null;
+  selectedVariantId = null;
   unlockPageScroll();
 
   if (modalLastFocused && typeof modalLastFocused.focus === 'function') {
