@@ -12,7 +12,7 @@ This skill governs every PR merge to `main` and production-impacting release for
 2. No direct pushes to `main`; work through pull requests.
 3. Never bypass branch protection or required checks.
 4. Never merge based on a green check from an older or different commit.
-5. No SQL writes, migrations, schema/RPC/SECURITY DEFINER/grant/RLS changes, commercial data changes, secrets, DNS, payments, permissions or production configuration changes under this delegation.
+5. No SQL writes, migration execution, schema/RPC/SECURITY DEFINER/grant/RLS changes, commercial data changes, secrets, DNS, payments, permissions or production configuration changes under this delegation. Restoring already-applied migration source files is permitted only under the documented `READ_ONLY_REMOTE_STATE_MATCH` exception and never authorizes running them.
 6. Never use production accounts or real customer/order/payment data in tests.
 7. Never expose tokens, secret values, customer data or sensitive response bodies.
 8. The existing protected release workflow remains read-only; it does not merge or deploy.
