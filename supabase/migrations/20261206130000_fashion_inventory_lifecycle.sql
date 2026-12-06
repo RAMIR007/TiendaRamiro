@@ -71,7 +71,6 @@ create table if not exists public.product_variants (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint product_variants_product_label_unique unique (product_id, label),
-  constraint product_variants_stock_not_above_initial check (stock <= initial_stock)
 );
 
 create index if not exists product_variants_product_active_idx
@@ -201,6 +200,9 @@ begin
   if tg_op = 'UPDATE' and new.initial_stock is distinct from old.initial_stock then
     raise exception 'La cantidad inicial de una variante no se puede modificar';
   end if;
+  if tg_op = 'UPDATE' and new.product_id is distinct from old.product_id then
+    raise exception 'Una variante no se puede mover a otro producto';
+  end if;
   if tg_op = 'DELETE' then
     raise exception 'Las variantes históricas no se eliminan; desactívalas';
   end if;
@@ -234,7 +236,7 @@ begin
       updated_at = now()
   where id = v_product_id;
 
-  return coalesce(new, old);
+  return null;
 end;
 $function$;
 
