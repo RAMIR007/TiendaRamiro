@@ -4,6 +4,8 @@
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
 const SUPABASE_PRODUCT_SELECT = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
+const SUPABASE_FASHION_PRODUCT_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
+let fashionSchemaAvailable = false;
 const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
@@ -284,6 +286,14 @@ function mapProductRow(row, includeCosts) {
     description: row.description || '',
     images: Array.isArray(row.images) ? row.images : [],
     variants: Array.isArray(row.variants) ? row.variants : [],
+    fashion_type: row.fashion_type,
+    brand: row.brand,
+    condition: row.condition,
+    inventory_policy: row.inventory_policy,
+    initial_stock_total: row.initial_stock_total,
+    retired_at: row.retired_at,
+    retirement_reason: row.retirement_reason,
+    product_variants: Array.isArray(row.product_variants) ? row.product_variants : [],
     created_at: row.created_at,
     cost: costRow ? (Number(costRow.cost_cents) || 0) / 100 : null,
     commissionPercent: costRow ? Number(costRow.commission_percent) || 0 : 0,
@@ -309,6 +319,16 @@ function productToRow(product) {
     variants: product.variants || [],
     active: product.active !== false
   };
+
+  if (fashionSchemaAvailable) {
+    row.fashion_type = product.fashionType || null;
+    row.brand = product.brand || null;
+    row.condition = product.condition || null;
+    row.inventory_policy = product.inventoryPolicy || null;
+    row.initial_stock_total = Number.isInteger(product.initialStockTotal)
+      ? product.initialStockTotal
+      : null;
+  }
 
   return row;
 }
@@ -425,19 +445,38 @@ async function deleteProductImagesInApi(paths) {
   });
 }
 
+function isMissingFashionSchemaError(error) {
+  if (!error || ![400, 404].includes(Number(error.status))) return false;
+  const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+  return /fashion_type|product_variants|column .* does not exist|could not find a relationship|relation .* does not exist/.test(details)
+    && !/permission denied|not allowed|insufficient privilege/.test(details);
+}
+
 async function fetchProductsFromApi(options = {}) {
   const includeInactive = Boolean(options.includeInactive);
   const includeCosts = Boolean(options.includeCosts);
   const token = (includeInactive || includeCosts) ? await requireAccessToken() : null;
   const filter = includeInactive ? '' : '&active=eq.true';
-  const select = includeCosts
+  const baseSelect = includeCosts
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
+  const extendedSelect = `${baseSelect},${SUPABASE_FASHION_PRODUCT_FIELDS}`;
+  let rows;
 
-  const rows = await supabaseRequest(
-    `/rest/v1/products?select=${select}&order=created_at.desc${filter}`,
-    { token, timeoutMs: 8000 }
-  );
+  try {
+    rows = await supabaseRequest(
+      `/rest/v1/products?select=${extendedSelect}&order=created_at.desc${filter}`,
+      { token, timeoutMs: 8000 }
+    );
+    fashionSchemaAvailable = true;
+  } catch (error) {
+    if (!isMissingFashionSchemaError(error)) throw error;
+    fashionSchemaAvailable = false;
+    rows = await supabaseRequest(
+      `/rest/v1/products?select=${baseSelect}&order=created_at.desc${filter}`,
+      { token, timeoutMs: 8000 }
+    );
+  }
 
   return (Array.isArray(rows) ? rows : [])
     .map((row) => mapProductRow(row, includeCosts))
@@ -477,12 +516,53 @@ async function upsertProductLocation(productId, product, token) {
   });
 }
 
+async function writeFashionVariants(productId, variants, token) {
+  const rows = (Array.isArray(variants) ? variants : []).filter((variant) => variant && variant.label);
+  for (const variant of rows) {
+    const body = {
+      product_id: productId,
+      sku: variant.sku || null,
+      label: variant.label,
+      size: variant.size || null,
+      size_system: variant.sizeSystem || null,
+      color: variant.color || null,
+      initial_stock: variant.initialStock,
+      stock: variant.stock,
+      active: Number(variant.stock) > 0
+    };
+
+    if (variant.id) {
+      await supabaseRequest(`/rest/v1/product_variants?id=eq.${encodeURIComponent(variant.id)}`, {
+        method: 'PATCH',
+        token,
+        body: { stock: body.stock, active: body.active },
+        prefer: 'return=minimal'
+      });
+    } else {
+      await supabaseRequest('/rest/v1/product_variants', {
+        method: 'POST',
+        token,
+        body,
+        prefer: 'return=minimal'
+      });
+    }
+  }
+}
+
 async function createProductInApi(product) {
   const token = await requireAccessToken();
+  const isFashion = Boolean(product.fashionType);
+  if (isFashion && !fashionSchemaAvailable) {
+    throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
+  }
+
+  const initialProduct = isFashion
+    ? { ...product, active: false, inventoryPolicy: null }
+    : product;
   const rows = await supabaseRequest('/rest/v1/products?select=id', {
     method: 'POST',
     token,
-    body: productToRow(product),
+    body: productToRow(initialProduct),
     prefer: 'return=representation'
   });
 
@@ -496,11 +576,30 @@ async function createProductInApi(product) {
   }
   await upsertProductLocation(row.id, product, token);
 
+  if (isFashion) {
+    await writeFashionVariants(row.id, product.inventoryVariants, token);
+    await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(row.id)}`, {
+      method: 'PATCH',
+      token,
+      body: productToRow(product),
+      prefer: 'return=minimal'
+    });
+  }
+
   return row.id;
 }
 
 async function updateProductInApi(productId, product) {
   const token = await requireAccessToken();
+  const isFashion = Boolean(product.fashionType);
+  if (isFashion && !fashionSchemaAvailable) {
+    throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
+  }
+
+  if (isFashion) {
+    await writeFashionVariants(productId, product.inventoryVariants, token);
+  }
+
   await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
     method: 'PATCH',
     token,
