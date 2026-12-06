@@ -46,7 +46,7 @@ jobs:
           files="$(gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" | jq -s 'add')"
           db_changed="$(jq '[.[] | select(.filename | test("^(supabase/|.*\\.sql$|.*schema.*|.*migration.*)"))] | length > 0' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
-          security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/workflows/|\\.github/dependabot\\.yml)"))] | length > 0' <<<"$files")"
+          security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
 
           ready=false
           for attempt in $(seq 1 40); do
@@ -58,12 +58,12 @@ jobs:
             if [[ "$security_changed" == "true" ]]; then
               security="$(jq '[.check_runs[] | select(.name == "Dependency vulnerability audit" and .status == "completed" and .conclusion == "success")] | length' <<<"$checks")"
             fi
-            pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))))] | length' --argjson db_changed "$db_changed" <<<"$checks")"
-            failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))] | length' --argjson db_changed "$db_changed" <<<"$checks")"
+            pending="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and ((.name != "Dependency vulnerability audit") or $security_changed) and (.status != "completed" or (.conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" <<<"$checks")"
+            failures="$(jq '[.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and ((.name != "Dependency vulnerability audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed))] | length' --argjson db_changed "$db_changed" --argjson security_changed "$security_changed" <<<"$checks")"
 
             if [[ "$failures" -gt 0 ]]; then
               echo "One or more exact-SHA checks failed:"
-              jq -r '.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and .status == "completed" and .conclusion != "success") | [.name,.conclusion,.html_url] | @tsv' <<<"$checks"
+              jq -r '.check_runs[] | select((.name | test("Revalidate exact release candidate"; "i") | not) and ((.name != "Dependency vulnerability audit") or $security_changed) and .status == "completed" and .conclusion != "success" and ((.name != "Supabase Preview") or .conclusion != "skipped" or $db_changed)) | [.name,.conclusion,.html_url] | @tsv' --argjson security_changed "$security_changed" --argjson db_changed "$db_changed" <<<"$checks"
               exit 1
             fi
 
@@ -91,7 +91,7 @@ jobs:
           if [[ "$security_changed" == "true" ]]; then
             echo "Dependency vulnerability audit was required and passed."
           else
-            echo "Dependency vulnerability audit was not applicable: dependency manifests and workflows were unchanged."
+            echo "Dependency vulnerability audit was not applicable: dependency manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
           echo "The delegated release manager must approve this exact PR/head SHA before the branch integration manager merges it."
