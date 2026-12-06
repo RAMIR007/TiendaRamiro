@@ -516,7 +516,8 @@ function openProductModal(productId) {
   document.getElementById('modalQty').textContent = '1';
   const fashionMeta = document.getElementById('modalFashionMeta');
   if (fashionMeta) {
-    const details = [product.fashionType ? fashionTypeLabel(product.fashionType) : '', product.brand || '', product.condition || ''].filter(Boolean);
+    const policyLabel = product.inventoryPolicy === 'unique_lot' ? 'Pieza única' : (product.inventoryPolicy === 'replenishable' ? 'Artículo reponible' : '');
+    const details = [product.fashionType ? fashionTypeLabel(product.fashionType) : '', policyLabel, product.brand || '', product.condition || ''].filter(Boolean);
     fashionMeta.hidden = details.length === 0;
     fashionMeta.textContent = details.join(' · ');
   }
