@@ -490,16 +490,9 @@ function validateCheckout() {
 
   }
 
-  const deliveryFeeCents = deliveryMethod === 'domicilio'
-    ? toCents(STORE_CONFIG.deliveryPrice)
-    : 0;
-  const amountDueCents = totalOrderValue() + deliveryFeeCents;
-  if (paysWith > 0 && toCents(paysWith) < amountDueCents) {
-    const deliveryLabel = deliveryFeeCents > 0 ? ' + mensajería estimada' : '';
-    markInvalid(paymentInput, `El billete debe cubrir el importe estimado${deliveryLabel} (${formatCents(amountDueCents)}). El importe final se confirma al registrar el pedido.`);
-  } else {
-    setFieldError(paymentInput, '');
-  }
+  // El coste de mensajería se acuerda directamente con el comprador.
+  // El billete indicado es solo informativo; no se calcula total ni vuelto de entrega.
+  setFieldError(paymentInput, '');
 
   if (timeRange) {
     setFieldError(timeInput, '');
@@ -548,9 +541,7 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
   const productsText = productNamesText(lines);
   const subtotalLabel = 'Subtotal de productos (confirmado por el servidor)';
   const pickupTotalLabel = 'Total de recogida (confirmado por el servidor)';
-  const deliveryFeeLabel = 'Mensajería (estimación local; confirmar con la tienda)';
-  const deliveryTotalLabel = 'Total estimado (subtotal confirmado + mensajería estimada)';
-  const changeLabel = 'Vuelto estimado';
+
   const disclaimer = 'Revisar bien el producto una vez el cliente se vaya no hay devolución de ningún tipo.';
   const paymentMethod = 'Efectivo';
 
@@ -570,13 +561,7 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
     return vale;
   }
 
-  const deliveryPriceCents = Math.max(0, toCents(Number(STORE_CONFIG.deliveryPrice) || 0));
-  const amountDueCents = totalCents + deliveryPriceCents;
-  const cashCents = data.paysWith ? toCents(data.paysWith) : 0;
-  const vuelto = data.paysWith
-    ? formatCents(Math.max(0, cashCents - amountDueCents))
-    : '—';
-  const cashInsufficient = cashCents > 0 && cashCents < amountDueCents;
+
 
   let vale = '🔱 *VALE DE MENSAJERÍA* 🔱';
   if (orderCode) vale += `\nNº de vale: ${orderCode}`;
@@ -590,18 +575,17 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
   vale += `Rango de horario de mensajería: ${data.timeRange}\n`;
   vale += `Producto:\n${productsText}\n`;
   vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
-  vale += `${deliveryFeeLabel}: ${formatCents(deliveryPriceCents)}\n`;
-  vale += `${deliveryTotalLabel}: ${formatCents(amountDueCents)}\n`;
-  vale += `Forma de pago: ${paymentMethod}\n`;
-  vale += `${changeLabel}: ${vuelto}\n`;
-  if (cashInsufficient) {
-    vale += '⚠️ El billete indicado no cubre el total estimado. La mensajería aún no está confirmada por el servidor; confirma el importe con la tienda antes de aceptar el pedido.\n';
+  vale += 'Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.\n';
+  vale += 'El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.\n';
+  if (data.paysWith > 0) {
+    vale += `Billete previsto por el cliente: ${formatCents(toCents(data.paysWith))}\n`;
   }
+  vale += `Forma de pago: ${paymentMethod}\n`;
   if (data.sellerCode) vale += `Código de vendedor: ${data.sellerCode}\n`;
   if (data.notes) vale += `Nota: ${data.notes}\n`;
   vale += `\n${valeGestorLine()}\n\n`;
   vale += `${disclaimer}\n`;
-  vale += 'La mensajería es obligatoria pagarla aunque el cliente no se quede con el producto.';
+
   return vale;
 }
 function buildWhatsAppUrl(message) {
