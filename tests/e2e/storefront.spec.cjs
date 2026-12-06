@@ -201,16 +201,18 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
   const voucher = new URL(whatsappUrl).searchParams.get('text');
   expect(voucher).toContain('Nº de vale: E2E-DELIVERY-001');
   expect(voucher).toContain('Subtotal de productos (confirmado por el servidor): $395 USD');
-  expect(voucher).toContain('Mensajería (estimación local; confirmar con la tienda): $2 USD');
-  expect(voucher).toContain('Total estimado (subtotal confirmado + mensajería estimada): $397 USD');
-  expect(voucher).toContain('Vuelto estimado: $103 USD');
+  expect(voucher).toContain('Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.');
+  expect(voucher).toContain('El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.');
+  expect(voucher).toContain('Billete previsto por el cliente: $500 USD');
+  expect(voucher).not.toContain('Total estimado (subtotal confirmado + mensajería estimada)');
+  expect(voucher).not.toContain('Vuelto estimado:');
   expect(voucher).not.toContain('Precio del producto:');
   await expect(page.locator('#cartSubtotal')).toHaveText('$0 USD');
   expect(page.sideEffects).toEqual([]);
 });
 
 
-test('mensajería se identifica como estimación y advierte si el total del servidor supera el efectivo indicado', async ({ page }) => {
+test('mensajería queda pendiente de acuerdo y no bloquea por un importe no confirmado', async ({ page }) => {
   let orderPayload = null;
   await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
     orderPayload = route.request().postDataJSON();
@@ -256,10 +258,12 @@ test('mensajería se identifica como estimación y advierte si el total del serv
 
   const whatsappUrl = await page.evaluate(() => window.__testWhatsAppUrl);
   const voucher = new URL(whatsappUrl).searchParams.get('text');
-  expect(voucher).toContain('Mensajería (estimación local; confirmar con la tienda): $2 USD');
-  expect(voucher).toContain('Total estimado (subtotal confirmado + mensajería estimada): $397 USD');
-  expect(voucher).toContain('Vuelto estimado: $0 USD');
-  expect(voucher).toContain('El billete indicado no cubre el total estimado. La mensajería aún no está confirmada por el servidor; confirma el importe con la tienda antes de aceptar el pedido.');
+  expect(voucher).toContain('Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.');
+  expect(voucher).toContain('El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.');
+  expect(voucher).toContain('Billete previsto por el cliente: $396 USD');
+  expect(voucher).not.toContain('Total estimado (subtotal confirmado + mensajería estimada)');
+  expect(voucher).not.toContain('Vuelto estimado:');
+  expect(voucher).not.toContain('no cubre el total estimado');
   expect(voucher).not.toContain('Total a pagar:');
   expect(orderPayload).not.toHaveProperty('p_delivery_fee_cents');
   expect(page.sideEffects).toEqual([]);
