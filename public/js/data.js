@@ -74,7 +74,8 @@ function normalizeProduct(raw) {
     brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : null,
     condition: ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(raw.condition) ? raw.condition : null,
     inventoryPolicy: ['unique_lot', 'replenishable'].includes(raw.inventory_policy) ? raw.inventory_policy : null,
-    initialStockTotal: Number.isInteger(Number(raw.initial_stock_total)) && Number(raw.initial_stock_total) >= 0
+    initialStockTotal: raw.initial_stock_total !== null && raw.initial_stock_total !== undefined
+      && Number.isInteger(Number(raw.initial_stock_total)) && Number(raw.initial_stock_total) >= 0
       ? Number(raw.initial_stock_total)
       : null,
     retiredAt: typeof raw.retired_at === 'string' ? raw.retired_at : null,
