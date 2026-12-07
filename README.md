@@ -429,6 +429,7 @@ La IA puede sugerir nombre, categoría existente, marca, descripción, distintiv
 
 - El código del asistente está versionado en la rama de trabajo; no se considera activo en producción hasta integrar y verificar la versión correspondiente.
 - El endpoint responde con servicio no disponible mientras no exista el secreto backend `DEEPSEEK_API_KEY`.
+- Antes de enviar fotos, el panel exige confirmar que las imágenes optimizadas se transmiten a DeepSeek. No deben incluir datos personales de clientes ni información confidencial. La política de privacidad de DeepSeek indica almacenamiento/procesamiento en China para sus servicios y excluye de su alcance el tratamiento de usuarios finales de aplicaciones API; sus términos de Open Platform responsabilizan al desarrollador de informar y obtener consentimiento o base legal. Consulta la [política de privacidad](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) y los [términos de Open Platform](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) antes de activar el servicio.
 - La clave solo puede configurarse como secreto del Worker; nunca en JavaScript público, archivos del repositorio, issues o chats.
 - **La clave no está configurada y no se ha realizado ninguna llamada pagada a DeepSeek** durante esta implementación.
 - Configurar la clave requiere una decisión separada del propietario sobre saldo y límite de gasto. No forma parte del merge de código.
