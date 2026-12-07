@@ -1036,6 +1036,13 @@ tr.is-inactive td {
   color: #c7d2fe;
   font-size: .72rem;
 }
+.ai-photo-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  margin: .45rem 0;
+}
+.ai-photo-source-actions .btn { min-height: 42px; }
 .ai-product-preview {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
