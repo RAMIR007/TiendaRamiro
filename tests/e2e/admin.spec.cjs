@@ -1,0 +1,201 @@
+const { test, expect } = require('@playwright/test');
+
+const SUPABASE_ORIGIN = 'https://zpttucawhdmhgqeuzaup.supabase.co';
+const ADMIN_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
+
+const product = {
+  id: PRODUCT_ID,
+  name: 'Producto de prueba del panel',
+  category: 'tecnologia',
+  price_cents: 2800,
+  stock: 4,
+  supplier_available: false,
+  badge: null,
+  description: 'Fixture sintético para comprobar la gestión administrativa.',
+  images: ['/img/placeholder-400.webp'],
+  variants: [],
+  active: true,
+  created_at: '2026-12-01T10:00:00Z',
+  fashion_type: null,
+  brand: null,
+  condition: null,
+  inventory_policy: null,
+  initial_stock_total: null,
+  retired_at: null,
+  retirement_reason: null,
+  product_variants: [],
+  product_costs: [{
+    cost_cents: 1200,
+    commission_percent: 5,
+    commission_type: 'percent',
+    commission_fixed_cents: 0,
+    supplier: 'Proveedor de prueba'
+  }],
+  product_locations: []
+};
+
+async function installAdminMocks(page, role = 'admin') {
+  const blockedWrites = [];
+
+  await page.addInitScript((userId) => {
+    sessionStorage.setItem('rx_sb_session', JSON.stringify({
+      access_token: 'synthetic-admin-access-token',
+      refresh_token: 'synthetic-admin-refresh-token',
+      expires_at: Date.now() + 60 * 60 * 1000,
+      user: { id: userId, email: 'admin@example.test' }
+    }));
+  }, ADMIN_ID);
+
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+
+    if (url.origin === SUPABASE_ORIGIN) {
+      if (request.method() === 'GET' && url.pathname === '/auth/v1/user') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: ADMIN_ID, email: 'admin@example.test' })
+        });
+        return;
+      }
+
+      if (request.method() === 'POST' && url.pathname === '/auth/v1/logout') {
+        await route.fulfill({ status: 204, body: '' });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/profiles') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{
+            id: ADMIN_ID,
+            name: 'Administrador sintético',
+            role,
+            referral_code: 'DEMO-ADMIN'
+          }])
+        });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/categories') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true }
+          ])
+        });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/products') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([product])
+        });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/orders') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/audit_logs') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
+
+      if (!['GET', 'HEAD'].includes(request.method())) {
+        blockedWrites.push({ method: request.method(), path: url.pathname });
+      }
+
+      await route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Blocked by safe admin browser fixture' })
+      });
+      return;
+    }
+
+    if (url.origin === 'http://127.0.0.1:8080' || url.origin === 'http://localhost:8080') {
+      await route.continue();
+      return;
+    }
+
+    await route.abort();
+  });
+
+  return blockedWrites;
+}
+
+test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin escribir datos', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.goto('/admin.html');
+
+  await expect(page.locator('#adminLayout')).toBeVisible();
+  await expect(page.locator('#adminKpiProducts')).toHaveText('1');
+  await expect(page.locator('#adminKpiCategories')).toHaveText('1');
+  await expect(page.locator('#adminKpiOrders')).toHaveText('0');
+  await expect(page.locator('#adminDataStatus')).toContainText('Datos recibidos desde Supabase');
+  await expect(page.locator('#adminTableBody')).toContainText('Producto de prueba del panel');
+
+  const createButton = page.locator('[data-action="create-product"]');
+  await expect(createButton).toBeVisible();
+  await createButton.click();
+
+  const dialog = page.locator('#formModal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-hidden', 'false');
+  await expect(dialog).toContainText('Añadir Nuevo Producto');
+  await expect(page.locator('#pName')).toBeVisible();
+  await expect(page.locator('#pCategory')).toBeVisible();
+  await expect(page.locator('#pPrice')).toBeVisible();
+  await expect(page.locator('#pStock')).toBeVisible();
+  await expect(page.locator('#pFashionType')).toBeVisible();
+  await expect(page.locator('#aiProductAssistant')).toBeVisible();
+  await expect(page.locator('#aiAnalyzeProductBtn')).toBeDisabled();
+
+  await page.locator('[data-action="close-form-modal"]').click();
+  await expect(dialog).toHaveAttribute('aria-hidden', 'true');
+
+  expect(blockedWrites).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('el panel administrativo no se muestra a perfiles pendientes', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'pending');
+
+  await page.goto('/admin.html');
+
+  await expect(page.locator('#loginScreen')).toBeVisible();
+  await expect(page.locator('#adminLayout')).toBeHidden();
+  await expect(page.locator('[data-action="create-product"]')).toBeHidden();
+  expect(blockedWrites).toEqual([]);
+});
+
+test('el panel y el formulario no provocan desbordamiento horizontal en móvil', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+
+  await page.goto('/admin.html');
+  await expect(page.locator('#adminKpiProducts')).toHaveText('1');
+  await page.locator('[data-action="create-product"]').click();
+
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth,
+    dialog: document.getElementById('formModal').getBoundingClientRect().width,
+    dialogRight: document.getElementById('formModal').getBoundingClientRect().right
+  }));
+
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
+  expect(dimensions.dialogRight).toBeLessThanOrEqual(dimensions.viewport + 1);
+  expect(blockedWrites).toEqual([]);
+});
