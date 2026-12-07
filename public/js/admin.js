@@ -7,6 +7,10 @@ let productsCache = [];
 let ordersCache = [];
 let auditCache = [];
 let productsError = '';
+let categoriesError = '';
+let ordersError = '';
+let auditError = '';
+let adminLastUpdated = null;
 let adminModalLastFocused = null;
 let productLocalImages = [];
 let aiCandidateImages = [];
@@ -97,6 +101,65 @@ function showAdminPanel() {
 
 async function refreshAll() {
   await Promise.allSettled([loadCategories(), loadProducts(), loadOrders(), loadAudit()]);
+  adminLastUpdated = new Date();
+  renderAdminOverview();
+}
+
+function refreshAdminData() {
+  const button = document.getElementById('refreshAdminBtn');
+  if (button) { button.disabled = true; button.textContent = 'Actualizando…'; }
+  return refreshAll().then(() => showToast('Información del panel actualizada')).finally(() => {
+    if (button) { button.disabled = false; button.textContent = '↻ Actualizar'; }
+  });
+}
+
+function renderAdminOverview() {
+  const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = String(value); };
+  const active = productsCache.filter((p) => p.active !== false);
+  const low = active.filter((p) => !p.supplierAvailable && p.stock > 0 && p.stock <= 3);
+  setText('adminKpiProducts', productsCache.length);
+  setText('adminKpiActive', `Activos: ${active.length}`);
+  setText('adminKpiLowStock', low.length);
+  setText('adminKpiCategories', STORE_CONFIG.categories.length);
+  setText('adminKpiOrders', ordersCache.length);
+  setText('adminKpiOrdersHint', ordersError ? 'No se pudo consultar el historial' : 'Pedidos guardados');
+  const status = document.getElementById('adminDataStatus');
+  if (!status) return;
+  const problems = [];
+  if (categoriesError) problems.push('categorías');
+  if (productsError) problems.push('catálogo');
+  if (ordersError) problems.push('pedidos');
+  if (auditError) problems.push('auditoría');
+  const updated = adminLastUpdated ? `Última actualización: ${adminLastUpdated.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}.` : 'Actualizando datos…';
+  status.textContent = problems.length ? `${updated} No se pudieron cargar: ${problems.join(', ')}. Comprueba la conexión y pulsa Actualizar.` : `${updated} Datos recibidos desde Supabase.`;
+}
+
+function renderCategoryFilterOptions() {
+  const select = document.getElementById('adminCategoryFilter');
+  if (!select) return;
+  const selected = select.value;
+  select.innerHTML = '<option value="">Todas las categorías</option>' + STORE_CONFIG.categories.map((category) =>
+    `<option value="${escapeHtml(category.key)}">${escapeHtml(category.label)}</option>`).join('');
+  if (STORE_CONFIG.categories.some((category) => category.key === selected)) select.value = selected;
+}
+
+function getFilteredAdminProducts() {
+  const query = (document.getElementById('adminProductSearch')?.value || '').trim().toLocaleLowerCase();
+  const category = document.getElementById('adminCategoryFilter')?.value || '';
+  const status = document.getElementById('adminProductStatusFilter')?.value || 'all';
+  return productsCache.filter((p) => {
+    if (category && p.category !== category) return false;
+    const haystack = [p.name,p.brand,p.supplier,p.id,getCategoryLabel(p.category)].filter(Boolean).join(' ').toLocaleLowerCase();
+    if (query && !haystack.includes(query)) return false;
+    const active = p.active !== false;
+    const low = active && !p.supplierAvailable && p.stock > 0 && p.stock <= 3;
+    const out = !p.supplierAvailable && p.stock <= 0;
+    if (status === 'active' && !active) return false;
+    if (status === 'inactive' && active) return false;
+    if (status === 'low' && !low) return false;
+    if (status === 'out' && !out) return false;
+    return true;
+  });
 }
 
 async function handleLogin(event) {
@@ -227,13 +290,16 @@ function renderCategoryOptions() {
 async function loadCategories() {
   try {
     const categories = await fetchCategoriesFromApi({ includeInactive: isAdmin() });
-    if (categories.length > 0) {
-      STORE_CONFIG.categories = categories;
-    }
+    if (categories.length > 0) STORE_CONFIG.categories = categories;
+    categoriesError = '';
     renderCategoryOptions();
+    renderCategoryFilterOptions();
+    renderAdminOverview();
   } catch (error) {
     console.error('[categories]', error);
-    showToast(error.message || 'No se pudieron cargar las categorías de Supabase');
+    categoriesError = error.message || 'No se pudieron cargar las categorías de Supabase';
+    renderCategoryFilterOptions();
+    renderAdminOverview();
   }
 }
 
@@ -289,7 +355,10 @@ function renderReports() {
   if (!kpis || !chart || !sellers || !topProducts) return;
 
   if (!orders.length) {
-    kpis.innerHTML = '<p class="reports-empty">No hay ventas en el período seleccionado.</p>';
+    const message = ordersError
+      ? 'No se pudieron cargar los pedidos. Comprueba la conexión y pulsa Actualizar.'
+      : 'No hay ventas en el período seleccionado.';
+    kpis.innerHTML = `<p class="reports-empty">${escapeHtml(message)}</p>`;
     chart.innerHTML = '';
     sellers.innerHTML = '';
     topProducts.innerHTML = '';
@@ -400,6 +469,7 @@ async function loadProducts() {
   renderSuppliersDatalist();
   renderFashionSchemaStatus();
   renderAdminTable();
+  renderAdminOverview();
 }
 
 function renderSuppliersDatalist() {
@@ -434,15 +504,13 @@ function marginLabel(product) {
 function renderAdminTable() {
   const tbody = document.getElementById('adminTableBody');
   const countEl = document.getElementById('adminProdCount');
+  const resultsEl = document.getElementById('adminProductResults');
   if (!tbody) return;
-
   const adminView = isAdmin();
   const columnCount = adminView ? 8 : 4;
-
-  if (countEl) {
-    countEl.textContent = `${productsCache.length} producto${productsCache.length === 1 ? '' : 's'} en catálogo`;
-  }
-
+  const visibleProducts = getFilteredAdminProducts();
+  if (countEl) countEl.textContent = `${productsCache.length} producto${productsCache.length === 1 ? '' : 's'} en catálogo`;
+  if (resultsEl) resultsEl.textContent = `Mostrando ${visibleProducts.length} de ${productsCache.length}`;
   if (productsError && productsCache.length === 0) {
     tbody.innerHTML = `
       <tr>
@@ -453,17 +521,14 @@ function renderAdminTable() {
   }
 
   if (productsCache.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="${columnCount}" class="table-empty">
-          El catálogo está vacío. Crea un producto o importa un JSON de respaldo.
-        </td>
-      </tr>
-    `;
+    tbody.innerHTML = `<tr><td colspan="${columnCount}" class="table-empty">El catálogo todavía no tiene productos. Cuando registres el primero, aparecerá aquí.</td></tr>`;
     return;
   }
-
-  tbody.innerHTML = productsCache.map((product) => {
+  if (visibleProducts.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${columnCount}" class="table-empty">No hay productos que coincidan con los filtros. Prueba otra búsqueda o pulsa Limpiar.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = visibleProducts.map((product) => {
     const outOfStock = !productCanBeOrdered(product);
     const supplierAvailable = product.stock <= 0 && product.supplierAvailable;
     const lowStock = !outOfStock && product.stock > 0 && product.stock <= 3;
@@ -480,18 +545,18 @@ function renderAdminTable() {
       : '—';
 
     const adminCells = adminView ? `
-      <td><span class="table-category">${escapeHtml(product.supplier || '—')}</span></td>
-      <td>${product.cost === null || product.cost === undefined ? '—' : escapeHtml(formatMoney(product.cost))}</td>
-      <td><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
-      <td class="${margin.negative ? 'margin-negative' : 'margin-positive'}">${escapeHtml(margin.text)}</td>
-      <td>${commissionCellText}</td>
+      <td data-label="Proveedor"><span class="table-category">${escapeHtml(product.supplier || '—')}</span></td>
+      <td data-label="Costo">${product.cost === null || product.cost === undefined ? '—' : escapeHtml(formatMoney(product.cost))}</td>
+      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+      <td data-label="Margen" class="${margin.negative ? 'margin-negative' : 'margin-positive'}">${escapeHtml(margin.text)}</td>
+      <td data-label="Comisión">${commissionCellText}</td>
     ` : `
-      <td><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
     `;
 
     return `
       <tr class="${inactive ? 'is-inactive' : ''}">
-        <td>
+        <td data-label="Producto">
           <div class="prod-table-info">
             <img class="table-thumb" src="${escapeHtml(imageThumb(product))}" alt="" loading="lazy" decoding="async" width="48" height="48">
             <div>
@@ -503,8 +568,8 @@ function renderAdminTable() {
           </div>
         </td>
         ${adminCells}
-        <td><span class="stock-cell ${stockClass}">${supplierAvailable ? 'Disponible · proveedor' : `${product.stock} unid.`}</span></td>
-        <td>
+        <td data-label="Stock"><span class="stock-cell ${stockClass}">${supplierAvailable ? 'Disponible · proveedor' : `${product.stock} unid.`}</span></td>
+        <td data-label="Acciones">
           <div class="action-btns">
             <button type="button" class="btn-icon" data-action="edit-product" data-id="${id}"
               title="Editar" aria-label="Editar ${name}">
@@ -793,6 +858,10 @@ function setupFashionAdminEvents() {
 
 function openCreateModal() {
   if (!requireAdmin('crear productos')) return;
+  const requiredFields = ['productForm','formModal','pFashionType','pBrand','pCondition','pInventoryPolicy','pInitialStockTotal','pActive','productImageInput','formModalTitle','productId','pSupplier','pSupplierCity','pSupplierMunicipality','pSupplierAddress','pCost','pCommission','pCommissionType'];
+  const missingFields = requiredFields.filter((id) => !document.getElementById(id));
+  if (missingFields.length) { console.error('[product-modal-open] Missing fields:', missingFields); showToast('El formulario de producto está incompleto. Recarga el panel e inténtalo de nuevo.'); return; }
+  try {
 
   const form = document.getElementById('productForm');
   if (form) form.reset();
@@ -826,6 +895,10 @@ function openCreateModal() {
   document.getElementById('pCommissionType').value = 'percent';
   updateMarginPreview();
   openModal(document.getElementById('formModal'));
+  } catch (error) {
+    console.error('[product-modal-open]', error);
+    showToast('No se pudo preparar el formulario. Tus datos no fueron modificados.');
+  }
 }
 
 function openEditModal(productId) {
@@ -1582,7 +1655,9 @@ function handleImportFile(event) {
 async function loadOrders() {
   try {
     ordersCache = await fetchOrdersFromApi();
+    ordersError = '';
   } catch (error) {
+    ordersError = error.message || 'No se pudieron cargar los pedidos';
     console.error('[orders]', error);
 
     if (error.status === 401) {
@@ -1596,6 +1671,7 @@ async function loadOrders() {
 
   renderOrdersHistory();
   renderReports();
+  renderAdminOverview();
 }
 
 function renderOrdersHistory() {
@@ -1614,12 +1690,9 @@ function renderOrdersHistory() {
   if (commissionEl) commissionEl.textContent = formatCents(commissionCents);
 
   if (ordersCache.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <p>Aún no se han generado pedidos.</p>
-        <small>Cada pedido cerrado desde la tienda se guarda en Supabase y aparece aquí.</small>
-      </div>
-    `;
+    container.innerHTML = ordersError
+      ? `<div class="empty-state"><p>No se pudo cargar el historial de pedidos.</p><small>Comprueba la conexión y pulsa Actualizar. No se ha modificado ningún pedido.</small></div>`
+      : `<div class="empty-state"><p>Aún no se han generado pedidos.</p><small>Cada pedido cerrado desde la tienda se guarda en Supabase y aparece aquí.</small></div>`;
     return;
   }
 
@@ -1729,7 +1802,9 @@ async function deleteOrder(orderId) {
 async function loadAudit() {
   try {
     auditCache = await fetchAuditFromApi();
+    auditError = '';
   } catch (error) {
+    auditError = error.message || 'No se pudo cargar la auditoría';
     console.error('[audit]', error);
 
     if (error.status === 401) {
@@ -1741,18 +1816,19 @@ async function loadAudit() {
   }
 
   renderAuditLogs();
+  renderAdminOverview();
 }
 
 function renderAuditLogs() {
   const container = document.getElementById('auditListContainer');
   if (!container) return;
 
+  if (auditError && auditCache.length === 0) {
+    container.innerHTML = `<div class="empty-state"><p>No se pudo cargar el registro de actividad.</p><small>Comprueba la conexión y pulsa Actualizar.</small></div>`;
+    return;
+  }
   if (auditCache.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <p>No hay eventos registrados en la auditoría.</p>
-      </div>
-    `;
+    container.innerHTML = `<div class="empty-state"><p>Aún no hay eventos registrados.</p><small>Los accesos y cambios del panel aparecerán aquí.</small></div>`;
     return;
   }
 
@@ -1944,6 +2020,17 @@ function setupAdminEvents() {
     syncCommissionPreview();
   });
   document.getElementById('reportsPeriod')?.addEventListener('change', renderReports);
+  ['adminProductSearch','adminCategoryFilter','adminProductStatusFilter'].forEach((id) => {
+    const element = document.getElementById(id);
+    element?.addEventListener(id === 'adminProductSearch' ? 'input' : 'change', renderAdminTable);
+  });
+  document.getElementById('clearProductFilters')?.addEventListener('click', () => {
+    const search = document.getElementById('adminProductSearch'), category = document.getElementById('adminCategoryFilter'), status = document.getElementById('adminProductStatusFilter');
+    if (search) search.value = '';
+    if (category) category.value = '';
+    if (status) status.value = 'all';
+    renderAdminTable();
+  });
 
   document.addEventListener('click', (event) => {
     const trigger = event.target.closest('[data-action]');
@@ -1956,6 +2043,9 @@ function setupAdminEvents() {
     switch (action) {
       case 'create-product':
         openCreateModal();
+        break;
+      case 'refresh-admin':
+        refreshAdminData();
         break;
       case 'edit-product':
         openEditModal(productId);

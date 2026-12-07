@@ -56,3 +56,16 @@ Return `BLOCKED` without merging if:
 Never claim a PR was merged or production was updated without GitHub/Cloudflare evidence.
 
 - If an applicable exact-SHA CI job is cancelled by concurrency or a transient runner interruption, rerun that specific job once when permitted. A cancelled result is never a pass; merge only after the rerun succeeds on the same head SHA. If the rerun fails or cannot be started, block the merge and report the reason.
+
+
+## Autonomous batch integration mode
+When the Orchestrator is executing a user-requested integration/release pass, process the repository's complete current inventory of open PRs and non-main branches in one pass. Do not ask the owner to confirm each individual merge. The owner has delegated this bounded authority for eligible candidates in `RAMIR007/TiendaRamiro`: once the exact-SHA gates below pass, the release manager may issue its delegated `RELEASE APPROVED` verdict and this agent may merge that exact PR without another conversational confirmation. This is an agent-run authorization, not GitHub-native auto-merge and not a background service.
+
+Batch rules:
+- Classify every branch as already integrated, behind/no unique commits, eligible for PR, blocked, or requiring owner authorization. Never merge a branch ref directly; integrate only through a PR targeting `main`.
+- For a branch with unique commits and no open PR, the Orchestrator may open one PR after checking its full diff and confirming it is within delegated scope. Avoid duplicate PRs.
+- Automatically merge only non-draft, conflict-free PRs whose required checks, exact-SHA release-readiness, security review, Preview evidence and post-merge verification plan all pass. Rebase/stale checks invalidate prior verdicts.
+- A failed, stale, missing, skipped-without-justification, or conflicting check blocks only that candidate; continue auditing other independent candidates and report all blockers together.
+- Do not merge draft PRs, old/diverged branch histories wholesale, unreviewed dependency/workflow changes, or branches containing restricted database/security/data/secret/production configuration changes. Do not delete branches as cleanup.
+- A merge is a production-impacting action because main may trigger Cloudflare deployment. This bounded delegation covers only eligible PRs that pass every release gate and only the automatic deployment triggered by that exact merge. It does not authorize manual deployment, promotion, rollback, or any restricted change.
+- Never interpret “all branches” as permission to merge every ref indiscriminately. Preserve the current safe state and mark unsafe branches BLOCKED rather than forcing integration.
