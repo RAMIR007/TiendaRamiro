@@ -196,7 +196,7 @@ function installAdminAuthAndDeepSeek(profileRole = "admin", apiResult = null) {
     }
     if (url.toString() === "https://api.deepseek.com/responses") {
       assert.match(options.headers.Authorization, /^Bearer test-deepseek-secret$/);
-      return Response.json(apiResult);
+      return apiResult instanceof Response ? apiResult : Response.json(apiResult);
     }
     throw new Error("Unexpected external request: " + url.toString());
   };
@@ -282,6 +282,49 @@ test("AI product endpoint validates image signatures and count", async () => {
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
+  }
+});
+
+test("AI product endpoint classifies upstream failures and logs only safe diagnostics", async () => {
+  const cases = [
+    { upstream: 401, expected: 502, message: /rechazó la autenticación/ },
+    { upstream: 402, expected: 502, message: /saldo o crédito/ },
+    { upstream: 429, expected: 503, message: /límite temporal/ },
+    { upstream: 500, expected: 502, message: /HTTP 500/ }
+  ];
+  const originalError = console.error;
+  const logs = [];
+  console.error = (...args) => logs.push(args.join(" "));
+  try {
+    for (const item of cases) {
+      const mock = installAdminAuthAndDeepSeek("admin", new Response(
+        JSON.stringify({ error: "private provider detail test-deepseek-secret" }),
+        { status: item.upstream, headers: { "Content-Type": "application/json" } }
+      ));
+      try {
+        const response = await worker.fetch(adminAIRequest(), {
+          ...makeEnv(),
+          DEEPSEEK_API_KEY: "test-deepseek-secret"
+        });
+        const payload = await response.json();
+        assert.equal(response.status, item.expected);
+        assert.match(payload.error, item.message);
+        assert.match(payload.reference, /^[-a-f0-9]{36}$/i);
+        assert.doesNotMatch(JSON.stringify(payload), /test-deepseek-secret|private provider detail/);
+        assert.equal(mock.calls.filter((call) => call.url === "https://api.deepseek.com/responses").length, 1);
+      } finally {
+        mock.restore();
+      }
+    }
+    assert.equal(logs.length, cases.length);
+    for (const log of logs) {
+      assert.match(log, /upstream_error/);
+      assert.match(log, /request_id/);
+      assert.match(log, /upstream_status/);
+      assert.doesNotMatch(log, /test-deepseek-secret|private provider detail|Bearer/);
+    }
+  } finally {
+    console.error = originalError;
   }
 });
 
