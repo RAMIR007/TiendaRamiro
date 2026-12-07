@@ -56,7 +56,7 @@ Missing, pending, stale or mismatched evidence is not a pass. A skipped check is
 - It rechecks PR state, base/head SHA, mergeability, changed files, all exact-SHA checks and review conversations immediately before merge.
 - It merges through GitHub's PR merge API with expected_head_sha; it never pushes directly to main or bypasses rules.
 - If GitHub rejects the merge or a protection rule blocks it, stop. Do not weaken rules or change permissions.
-- No auto-merge or recurring workflow is enabled.
+- GitHub-native auto-merge and recurring workflows remain disabled. Invocation-based batch integration may merge eligible PRs without per-PR conversational confirmation under the owner's bounded delegation; see “Autonomous batch integration”.
 
 ### E. Post-merge verification
 - Verify GitHub reports the PR merged and record the resulting main/merge SHA.
@@ -70,3 +70,18 @@ If pre-merge validation fails, do not merge. If post-merge smoke/deployment chec
 
 ## Required audit record
 Record PR number, head SHA, release-readiness verdict, release approval, merge SHA, check run IDs/conclusions, Cloudflare Preview/build and production deployment identifiers, smoke-test timestamp/results and any incident decision. Never store secrets.
+
+
+## Autonomous batch integration (owner-delegated, invocation-based)
+When the owner requests a repository integration pass, the Orchestrator and branch-integration-manager should process all current branches and open PRs in one execution without asking for a separate confirmation for each eligible PR. This is a bounded delegation for `RAMIR007/TiendaRamiro`, not a persistent agent or scheduled process.
+
+1. Inventory branches, open PRs, default branch SHA, commits, diffs, workflow runs, check-runs, reviews and deployment evidence before writing anything.
+2. Classify branches: already integrated; no unique commits/behind; candidate with unique commits and no PR; open PR eligible for release review; or BLOCKED. Never merge raw branch refs. Open at most one PR per candidate branch after a full diff review.
+3. The production-release-manager may issue `RELEASE APPROVED` under the existing delegated authority only for an exact PR number/head SHA after every gate passes. The branch-integration-manager may then merge that exact SHA using GitHub's PR merge API and `expected_head_sha`, without asking the owner for a second per-PR confirmation.
+4. Process eligible PRs sequentially, re-reading `main`, PR head, merge ref and checks after each merge. If main advances, stale candidates must be revalidated against the new merge ref. Do not batch-merge based on one initial snapshot.
+5. A blocker in one PR does not stop independent candidates. Report all successful merges and blocked candidates in a single concise audit.
+6. Never force-merge, force-push, bypass rules, weaken checks, close/delete branches as cleanup, or treat every branch as mergeable. Drafts, conflicting/diverged legacy branches and branches with no verified unique contribution remain untouched.
+7. The delegation excludes SQL writes, migrations, schema/RPC/SECURITY DEFINER/grants/RLS/policy changes, real products/orders/users/inventory, secrets, payments, DNS/domains, repository permissions/rulesets, production configuration, new costs, manual deploys, promotions and rollbacks. Stop and request a new, exact authorization for any such action.
+8. Because merging to `main` may trigger a Cloudflare production build, every auto-approved merge must satisfy the existing exact-SHA release gates and have post-merge build/version evidence. A missing or failed production build/smoke result stops the batch; do not attempt rollback.
+
+This mode removes repetitive conversational approvals for eligible PRs; it does not remove technical gates, safety boundaries, GitHub protection, or the need for explicit authorization for excluded operations.
