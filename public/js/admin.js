@@ -950,14 +950,16 @@ function openEditModal(productId) {
 function resetAIProductAssistant() {
   aiCandidateImages = [];
   aiLastDraft = null;
-  const input = document.getElementById("aiProductImageInput");
+  const galleryInput = document.getElementById("aiProductGalleryInput");
+  const cameraInput = document.getElementById("aiProductCameraInput");
   const hint = document.getElementById("aiProductHint");
   const status = document.getElementById("aiProductStatus");
   const preview = document.getElementById("aiProductPreview");
   const evidence = document.getElementById("aiProductEvidence");
   const button = document.getElementById("aiAnalyzeProductBtn");
   const consent = document.getElementById("aiProductPrivacyConsent");
-  if (input) input.value = "";
+  if (galleryInput) galleryInput.value = "";
+  if (cameraInput) cameraInput.value = "";
   if (hint) hint.value = "";
   if (status) status.textContent = "Selecciona hasta cinco fotografías para empezar.";
   if (preview) preview.innerHTML = "";
@@ -1024,7 +1026,9 @@ function renderAIProductImagePreview() {
   preview.innerHTML = aiCandidateImages.map((image, index) =>
     "<figure class=\"ai-product-photo\"><img src=\"" + escapeHtml(image) +
     "\" alt=\"Fotografía candidata " + (index + 1) + "\" loading=\"lazy\"><figcaption>Foto " + (index + 1) +
-    (index === 0 ? " · principal sugerida" : "") + "</figcaption></figure>"
+    (index === 0 ? " · principal sugerida" : "") +
+    " <button type=\"button\" class=\"btn btn-secondary btn-sm ai-photo-remove\" data-ai-remove-photo=\"" + index +
+    "\" aria-label=\"Eliminar fotografía " + (index + 1) + "\">Quitar</button></figcaption></figure>"
   ).join("");
   if (button) button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
 }
@@ -1032,31 +1036,51 @@ function renderAIProductImagePreview() {
 async function handleAIProductImageSelection(event) {
   const files = Array.from(event.target.files || []);
   if (!files.length) return;
-  if (files.length > 5) {
-    showToast("Puedes seleccionar como máximo cinco fotografías.");
+  const status = document.getElementById("aiProductStatus");
+  const remaining = Math.max(0, 5 - aiCandidateImages.length);
+  if (remaining === 0) {
+    if (status) status.textContent = "Ya tienes cinco fotografías. Quita alguna para añadir otra.";
+    showToast("El máximo es de cinco fotografías. Quita una antes de añadir más.");
     event.target.value = "";
     return;
   }
-  const status = document.getElementById("aiProductStatus");
-  if (status) status.textContent = "Optimizando fotografías en este dispositivo…";
+  const selected = files.slice(0, remaining);
+  const omitted = files.length - selected.length;
+  if (status) status.textContent = "Optimizando " + selected.length + " fotografía(s) en este dispositivo…";
   try {
     const converted = [];
-    for (const file of files) converted.push(await convertProductImageFile(file));
-    const totalChars = converted.reduce((sum, image) => sum + image.length, 0);
-    if (totalChars > 10000000) {
-      throw new Error("Las cinco fotografías todavía ocupan demasiado. Selecciona menos imágenes o reduce su tamaño.");
+    for (const file of selected) converted.push(await convertProductImageFile(file));
+    const combined = [...aiCandidateImages];
+    for (const image of converted) {
+      if (!combined.includes(image)) combined.push(image);
     }
-    aiCandidateImages = converted;
+    const totalChars = combined.reduce((sum, image) => sum + image.length, 0);
+    if (totalChars > 10000000) {
+      throw new Error("El conjunto de fotografías supera el límite de tamaño. Quita alguna foto o selecciona imágenes más pequeñas.");
+    }
+    const added = combined.length - aiCandidateImages.length;
+    aiCandidateImages = combined;
     renderAIProductImagePreview();
-    if (status) status.textContent = converted.length + " fotografía(s) optimizada(s). El original no se subió ni se almacenó.";
+    const message = added + " fotografía(s) añadida(s). Total: " + aiCandidateImages.length + "/5.";
+    if (status) status.textContent = omitted
+      ? message + " Se omitieron " + omitted + " porque superarían el máximo de cinco."
+      : message + " Puedes seguir añadiendo desde cámara o galería.";
+    if (omitted) showToast("Se añadieron " + added + ". Se omitieron " + omitted + " por el límite de cinco.");
   } catch (error) {
-    aiCandidateImages = [];
     renderAIProductImagePreview();
-    if (status) status.textContent = error.message || "No se pudieron preparar las fotografías.";
+    if (status) status.textContent = error.message || "No se pudieron preparar las fotografías. Las anteriores se conservaron.";
     showToast(error.message || "No se pudieron preparar las fotografías.");
   } finally {
     event.target.value = "";
   }
+}
+
+function removeAIProductImage(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= aiCandidateImages.length) return;
+  aiCandidateImages.splice(index, 1);
+  renderAIProductImagePreview();
+  const status = document.getElementById("aiProductStatus");
+  if (status) status.textContent = "Fotografía eliminada. Quedan " + aiCandidateImages.length + "/5.";
 }
 
 function renderAIProductEvidence(payload) {
@@ -1160,7 +1184,10 @@ async function analyzeProductWithAI() {
     } catch {
       throw new Error("El servidor devolvió una respuesta que no se pudo leer.");
     }
-    if (!response.ok) throw new Error(payload.error || "No se pudo analizar el producto.");
+    if (!response.ok) {
+      const reference = payload.reference ? " Referencia: " + String(payload.reference) + "." : "";
+      throw new Error((payload.error || "No se pudo analizar el producto.") + reference);
+    }
     if (!payload.draft || typeof payload.draft !== "object") throw new Error("La respuesta no contiene un borrador válido.");
 
     const order = Array.isArray(payload.draft.recommendedPhotoOrder)
@@ -1993,7 +2020,14 @@ function setupAdminEvents() {
   document.getElementById('accountForm')?.addEventListener('submit', handleChangePassword);
   document.getElementById('importFile')?.addEventListener('change', handleImportFile);
   document.getElementById('productImageInput')?.addEventListener('change', handleProductImageUpload);
-  document.getElementById('aiProductImageInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiProductGalleryInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiProductCameraInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiChooseGalleryBtn')?.addEventListener('click', () => document.getElementById('aiProductGalleryInput')?.click());
+  document.getElementById('aiTakePhotoBtn')?.addEventListener('click', () => document.getElementById('aiProductCameraInput')?.click());
+  document.getElementById('aiProductPreview')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-ai-remove-photo]');
+    if (button) removeAIProductImage(Number(button.dataset.aiRemovePhoto));
+  });
   document.getElementById('aiAnalyzeProductBtn')?.addEventListener('click', analyzeProductWithAI);
   document.getElementById('aiProductPrivacyConsent')?.addEventListener('change', renderAIProductImagePreview);
   document.getElementById('pImages')?.addEventListener('input', renderProductImagePreview);
