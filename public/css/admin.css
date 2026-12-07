@@ -1099,3 +1099,23 @@ tr.is-inactive td {
   .ai-product-status { min-height: 1.4rem; }
   .modal-actions { position: sticky; bottom: -1.5rem; padding: .75rem 0; background: var(--bg-card); }
 }
+
+
+.ai-privacy-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  margin: .55rem 0 .9rem;
+  color: var(--text-muted);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.ai-privacy-consent input {
+  flex: 0 0 auto;
+  margin-top: .2rem;
+}
+.ai-privacy-consent a {
+  color: #a5b4fc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
