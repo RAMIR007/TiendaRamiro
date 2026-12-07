@@ -444,6 +444,9 @@ async function handleAdminAIProduct(request, env, url) {
   };
 
   const startedAt = Date.now();
+  const requestId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : "ai-" + startedAt.toString(36) + "-" + Math.random().toString(36).slice(2, 10);
   let aiResponse;
   try {
     aiResponse = await fetch("https://api.deepseek.com/responses", {
@@ -466,26 +469,66 @@ async function handleAdminAIProduct(request, env, url) {
       signal: AbortSignal.timeout(35000)
     });
   } catch (error) {
-    return jsonApiResponse({ error: "No se pudo conectar con el servicio de IA. Inténtalo más tarde." }, 502);
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "network_error",
+      request_id: requestId,
+      error_name: String(error && error.name || "Error").slice(0, 60),
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length
+    }));
+    return jsonApiResponse({
+      error: "No se pudo conectar con el servicio de IA. Comprueba la conexión e inténtalo más tarde.",
+      reference: requestId
+    }, 502);
   }
 
   if (!aiResponse.ok) {
-    const status = aiResponse.status === 429 ? 503 : 502;
-    return jsonApiResponse({
-      error: aiResponse.status === 429
-        ? "El servicio de IA está temporalmente limitado. Espera un momento."
-        : "El servicio de IA no pudo completar el análisis."
-    }, status);
+    const upstreamStatus = aiResponse.status;
+    const status = upstreamStatus === 429 ? 503 : 502;
+    const safeError = upstreamStatus === 401 || upstreamStatus === 403
+      ? "DeepSeek rechazó la autenticación de la API. El administrador debe revisar la configuración de la clave en el servidor."
+      : upstreamStatus === 402
+        ? "DeepSeek indica que la cuenta no tiene saldo o crédito disponible suficiente."
+        : upstreamStatus === 429
+          ? "DeepSeek aplicó un límite temporal de solicitudes. Espera un momento antes de reintentar."
+          : [400, 404, 422].includes(upstreamStatus)
+            ? "DeepSeek rechazó el formato de la solicitud o el modelo configurado. Se registró el diagnóstico para revisión."
+            : "DeepSeek no pudo completar el análisis (HTTP " + upstreamStatus + "). Inténtalo más tarde.";
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "upstream_error",
+      request_id: requestId,
+      upstream_status: upstreamStatus,
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length
+    }));
+    return jsonApiResponse({ error: safeError, reference: requestId }, status);
   }
 
   let result;
   try {
     result = await aiResponse.json();
   } catch {
-    return jsonApiResponse({ error: "La respuesta del servicio de IA no se pudo interpretar." }, 502);
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "invalid_upstream_json",
+      request_id: requestId,
+      upstream_status: aiResponse.status,
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length
+    }));
+    return jsonApiResponse({ error: "La respuesta del servicio de IA no se pudo interpretar.", reference: requestId }, 502);
   }
   if (result.status !== "completed") {
-    return jsonApiResponse({ error: "El análisis quedó incompleto. Inténtalo de nuevo con fotografías más claras." }, 502);
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "incomplete_upstream_response",
+      request_id: requestId,
+      response_status: String(result.status || "unknown").slice(0, 40),
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length
+    }));
+    return jsonApiResponse({
+      error: "El análisis quedó incompleto. Inténtalo de nuevo con fotografías más claras.",
+      reference: requestId
+    }, 502);
   }
 
   let parsedDraft;
