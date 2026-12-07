@@ -111,6 +111,8 @@ function createMock(mockOptions = {}) {
       }
     ],
     productImages: [],
+    aiRequests: [],
+    aiResponse: { draft: { name: 'Producto IA', categoryKey: 'tecnologia', brand: 'Marca confirmada', description: 'Descripción verificada', badge: null, fashionType: null, condition: null, variants: [], confidence: 0.9, fieldEvidence: [{ field: 'name', basis: 'label', confidence: 'high', note: 'Leído en la etiqueta' }], recommendedPhotoOrder: [0] }, sources: [{ url: 'https://manufacturer.example/product', title: 'Fabricante' }], usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 }, model: 'deepseek-flash' },
     orders: clone(ORDERS),
     audit: clone(AUDIT),
     profiles: Object.fromEntries(Object.values(USERS).map((user) => [
@@ -146,6 +148,11 @@ function createMock(mockOptions = {}) {
     const userId = token.startsWith('token-') ? token.slice(6) : null;
 
     state.requests.push({ route, method, body, query: url.searchParams, token });
+
+    if (route === '/api/admin/ai-product' && method === 'POST') {
+      state.aiRequests.push({ body, token });
+      return respond(state.aiResponse, 200);
+    }
 
     if (route === '/auth/v1/token' && method === 'POST') {
       const grant = url.searchParams.get('grant_type');
@@ -729,6 +736,24 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('adminLayout').style.display, 'block');
     assert.match(adminDoc.getElementById('adminUserBadge').textContent, /Administrador/);
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
+    assert.strictEqual(adminDoc.getElementById('aiProductAssistant').hidden, false);
+  });
+
+  await check('el asistente IA rellena solo el borrador y nunca modifica precio ni stock', async () => {
+    adminWin.eval('aiCandidateImages = ["data:image/webp;base64,UklGRgAAAABXRUJQVlA4"]');
+    await adminWin.analyzeProductWithAI();
+    assert.strictEqual(adminMock.state.aiRequests.length, 1);
+    assert.strictEqual(adminMock.state.aiRequests[0].token, 'token-' + USERS['admin@test.com'].id);
+    assert.strictEqual(adminDoc.getElementById('pName').value, 'Producto IA');
+    assert.strictEqual(adminDoc.getElementById('pCategory').value, 'tecnologia');
+    assert.strictEqual(adminDoc.getElementById('pBrand').value, 'Marca confirmada');
+    assert.strictEqual(adminDoc.getElementById('pDesc').value, 'Descripción verificada');
+    assert.strictEqual(adminDoc.getElementById('pPrice').value, '');
+    assert.strictEqual(adminDoc.getElementById('pStock').value, '');
+    assert.strictEqual(adminDoc.getElementById('pCost').value, '');
+    assert.strictEqual(adminDoc.getElementById('pSupplier').value, '');
+    assert.strictEqual(adminDoc.getElementById('aiProductEvidence').textContent.includes('Fabricante'), true);
+    assert.strictEqual(adminWin.eval('productLocalImages.length'), 1);
   });
 
   await check('bloquea importaciones JSON de moda sin perder variantes ni escribir productos', async () => {
@@ -926,6 +951,7 @@ async function login(win, doc, email, password) {
     assert.strictEqual(staffDoc.querySelectorAll('[data-action="delete-product"]').length, 0);
     assert.strictEqual(staffDoc.querySelector('[data-action="import-json"]').hidden, true);
     assert.strictEqual(staffDoc.querySelector('[data-action="clear-audit"]').hidden, true);
+    assert.strictEqual(staffDoc.getElementById('aiProductAssistant').hidden, true);
   });
 
   await check('las pestañas con flechas omiten reportes ocultos para ventas', () => {
