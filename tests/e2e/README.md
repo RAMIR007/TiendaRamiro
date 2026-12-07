@@ -1,6 +1,6 @@
 # Browser tests (Playwright)
 
-These end-to-end tests run the static storefront locally and use synthetic catalog/category fixtures.
+These end-to-end tests run the static storefront locally and use synthetic catalog, category and admin-session fixtures.
 
 ## Local setup
 
@@ -13,12 +13,14 @@ The test runner starts `npm run serve` on `http://127.0.0.1:8080`.
 
 ## Coverage
 
-The suite runs each journey in desktop Chromium and a mobile Chromium profile: catalog rendering and accessibility landmarks, text/category filtering, empty search recovery, cart quantity and subtotal calculations, cart close/reopen recovery, invalid checkout handling, and mobile cart navigation.
+The suite runs in desktop Chromium and a mobile Chromium profile. It covers storefront catalog rendering and accessibility landmarks, text/category filtering, empty search recovery, cart quantity/subtotal calculations, cart close/reopen recovery, invalid and mocked checkout flows, and mobile cart navigation.
+
+The admin suite uses synthetic Supabase Auth and REST responses to cover session restoration, admin-versus-pending role visibility, catalog/KPI loading, the create-product modal, and mobile horizontal-overflow checks.
 
 ## Safety
 
-- Supabase catalog reads are intercepted and answered with synthetic fixtures.
-- Writes to the Supabase origin are blocked and recorded.
+- Supabase reads are intercepted and answered with synthetic fixtures.
+- Every mutating request to the Supabase origin is blocked and recorded.
 - Other external network requests are blocked.
-- Tests do not submit a valid checkout, create orders, send WhatsApp messages, send email, process payments, or use real customer accounts.
+- Tests never submit a real checkout, create orders, save products, upload images, send WhatsApp messages, send email, process payments, or use real customer accounts.
 - Never point these tests at a production or customer-data environment.

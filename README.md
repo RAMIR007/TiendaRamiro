@@ -178,18 +178,20 @@ o `pg_dump` con la cadena de conexión del proyecto.
 
 `admin` y `staff` **no** se diferencian solo por los usuarios: el staff puede vender y ajustar
 stock, pero no puede crear/borrar productos, gestionar pedidos ni vaciar la auditoría. La
-creación de usuarios no está en el panel para ninguno de los dos: se hace en Supabase.
+creación de usuarios no está en el panel para ninguno de los dos: se gestiona en Supabase. El checkout de clientes funciona como invitado; el acceso Google y la vinculación de pedidos de clientes no forman parte de esta entrega.
 
 > RLS es seguridad **por fila**, no por columna: `staff` puede editar toda la ficha del producto.
 > Si quieres limitarlo a precio y stock, se hace con un RPC o con permisos por columna.
 
-La migración `20261029120000_security_hardening.sql` también corrige el acceso a pedidos de
-cuentas pendientes, restringe la escritura de auditoría a personal aprobado y mueve las
-ubicaciones de proveedores fuera del catálogo público. Copia las ubicaciones existentes a
-`product_locations` antes de retirar esos campos de `products`. La migración
-`20261031120000_supplier_availability.sql` añade la disponibilidad con proveedor y actualiza
-la validación del pedido en el servidor. Aplica ambas en Supabase después de las migraciones
-anteriores para que estas funciones estén activas en el backend.
+La migración `20261029120000_security_hardening.sql` corrige el acceso a pedidos de cuentas
+pendientes, restringe la escritura de auditoría a personal aprobado y mueve las ubicaciones de
+proveedores fuera del catálogo público. La migración `20261031120000_supplier_availability.sql`
+añade la disponibilidad con proveedor y actualiza la validación del pedido en el servidor.
+
+**Estado del proyecto activo (verificado en lectura el 2026-12-07):** ambas migraciones y las
+versiones posteriores figuran aplicadas en el historial remoto. No vuelvas a ejecutarlas en
+este proyecto. Para una instalación nueva, aplica las migraciones versionadas en orden y
+verifica el estado antes de habilitar el catálogo.
 
 #### Crear un usuario
 
@@ -427,7 +429,7 @@ La IA puede sugerir nombre, categoría existente, marca, descripción, distintiv
 
 ### Estado de activación y coste
 
-- El código del asistente está versionado en la rama de trabajo; no se considera activo en producción hasta integrar y verificar la versión correspondiente.
+- El código del asistente está integrado en `main` (PR #26). La disponibilidad efectiva del endpoint en producción debe comprobarse por separado; no se probó aquí la llamada IA ni se consumió API.
 - El endpoint responde con servicio no disponible mientras no exista el secreto backend `DEEPSEEK_API_KEY`.
 - Antes de enviar fotos, el panel exige confirmar que las imágenes optimizadas se transmiten a DeepSeek. No deben incluir datos personales de clientes ni información confidencial. La política de privacidad de DeepSeek indica almacenamiento/procesamiento en China para sus servicios y excluye de su alcance el tratamiento de usuarios finales de aplicaciones API; sus términos de Open Platform responsabilizan al desarrollador de informar y obtener consentimiento o base legal. Consulta la [política de privacidad](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) y los [términos de Open Platform](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) antes de activar el servicio.
 - La clave solo puede configurarse como secreto del Worker; nunca en JavaScript público, archivos del repositorio, issues o chats.
@@ -443,7 +445,7 @@ Documentación técnica: [`docs/ADMIN-AI-PRODUCT-ASSISTANT.md`](docs/ADMIN-AI-PR
 
 La sección de Moda contempla ropa, calzado y accesorios, con marca, condición del artículo, tallas/colores y disponibilidad por variante cuando corresponde. La condición física (`Nuevo con etiquetas`, `Nuevo`, `Como nuevo`) no equivale al stock.
 
-**Importante sobre la activación:** la migración `supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql` está versionada en el repositorio, pero no se considera aplicada a la base de datos activa. Mientras no exista una aplicación autorizada y verificada, las funciones que dependen del nuevo esquema deben permanecer bloqueadas y el catálogo legacy debe conservar compatibilidad. El merge del código no autoriza ejecutar esa migración.
+**Estado verificado el 2026-12-07:** la migración `supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql` figura aplicada en el historial remoto y las tablas/columnas requeridas existen en el proyecto activo. Esta auditoría fue de solo lectura: no ejecutó migraciones ni modificó datos. El catálogo activo todavía no contiene productos de moda ni variantes disponibles; la sección está preparada técnicamente, pero falta cargar productos reales de esa categoría.
 
 ---
 
