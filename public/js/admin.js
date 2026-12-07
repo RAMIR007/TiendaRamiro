@@ -1919,6 +1919,7 @@ function setupAdminEvents() {
   document.getElementById('productImageInput')?.addEventListener('change', handleProductImageUpload);
   document.getElementById('aiProductImageInput')?.addEventListener('change', handleAIProductImageSelection);
   document.getElementById('aiAnalyzeProductBtn')?.addEventListener('click', analyzeProductWithAI);
+  document.getElementById('aiProductPrivacyConsent')?.addEventListener('change', renderAIProductImagePreview);
   document.getElementById('pImages')?.addEventListener('input', renderProductImagePreview);
   document.getElementById('addCategoryBtn')?.addEventListener('click', () => {
     if (!requireAdmin('crear categorías')) return;
