@@ -345,6 +345,9 @@ async function handleAdminAIProduct(request, env, url) {
     return jsonApiResponse({ error: "El contenido JSON no es válido." }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonApiResponse({ error: "El cuerpo de la solicitud no es válido." }, 400);
+  }
   const imageInputs = Array.isArray(body.images) ? body.images : [];
   if (imageInputs.length < 1 || imageInputs.length > AI_MAX_IMAGES) {
     return jsonApiResponse({ error: "Selecciona entre 1 y 5 fotografías." }, 400);
@@ -374,7 +377,12 @@ async function handleAdminAIProduct(request, env, url) {
     .join("\n");
   const hint = cleanText(body.hint, 300);
 
-  const auth = await authenticateAdminRequest(request, env, url.origin);
+  let auth;
+  try {
+    auth = await authenticateAdminRequest(request, env, url.origin);
+  } catch {
+    return jsonApiResponse({ error: "No se pudo verificar tu sesión con Supabase. Inténtalo más tarde." }, 503);
+  }
   if (auth.error) return auth.error;
   if (!env.DEEPSEEK_API_KEY || String(env.DEEPSEEK_API_KEY).trim().length < 12) {
     return jsonApiResponse({ error: "El asistente IA aún no está configurado en el servidor. Falta el secreto DEEPSEEK_API_KEY." }, 503);

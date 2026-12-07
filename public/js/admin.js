@@ -836,6 +836,7 @@ function openEditModal(productId) {
   }
 
   productLocalImages = [];
+  resetAIProductAssistant();
 
   document.getElementById('formModalTitle').textContent = 'Editar Producto';
   document.getElementById('productId').value = product.id;
