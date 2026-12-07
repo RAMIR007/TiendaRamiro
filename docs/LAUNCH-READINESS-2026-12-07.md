@@ -46,7 +46,7 @@ Se actualizaron los perfiles existentes `customer-journey-tester`, `qa-security`
 2. **Asistente DeepSeek:** el endpoint depende del secreto backend `DEEPSEEK_API_KEY`. No se leyó ni configuró ningún secreto y no se consumió API. El catálogo se puede gestionar manualmente.
 3. **Moda:** la estructura está aplicada, pero el catálogo activo no tiene productos de moda ni variantes. No publicar fichas sin confirmar manualmente talla, color, condición, precio y existencias.
 4. **Confirmación de pedido ante pérdida de conexión:** la interfaz conserva el carrito y advierte que se contacte con la tienda antes de reintentar. No existe una clave de idempotencia persistente; resolverlo completamente requeriría un cambio de contrato/esquema y queda fuera de esta auditoría.
-5. **Endurecimiento de Auth:** los avisos del asesor de Supabase deben revisarse por el propietario. No se modificó configuración de Auth, permisos, RLS ni políticas.
+5. **Endurecimiento de Auth:** el asesor de seguridad informa una advertencia: la protección contra contraseñas filtradas está desactivada. Debe revisarla el propietario en Supabase Auth. No se modificó configuración de Auth, permisos, RLS ni políticas.
 
 ## PRs y ramas históricas
 
