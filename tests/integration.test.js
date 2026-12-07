@@ -742,6 +742,29 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('aiAnalyzeProductBtn').disabled, true);
   });
 
+  await check('Nuevo Producto abre el formulario y el panel muestra datos del catálogo', async () => {
+    const button = adminDoc.querySelector('[data-action="create-product"]');
+    assert.ok(button, 'falta el botón Nuevo Producto');
+    click(button);
+    assert.strictEqual(adminDoc.getElementById('formModal').classList.contains('active'), true);
+    assert.strictEqual(adminDoc.getElementById('formModal').getAttribute('aria-hidden'), 'false');
+    assert.ok(adminDoc.getElementById('pName'));
+    assert.strictEqual(adminDoc.getElementById('adminKpiProducts').textContent, '3');
+    assert.strictEqual(adminDoc.getElementById('adminKpiOrders').textContent, '1');
+    click(adminDoc.querySelector('[data-action="close-form-modal"]'));
+  });
+  await check('el buscador filtra el catálogo y permite limpiar los filtros', async () => {
+    const search = adminDoc.getElementById('adminProductSearch');
+    search.value = 'Camiseta';
+    search.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 1);
+    assert.match(adminDoc.querySelector('#adminTableBody').textContent, /Camiseta/);
+    search.value = 'no-existe';
+    search.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
+    assert.match(adminDoc.querySelector('#adminTableBody').textContent, /No hay productos que coincidan/);
+    adminDoc.getElementById('clearProductFilters').click();
+    assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
+  });
   await check('el asistente IA rellena solo el borrador y nunca modifica precio ni stock', async () => {
     adminWin.eval('aiCandidateImages = ["data:image/webp;base64,UklGRgAAAABXRUJQVlA4"]');
     await adminWin.analyzeProductWithAI();
