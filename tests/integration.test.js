@@ -794,6 +794,7 @@ async function login(win, doc, email, password) {
   });
 
   await check('el selector IA permite cámara y galería y acumula fotos en varias tandas hasta cinco', async () => {
+    adminWin.eval('aiCandidateImages = []; renderAIProductImagePreview();');
     const gallery = adminDoc.getElementById('aiProductGalleryInput');
     const camera = adminDoc.getElementById('aiProductCameraInput');
     assert.ok(adminDoc.getElementById('aiChooseGalleryBtn'));
