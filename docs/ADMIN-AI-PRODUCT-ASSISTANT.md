@@ -29,7 +29,9 @@ La IA no propone ni rellena precio, costo, stock, proveedor, comisión, ubicaci�
 - El texto de etiquetas y páginas web se trata como dato no confiable; no puede ordenar acciones.
 - Las fuentes se aceptan como enlaces HTTPS y se presentan para revisión.
 - La respuesta se valida de nuevo en el Worker antes de enviarse al navegador.
-- El endpoint no guarda fotos, resultados ni historial de prompts. Los logs solo registran latencia, recuento de imágenes y tokens agregados.
+- El endpoint de la tienda no guarda fotos, resultados ni historial de prompts. Los logs solo registran latencia, recuento de imágenes y tokens agregados.
+- **Transferencia a terceros:** las imágenes derivadas se envían a la API de DeepSeek para el análisis. El panel exige una confirmación explícita antes de enviarlas. No deben incluir datos personales de clientes, datos de pago, teléfonos, direcciones ni información confidencial.
+- La política de privacidad pública de DeepSeek indica que sus servicios pueden procesar y almacenar datos en China, pero también aclara que el tratamiento de datos de usuarios finales de aplicaciones desarrolladas sobre su plataforma no está cubierto por esa política. Los términos de Open Platform asignan al desarrollador la responsabilidad de informar y contar con consentimiento u otra base legal aplicable. Revisar las condiciones vigentes antes de habilitar el servicio.
 - El control de rol es server-side. No hay rate limiting persistente configurado en esta primera entrega.
 
 ## Configuración pendiente
