@@ -738,10 +738,16 @@ async function login(win, doc, email, password) {
     assert.match(adminDoc.getElementById('adminUserBadge').textContent, /Administrador/);
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 3);
     assert.strictEqual(adminDoc.getElementById('aiProductAssistant').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('aiProductPrivacyConsent').checked, false);
+    assert.strictEqual(adminDoc.getElementById('aiAnalyzeProductBtn').disabled, true);
   });
 
   await check('el asistente IA rellena solo el borrador y nunca modifica precio ni stock', async () => {
     adminWin.eval('aiCandidateImages = ["data:image/webp;base64,UklGRgAAAABXRUJQVlA4"]');
+    await adminWin.analyzeProductWithAI();
+    assert.strictEqual(adminMock.state.aiRequests.length, 0);
+    adminDoc.getElementById('aiProductPrivacyConsent').checked = true;
+    adminDoc.getElementById('aiProductPrivacyConsent').dispatchEvent(new adminWin.Event('change'));
     await adminWin.analyzeProductWithAI();
     assert.strictEqual(adminMock.state.aiRequests.length, 1);
     assert.strictEqual(adminMock.state.aiRequests[0].token, 'token-' + USERS['admin@test.com'].id);
