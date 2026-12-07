@@ -355,7 +355,10 @@ function renderReports() {
   if (!kpis || !chart || !sellers || !topProducts) return;
 
   if (!orders.length) {
-    kpis.innerHTML = '<p class="reports-empty">No hay ventas en el período seleccionado.</p>';
+    const message = ordersError
+      ? 'No se pudieron cargar los pedidos. Comprueba la conexión y pulsa Actualizar.'
+      : 'No hay ventas en el período seleccionado.';
+    kpis.innerHTML = `<p class="reports-empty">${escapeHtml(message)}</p>`;
     chart.innerHTML = '';
     sellers.innerHTML = '';
     topProducts.innerHTML = '';
@@ -1687,12 +1690,9 @@ function renderOrdersHistory() {
   if (commissionEl) commissionEl.textContent = formatCents(commissionCents);
 
   if (ordersCache.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state">
-        <p>Aún no se han generado pedidos.</p>
-        <small>Cada pedido cerrado desde la tienda se guarda en Supabase y aparece aquí.</small>
-      </div>
-    `;
+    container.innerHTML = ordersError
+      ? `<div class="empty-state"><p>No se pudo cargar el historial de pedidos.</p><small>Comprueba la conexión y pulsa Actualizar. No se ha modificado ningún pedido.</small></div>`
+      : `<div class="empty-state"><p>Aún no se han generado pedidos.</p><small>Cada pedido cerrado desde la tienda se guarda en Supabase y aparece aquí.</small></div>`;
     return;
   }
 
