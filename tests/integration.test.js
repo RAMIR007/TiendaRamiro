@@ -134,6 +134,7 @@ function createMock(mockOptions = {}) {
   const respond = (data, status = 200) => ({
     ok: status >= 200 && status < 400,
     status,
+    json: async () => data,
     text: async () => (data === undefined ? '' : JSON.stringify(data))
   });
 
