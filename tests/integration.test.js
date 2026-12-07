@@ -748,6 +748,13 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminMock.state.aiRequests.length, 0);
     adminDoc.getElementById('aiProductPrivacyConsent').checked = true;
     adminDoc.getElementById('aiProductPrivacyConsent').dispatchEvent(new adminWin.Event('change'));
+    assert.strictEqual(adminDoc.getElementById('aiAnalyzeProductBtn').disabled, false);
+    adminDoc.getElementById('aiProductPrivacyConsent').checked = false;
+    adminDoc.getElementById('aiProductPrivacyConsent').dispatchEvent(new adminWin.Event('change'));
+    assert.strictEqual(adminDoc.getElementById('aiAnalyzeProductBtn').disabled, true);
+    adminDoc.getElementById('aiProductPrivacyConsent').checked = true;
+    adminDoc.getElementById('aiProductPrivacyConsent').dispatchEvent(new adminWin.Event('change'));
+    assert.strictEqual(adminDoc.getElementById('aiAnalyzeProductBtn').disabled, false);
     await adminWin.analyzeProductWithAI();
     assert.strictEqual(adminMock.state.aiRequests.length, 1);
     assert.strictEqual(adminMock.state.aiRequests[0].token, 'token-' + USERS['admin@test.com'].id);
