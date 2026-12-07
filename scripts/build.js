@@ -41,7 +41,8 @@ const workerSyntax = spawnSync(process.execPath, ['--check', workerEntry], { std
 if (workerSyntax.status !== 0) process.exit(workerSyntax.status || 1);
 if (parsedConfig.main !== './worker/index.mjs'
   || parsedConfig.assets?.binding !== 'ASSETS'
-  || !parsedConfig.assets?.run_worker_first?.includes('/share/*')) {
+  || !parsedConfig.assets?.run_worker_first?.includes('/share/*')
+  || !parsedConfig.assets?.run_worker_first?.includes('/api/*')) {
   console.error('La configuración de Wrangler no limita el Worker a /share/*.');
   process.exit(1);
 }
