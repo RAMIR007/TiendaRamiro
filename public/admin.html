@@ -327,6 +327,10 @@
             <label for="aiProductImageInput">Fotografías del producto y etiqueta (máximo 5)</label>
             <input type="file" id="aiProductImageInput" class="form-control" accept="image/*" capture="environment" multiple>
             <small class="form-hint">Se optimizan en tu dispositivo a WebP/JPEG. Se eliminan metadatos EXIF al convertirlas. No se envían originales.</small>
+            <label class="ai-privacy-consent">
+              <input type="checkbox" id="aiProductPrivacyConsent">
+              <span>Entiendo que las copias optimizadas se enviarán a DeepSeek para analizarlas. No incluiré fotos con datos personales de clientes ni información confidencial. <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.</span>
+            </label>
           </div>
           <div class="form-group">
             <label for="aiProductHint">Pista opcional (marca, modelo o texto que ya conoces)</label>
