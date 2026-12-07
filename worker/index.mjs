@@ -535,14 +535,38 @@ async function handleAdminAIProduct(request, env, url) {
   try {
     parsedDraft = JSON.parse(extractResponseText(result));
   } catch {
-    return jsonApiResponse({ error: "La IA no devolvió un borrador estructurado válido." }, 502);
+    const usage = result.usage || {};
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "invalid_response_text",
+      request_id: requestId,
+      upstream_status: aiResponse.status,
+      response_status: String(result.status || "unknown").slice(0, 40),
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length,
+      input_tokens: Number(usage.input_tokens) || 0,
+      output_tokens: Number(usage.output_tokens) || 0,
+      total_tokens: Number(usage.total_tokens) || 0
+    }));
+    return jsonApiResponse({ error: "La IA no devolvió un borrador estructurado válido.", reference: requestId }, 502);
   }
 
   let draft;
   try {
     draft = validateAIDraft(parsedDraft, categoryKeys);
   } catch (error) {
-    return jsonApiResponse({ error: error.message || "El borrador no pasó la validación." }, 502);
+    const usage = result.usage || {};
+    console.error("[admin-ai-product]", JSON.stringify({
+      status: "invalid_draft",
+      request_id: requestId,
+      upstream_status: aiResponse.status,
+      response_status: String(result.status || "unknown").slice(0, 40),
+      latency_ms: Date.now() - startedAt,
+      image_count: images.length,
+      input_tokens: Number(usage.input_tokens) || 0,
+      output_tokens: Number(usage.output_tokens) || 0,
+      total_tokens: Number(usage.total_tokens) || 0
+    }));
+    return jsonApiResponse({ error: error.message || "El borrador no pasó la validación.", reference: requestId }, 502);
   }
 
   const usage = result.usage || {};

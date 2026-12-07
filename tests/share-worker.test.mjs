@@ -328,6 +328,61 @@ test("AI product endpoint classifies upstream failures and logs only safe diagno
   }
 });
 
+test("AI product endpoint logs safe diagnostics when the completed response has an invalid draft", async () => {
+  const cases = [
+    {
+      status: "invalid_response_text",
+      text: "private response text that is not JSON",
+      error: "La IA no devolvió un borrador estructurado válido."
+    },
+    {
+      status: "invalid_draft",
+      text: "null",
+      error: "La IA no devolvió un borrador válido."
+    }
+  ];
+  const originalError = console.error;
+  const logs = [];
+  console.error = (...args) => logs.push(args.join(" "));
+  try {
+    for (const item of cases) {
+      const mock = installAdminAuthAndDeepSeek("admin", {
+        status: "completed",
+        output: [{ type: "message", content: [{ type: "output_text", text: item.text }] }],
+        usage: { input_tokens: 40, output_tokens: 9, total_tokens: 49 }
+      });
+      try {
+        const response = await worker.fetch(adminAIRequest(), {
+          ...makeEnv(),
+          DEEPSEEK_API_KEY: "test-deepseek-secret"
+        });
+        const payload = await response.json();
+        assert.equal(response.status, 502);
+        assert.equal(payload.error, item.error);
+        assert.match(payload.reference, /^[-a-f0-9]{36}$/i);
+        assert.doesNotMatch(JSON.stringify(payload), /private response text|test-deepseek-secret/);
+        assert.equal(mock.calls.filter((call) => call.url === "https://api.deepseek.com/responses").length, 1);
+      } finally {
+        mock.restore();
+      }
+    }
+    assert.equal(logs.length, cases.length);
+    logs.forEach((log, index) => {
+      const diagnostic = JSON.parse(log.slice(log.indexOf("{")));
+      assert.equal(diagnostic.status, cases[index].status);
+      assert.match(diagnostic.request_id, /^[-a-f0-9]{36}$/i);
+      assert.equal(diagnostic.upstream_status, 200);
+      assert.equal(typeof diagnostic.latency_ms, "number");
+      assert.equal(diagnostic.input_tokens, 40);
+      assert.equal(diagnostic.output_tokens, 9);
+      assert.equal(diagnostic.total_tokens, 49);
+      assert.doesNotMatch(log, /test-deepseek-secret|private response text|Bearer/);
+    });
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test("AI product endpoint returns a validated draft and safe web sources without writing to Supabase", async () => {
   const draft = {
     name: "Auriculares de prueba",
