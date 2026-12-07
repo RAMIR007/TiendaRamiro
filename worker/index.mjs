@@ -338,7 +338,9 @@ async function handleAdminAIProduct(request, env, url) {
 
   let body;
   try {
-    body = await request.json();
+    const rawBody = await request.text();
+    if (rawBody.length > 14500000) return jsonApiResponse({ error: "La solicitud supera el límite permitido." }, 413);
+    body = JSON.parse(rawBody);
   } catch {
     return jsonApiResponse({ error: "El contenido JSON no es válido." }, 400);
   }

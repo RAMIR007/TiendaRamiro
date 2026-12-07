@@ -138,7 +138,7 @@ function createMock(mockOptions = {}) {
   });
 
   async function fetchMock(input, options = {}) {
-    const url = new URL(String(input));
+    const url = new URL(String(input), 'http://localhost');
     const route = url.pathname;
     const method = String(options.method || 'GET').toUpperCase();
     const headers = options.headers || {};
