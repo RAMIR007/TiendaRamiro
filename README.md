@@ -1,9 +1,6 @@
 # RamiroX Market — Catálogo y pedidos por WhatsApp
 
-Sitio estático (HTML + CSS + JavaScript, **sin build y sin dependencias en producción**) para
-mostrar un catálogo y cerrar pedidos por WhatsApp. Pensado para emprendimientos y MiPymes,
-con foco en redes lentas y en el flujo de venta cubano: el cliente elige, deja sus datos y el
-pedido se envía al WhatsApp del negocio.
+Tienda web con frontend estático (HTML, CSS y JavaScript) servido mediante **Cloudflare Worker + Static Assets**. El Worker también gestiona rutas de API protegidas; las pruebas y la validación de despliegue se ejecutan con Node.js. Está pensada para emprendimientos y MiPymes, con foco en redes lentas y en el flujo de venta cubano: el cliente elige, deja sus datos y el pedido se envía al WhatsApp del negocio.
 
 ---
 
@@ -231,9 +228,7 @@ on conflict (id) do update set role = 'staff';
 
 ## 7. Despliegue
 
-Es un sitio estático: no hay compilación ni variables de entorno. Los archivos publicables
-viven en **`public/`**; el resto (`tests/`, `scripts/`, `docs/`, `package.json`) es tooling y
-no se publica.
+La interfaz se entrega como assets estáticos, pero la aplicación se ejecuta como **Cloudflare Worker con Static Assets** y rutas API. `npm run build` valida la configuración y los assets; no compila el frontend. Los archivos públicos viven en **`public/`**; `worker/` contiene la lógica del Worker y `tests/`, `scripts/`, `docs/` y `package.json` son tooling/documentación y no se publican como assets.
 
 1. `public/` contiene `index.html`, `admin.html`, `css/`, `js/`, `_headers`, `robots.txt` y `sitemap.xml`.
 2. `wrangler.jsonc` declara `assets.directory: "./public"`.
@@ -412,3 +407,50 @@ docs/CLOUDFLARE-ACCESS.md Proteger /admin con Cloudflare Access
   contraste AA y `prefers-reduced-motion`.
 - **Rendimiento/SEO:** caché del catálogo, `srcset`, favicon, Open Graph, `noscript`.
 - **Mantenimiento:** configuración centralizada, pruebas automatizadas, guía de Supabase y README.
+
+
+---
+
+## 12. Administración móvil y asistente IA de productos
+
+El panel de administración incorpora un flujo de asistencia para preparar borradores de productos desde fotografías:
+
+1. El administrador selecciona hasta **cinco fotos** desde la cámara o la galería del móvil.
+2. El navegador reescala y convierte las imágenes a **WebP** (JPEG como alternativa), limita tamaño/dimensiones y elimina metadatos EXIF al recodificarlas.
+3. El Worker valida el origen, la sesión Supabase, el rol `admin`, el formato real de imagen y los límites de carga.
+4. DeepSeek Flash Vision puede analizar las fotos y consultar fuentes web para proponer un borrador estructurado.
+5. El administrador revisa y corrige los datos antes de guardar. Las fotos seleccionadas solo se suben a Supabase Storage al guardar manualmente el producto.
+
+La IA puede sugerir nombre, categoría existente, marca, descripción, distintivo, tipo/condición de moda y texto de variantes. También puede recomendar el orden de las fotografías.
+
+**La IA nunca debe decidir ni modificar precio, costo, stock, proveedor, comisión, ubicación o cantidades de inventario.** No crea productos ni publica automáticamente. La búsqueda web sirve para contrastar información; las imágenes de terceros no se copian al catálogo.
+
+### Estado de activación y coste
+
+- El código del asistente está versionado en la rama de trabajo; no se considera activo en producción hasta integrar y verificar la versión correspondiente.
+- El endpoint responde con servicio no disponible mientras no exista el secreto backend `DEEPSEEK_API_KEY`.
+- Antes de enviar fotos, el panel exige confirmar que las imágenes optimizadas se transmiten a DeepSeek. No deben incluir datos personales de clientes ni información confidencial. La política de privacidad de DeepSeek indica almacenamiento/procesamiento en China para sus servicios y excluye de su alcance el tratamiento de usuarios finales de aplicaciones API; sus términos de Open Platform responsabilizan al desarrollador de informar y obtener consentimiento o base legal. Consulta la [política de privacidad](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) y los [términos de Open Platform](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html) antes de activar el servicio.
+- La clave solo puede configurarse como secreto del Worker; nunca en JavaScript público, archivos del repositorio, issues o chats.
+- **La clave no está configurada y no se ha realizado ninguna llamada pagada a DeepSeek** durante esta implementación.
+- Configurar la clave requiere una decisión separada del propietario sobre saldo y límite de gasto. No forma parte del merge de código.
+- Esta primera entrega no incluye cuota diaria persistente ni rate limiting persistente. El administrador debe revisar fuentes y campos inciertos.
+
+Documentación técnica: [`docs/ADMIN-AI-PRODUCT-ASSISTANT.md`](docs/ADMIN-AI-PRODUCT-ASSISTANT.md).
+
+---
+
+## 13. Moda e inventario por variantes
+
+La sección de Moda contempla ropa, calzado y accesorios, con marca, condición del artículo, tallas/colores y disponibilidad por variante cuando corresponde. La condición física (`Nuevo con etiquetas`, `Nuevo`, `Como nuevo`) no equivale al stock.
+
+**Importante sobre la activación:** la migración `supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql` está versionada en el repositorio, pero no se considera aplicada a la base de datos activa. Mientras no exista una aplicación autorizada y verificada, las funciones que dependen del nuevo esquema deben permanecer bloqueadas y el catálogo legacy debe conservar compatibilidad. El merge del código no autoriza ejecutar esa migración.
+
+---
+
+## 14. Verificación y proceso de integración
+
+- Cada cambio se desarrolla en una rama y se revisa contra el SHA actual de `main`.
+- La integración requiere pruebas y build satisfactorios sobre el commit exacto, revisión de seguridad y comprobación de Preview de Cloudflare cuando hay archivos desplegables.
+- El merge a `main` puede activar automáticamente un build/despliegue de producción en Cloudflare. Por eso, cada merge exige aprobación de lanzamiento para el SHA exacto y verificación posterior del build y la versión de producción.
+- Una Preview correcta no demuestra que producción esté actualizada. Tampoco un build exitoso demuestra por sí solo que la versión esté sirviendo tráfico.
+- No se ejecutan migraciones ni se modifican datos comerciales reales como parte de las pruebas.

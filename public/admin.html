@@ -314,6 +314,37 @@
           <datalist id="suppliersList"></datalist>
         </div>
 
+        <section id="aiProductAssistant" class="ai-product-assistant" data-admin-only hidden aria-labelledby="aiProductAssistantTitle">
+          <div class="ai-assistant-heading">
+            <div>
+              <span class="ai-assistant-kicker">ASISTENTE DE CATÁLOGO</span>
+              <h3 id="aiProductAssistantTitle">Crear borrador con IA</h3>
+              <p>Fotografía el producto y su etiqueta. La IA identifica, lee y contrasta información pública.</p>
+            </div>
+            <span class="ai-assistant-badge">DeepSeek Vision</span>
+          </div>
+          <div class="form-group">
+            <label for="aiProductImageInput">Fotografías del producto y etiqueta (máximo 5)</label>
+            <input type="file" id="aiProductImageInput" class="form-control" accept="image/*" capture="environment" multiple>
+            <small class="form-hint">Se optimizan en tu dispositivo a WebP/JPEG. Se eliminan metadatos EXIF al convertirlas. No se envían originales.</small>
+            <label class="ai-privacy-consent">
+              <input type="checkbox" id="aiProductPrivacyConsent">
+              <span>Entiendo que las copias optimizadas se enviarán a DeepSeek para analizarlas. No incluiré fotos con datos personales de clientes ni información confidencial. <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label for="aiProductHint">Pista opcional (marca, modelo o texto que ya conoces)</label>
+            <input type="text" id="aiProductHint" class="form-control" maxlength="300" placeholder="Ej.: Samsung Galaxy A55, referencia de la etiqueta…">
+          </div>
+          <div id="aiProductPreview" class="ai-product-preview" aria-live="polite"></div>
+          <div class="ai-assistant-actions">
+            <button type="button" id="aiAnalyzeProductBtn" class="btn btn-primary" disabled>Analizar con IA</button>
+            <span id="aiProductStatus" class="ai-product-status" role="status">Selecciona hasta cinco fotografías para empezar.</span>
+          </div>
+          <div id="aiProductEvidence" class="ai-product-evidence" aria-live="polite"></div>
+          <p class="ai-assistant-warning">La IA solo prepara un borrador. Verifica marca, modelo y descripción. Precio, costo, stock, proveedor, comisión, ubicación, variantes e inventario deben confirmarse manualmente. No se publica nada automáticamente.</p>
+        </section>
+
         <div class="form-group">
           <label for="productImageInput">Imágenes del producto</label>
           <input type="file" id="productImageInput" class="form-control" accept="image/*" multiple>

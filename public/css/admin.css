@@ -1008,3 +1008,114 @@ tr.is-inactive td {
   .fashion-variant-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fashion-variant-row button { grid-column: 1 / -1; }
 }
+
+
+/* Asistente IA de productos: revisión humana y experiencia móvil */
+.ai-product-assistant {
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  border: 1px solid rgba(99, 102, 241, .42);
+  border-radius: var(--radius-md);
+  background: linear-gradient(145deg, rgba(99, 102, 241, .10), rgba(17, 23, 38, .72));
+}
+.ai-assistant-heading, .ai-assistant-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+}
+.ai-assistant-heading { margin-bottom: 1rem; }
+.ai-assistant-heading h3 { margin: .15rem 0; font-size: 1.05rem; }
+.ai-assistant-heading p { color: var(--text-muted); font-size: .8rem; }
+.ai-assistant-kicker { color: #a5b4fc; font-size: .65rem; font-weight: 800; letter-spacing: .12em; }
+.ai-assistant-badge {
+  flex: 0 0 auto;
+  padding: .35rem .55rem;
+  border: 1px solid rgba(165, 180, 252, .35);
+  border-radius: 999px;
+  color: #c7d2fe;
+  font-size: .72rem;
+}
+.ai-product-preview {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .55rem;
+  margin: .5rem 0 1rem;
+}
+.ai-product-photo { min-width: 0; }
+.ai-product-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: #080b12;
+}
+.ai-product-photo figcaption {
+  margin-top: .25rem;
+  color: var(--text-muted);
+  font-size: .68rem;
+  overflow-wrap: anywhere;
+}
+.ai-product-status { color: var(--text-muted); font-size: .78rem; }
+.ai-product-evidence {
+  display: grid;
+  gap: .45rem;
+  margin-top: .85rem;
+  padding: .75rem;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, .18);
+  font-size: .78rem;
+}
+.ai-evidence-list, .ai-source-list { padding-left: 1.1rem; display: grid; gap: .35rem; }
+.ai-evidence-list li { color: var(--text-muted); }
+.ai-evidence-list b { color: var(--text-main); }
+.ai-source-list a { color: #a5b4fc; overflow-wrap: anywhere; }
+.ai-usage-note { color: var(--text-dim); }
+.ai-assistant-warning {
+  margin-top: .8rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--border-color);
+  color: #fcd34d;
+  font-size: .75rem;
+  line-height: 1.45;
+}
+@media (max-width: 700px) {
+  .admin-layout { padding: .8rem .65rem 2rem; }
+  .admin-header { align-items: stretch; gap: .8rem; margin-bottom: 1rem; }
+  .admin-title-wrap h1 { font-size: 1.25rem; }
+  .admin-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .admin-actions .btn { justify-content: center; min-height: 44px; padding: .55rem .45rem; font-size: .78rem; }
+  .admin-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin-bottom: .8rem; }
+  .admin-tabs .btn { justify-content: center; min-height: 44px; padding: .55rem .4rem; font-size: .76rem; }
+  .modal-overlay { align-items: stretch; padding: 0; }
+  .modal-content--form { width: 100%; max-width: none; max-height: 100dvh; height: 100dvh; overflow-y: auto; border-radius: 0; padding: 1rem .85rem 1.5rem; }
+  .form-grid-2 { grid-template-columns: 1fr; gap: 0; }
+  .ai-product-assistant { padding: .8rem; }
+  .ai-assistant-heading { align-items: flex-start; flex-direction: column; }
+  .ai-product-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ai-assistant-actions { align-items: stretch; flex-direction: column; }
+  .ai-assistant-actions .btn { width: 100%; justify-content: center; min-height: 46px; }
+  .ai-product-status { min-height: 1.4rem; }
+  .modal-actions { position: sticky; bottom: -1.5rem; padding: .75rem 0; background: var(--bg-card); }
+}
+
+
+.ai-privacy-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  margin: .55rem 0 .9rem;
+  color: var(--text-muted);
+  font-size: .76rem;
+  line-height: 1.45;
+}
+.ai-privacy-consent input {
+  flex: 0 0 auto;
+  margin-top: .2rem;
+}
+.ai-privacy-consent a {
+  color: #a5b4fc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

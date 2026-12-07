@@ -158,3 +158,185 @@ test("non-share requests continue to use static assets", async () => {
   const response = await worker.fetch(new Request("https://shop.example/css/store.css"), makeEnv());
   assert.equal(await response.text(), "static asset");
 });
+
+
+const adminId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const validWebpDataUrl = "data:image/webp;base64," + Buffer.from("RIFF0000WEBPdata").toString("base64");
+
+function adminAIRequest(body, options = {}) {
+  return new Request("https://shop.example/api/admin/ai-product", {
+    method: options.method || "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: options.origin || "https://shop.example",
+      ...(options.token === false ? {} : { Authorization: "Bearer valid-admin-token" })
+    },
+    body: options.method === "GET" ? undefined : JSON.stringify(body || {
+      images: [validWebpDataUrl],
+      categories: [{ key: "tecnologia", label: "Tecnología" }],
+      hint: "Modelo de prueba"
+    })
+  });
+}
+
+function installAdminAuthAndDeepSeek(profileRole = "admin", apiResult = null) {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    calls.push({ url: url.toString(), options });
+    if (url.pathname === "/auth/v1/user") {
+      assert.equal(options.headers.Authorization, "Bearer valid-admin-token");
+      return Response.json({ id: adminId, email: "admin@example.test" });
+    }
+    if (url.pathname === "/rest/v1/profiles") {
+      assert.equal(url.searchParams.get("id"), "eq." + adminId);
+      assert.equal(url.searchParams.get("select"), "id,role");
+      return Response.json([{ id: adminId, role: profileRole }]);
+    }
+    if (url.toString() === "https://api.deepseek.com/responses") {
+      assert.match(options.headers.Authorization, /^Bearer test-deepseek-secret$/);
+      return Response.json(apiResult);
+    }
+    throw new Error("Unexpected external request: " + url.toString());
+  };
+  return { calls, restore: () => { globalThis.fetch = originalFetch; } };
+}
+
+test("AI product endpoint rejects non-POST requests", async () => {
+  const response = await worker.fetch(adminAIRequest({}, { method: "GET" }), makeEnv());
+  assert.equal(response.status, 405);
+});
+
+test("AI product endpoint requires a Supabase session before any external request", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({}); };
+  try {
+    const request = new Request("https://shop.example/api/admin/ai-product", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://shop.example" },
+      body: JSON.stringify({ images: [validWebpDataUrl] })
+    });
+    const response = await worker.fetch(request, makeEnv());
+    assert.equal(response.status, 401);
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("AI product endpoint rejects cross-origin requests", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => { called = true; return Response.json({}); };
+  try {
+    const response = await worker.fetch(adminAIRequest({}, { origin: "https://attacker.example" }), makeEnv());
+    assert.equal(response.status, 403);
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("AI product endpoint refuses non-admin roles", async () => {
+  const mock = installAdminAuthAndDeepSeek("staff");
+  try {
+    const response = await worker.fetch(adminAIRequest(), {
+      ...makeEnv(),
+      DEEPSEEK_API_KEY: "test-deepseek-secret"
+    });
+    assert.equal(response.status, 403);
+    assert.equal(mock.calls.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("AI product endpoint does not call DeepSeek until its server secret exists", async () => {
+  const mock = installAdminAuthAndDeepSeek("admin");
+  try {
+    const response = await worker.fetch(adminAIRequest(), makeEnv());
+    const payload = await response.json();
+    assert.equal(response.status, 503);
+    assert.match(payload.error, /DEEPSEEK_API_KEY/);
+    assert.equal(mock.calls.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("AI product endpoint validates image signatures and count", async () => {
+  const mock = installAdminAuthAndDeepSeek("admin");
+  try {
+    const invalid = await worker.fetch(adminAIRequest({
+      images: ["data:image/webp;base64," + Buffer.from("not-a-webp-image").toString("base64")],
+      categories: []
+    }), { ...makeEnv(), DEEPSEEK_API_KEY: "test-deepseek-secret" });
+    assert.equal(invalid.status, 400);
+    const tooMany = await worker.fetch(adminAIRequest({
+      images: Array.from({ length: 6 }, () => validWebpDataUrl),
+      categories: []
+    }), { ...makeEnv(), DEEPSEEK_API_KEY: "test-deepseek-secret" });
+    assert.equal(tooMany.status, 400);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("AI product endpoint returns a validated draft and safe web sources without writing to Supabase", async () => {
+  const draft = {
+    name: "Auriculares de prueba",
+    categoryKey: "tecnologia",
+    brand: "Marca Test",
+    description: "Auriculares inalámbricos identificados en la etiqueta.",
+    badge: null,
+    fashionType: null,
+    condition: null,
+    variants: ["Negro"],
+    confidence: 0.91,
+    fieldEvidence: [
+      { field: "name", basis: "label", confidence: "high", note: "Leído en la etiqueta." },
+      { field: "brand", basis: "web", confidence: "high", note: "Coincide con el fabricante." }
+    ],
+    recommendedPhotoOrder: [0]
+  };
+  const mock = installAdminAuthAndDeepSeek("admin", {
+    status: "completed",
+    output: [
+      { type: "message", content: [{ type: "output_text", text: JSON.stringify(draft) }] },
+      { type: "web_search_call", action: { sources: [
+        { url: "https://manufacturer.example/product", title: "Página oficial", site_name: "Fabricante", published_at: "2026-12-06" },
+        { url: "http://unsafe.example/product", title: "No segura" }
+      ] } }
+    ],
+    usage: { input_tokens: 321, output_tokens: 123, total_tokens: 444 }
+  });
+  try {
+    const response = await worker.fetch(adminAIRequest(), {
+      ...makeEnv(),
+      DEEPSEEK_API_KEY: "test-deepseek-secret"
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(payload.draft.name, "Auriculares de prueba");
+    assert.equal(payload.draft.categoryKey, "tecnologia");
+    assert.equal(payload.sources.length, 1);
+    assert.equal(payload.sources[0].url, "https://manufacturer.example/product");
+    assert.equal(payload.usage.totalTokens, 444);
+    const deepseekCall = mock.calls.find((call) => call.url === "https://api.deepseek.com/responses");
+    assert.ok(deepseekCall);
+    const requestBody = JSON.parse(deepseekCall.options.body);
+    assert.equal(requestBody.model, "deepseek-flash");
+    assert.equal(requestBody.store, undefined);
+    assert.equal(requestBody.text.format.type, "json_schema");
+    assert.equal(requestBody.tools.some((tool) => tool.type === "deepseek_web_search"), true);
+    assert.equal(requestBody.input[0].content.some((part) => part.type === "input_image"), true);
+    const prompt = requestBody.input[0].content[0].text;
+    assert.match(prompt, /No incluyas campos financieros ni de inventario/);
+    assert.equal(mock.calls.filter((call) => call.url.includes("/rest/v1/") && !call.url.includes("/profiles")).length, 0);
+  } finally {
+    mock.restore();
+  }
+});

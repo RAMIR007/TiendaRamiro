@@ -9,6 +9,8 @@ let auditCache = [];
 let productsError = '';
 let adminModalLastFocused = null;
 let productLocalImages = [];
+let aiCandidateImages = [];
+let aiLastDraft = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   renderCategoryOptions();
@@ -807,6 +809,7 @@ function openCreateModal() {
   syncFashionEditorVisibility();
 
   productLocalImages = [];
+  resetAIProductAssistant();
   const preview = document.getElementById('productImagePreview');
   if (preview) preview.innerHTML = '';
   document.getElementById('productImageInput').value = '';
@@ -833,6 +836,7 @@ function openEditModal(productId) {
   }
 
   productLocalImages = [];
+  resetAIProductAssistant();
 
   document.getElementById('formModalTitle').textContent = 'Editar Producto';
   document.getElementById('productId').value = product.id;
@@ -869,59 +873,292 @@ function openEditModal(productId) {
   openModal(document.getElementById('formModal'));
 }
 
+
+function resetAIProductAssistant() {
+  aiCandidateImages = [];
+  aiLastDraft = null;
+  const input = document.getElementById("aiProductImageInput");
+  const hint = document.getElementById("aiProductHint");
+  const status = document.getElementById("aiProductStatus");
+  const preview = document.getElementById("aiProductPreview");
+  const evidence = document.getElementById("aiProductEvidence");
+  const button = document.getElementById("aiAnalyzeProductBtn");
+  const consent = document.getElementById("aiProductPrivacyConsent");
+  if (input) input.value = "";
+  if (hint) hint.value = "";
+  if (status) status.textContent = "Selecciona hasta cinco fotografías para empezar.";
+  if (preview) preview.innerHTML = "";
+  if (evidence) evidence.innerHTML = "";
+  if (button) button.disabled = true;
+  if (consent) consent.checked = false;
+}
+
+async function convertProductImageFile(file, options = {}) {
+  if (!file || !String(file.type || "").startsWith("image/")) {
+    throw new Error("Selecciona un archivo de imagen válido.");
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error("Cada fotografía debe pesar menos de 12 MB antes de optimizarla.");
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        if (!image.width || !image.height) {
+          reject(new Error("La imagen no tiene dimensiones válidas."));
+          return;
+        }
+        const render = (maxSide, quality) => {
+          const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("El navegador no pudo procesar la imagen.");
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          let dataUrl = canvas.toDataURL("image/webp", quality);
+          if (!dataUrl.startsWith("data:image/webp;")) {
+            dataUrl = canvas.toDataURL("image/jpeg", quality);
+          }
+          return dataUrl;
+        };
+        try {
+          let dataUrl = render(Number(options.maxSide) || 1600, Number(options.quality) || 0.84);
+          const maxChars = Number(options.maxChars) || 2800000;
+          if (dataUrl.length > maxChars) dataUrl = render(1200, 0.72);
+          if (dataUrl.length > maxChars) {
+            reject(new Error("La fotografía sigue siendo demasiado pesada. Usa una imagen más pequeña."));
+            return;
+          }
+          resolve(dataUrl);
+        } catch (error) {
+          reject(error);
+        }
+      };
+      image.onerror = () => reject(new Error("No se pudo abrir la fotografía seleccionada."));
+      image.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error("No se pudo leer la fotografía seleccionada."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderAIProductImagePreview() {
+  const preview = document.getElementById("aiProductPreview");
+  const button = document.getElementById("aiAnalyzeProductBtn");
+  if (!preview) return;
+  preview.innerHTML = aiCandidateImages.map((image, index) =>
+    "<figure class=\"ai-product-photo\"><img src=\"" + escapeHtml(image) +
+    "\" alt=\"Fotografía candidata " + (index + 1) + "\" loading=\"lazy\"><figcaption>Foto " + (index + 1) +
+    (index === 0 ? " · principal sugerida" : "") + "</figcaption></figure>"
+  ).join("");
+  if (button) button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
+}
+
+async function handleAIProductImageSelection(event) {
+  const files = Array.from(event.target.files || []);
+  if (!files.length) return;
+  if (files.length > 5) {
+    showToast("Puedes seleccionar como máximo cinco fotografías.");
+    event.target.value = "";
+    return;
+  }
+  const status = document.getElementById("aiProductStatus");
+  if (status) status.textContent = "Optimizando fotografías en este dispositivo…";
+  try {
+    const converted = [];
+    for (const file of files) converted.push(await convertProductImageFile(file));
+    const totalChars = converted.reduce((sum, image) => sum + image.length, 0);
+    if (totalChars > 10000000) {
+      throw new Error("Las cinco fotografías todavía ocupan demasiado. Selecciona menos imágenes o reduce su tamaño.");
+    }
+    aiCandidateImages = converted;
+    renderAIProductImagePreview();
+    if (status) status.textContent = converted.length + " fotografía(s) optimizada(s). El original no se subió ni se almacenó.";
+  } catch (error) {
+    aiCandidateImages = [];
+    renderAIProductImagePreview();
+    if (status) status.textContent = error.message || "No se pudieron preparar las fotografías.";
+    showToast(error.message || "No se pudieron preparar las fotografías.");
+  } finally {
+    event.target.value = "";
+  }
+}
+
+function renderAIProductEvidence(payload) {
+  const container = document.getElementById("aiProductEvidence");
+  if (!container) return;
+  container.innerHTML = "";
+  const draft = payload && payload.draft ? payload.draft : {};
+  const evidence = Array.isArray(draft.fieldEvidence) ? draft.fieldEvidence : [];
+  const sources = Array.isArray(payload.sources) ? payload.sources : [];
+  const heading = document.createElement("strong");
+  heading.textContent = "Evidencia y revisión";
+  container.appendChild(heading);
+  const list = document.createElement("ul");
+  list.className = "ai-evidence-list";
+  evidence.forEach((item) => {
+    const row = document.createElement("li");
+    const field = document.createElement("b");
+    field.textContent = String(item.field || "Campo") + ": ";
+    const detail = document.createElement("span");
+    detail.textContent = String(item.basis || "not_confirmed") + " · " +
+      String(item.confidence || "unknown") + " · " + String(item.note || "");
+    row.append(field, detail);
+    list.appendChild(row);
+  });
+  container.appendChild(list);
+  if (sources.length) {
+    const sourceHeading = document.createElement("p");
+    sourceHeading.textContent = "Fuentes consultadas:";
+    container.appendChild(sourceHeading);
+    const sourceList = document.createElement("ul");
+    sourceList.className = "ai-source-list";
+    sources.forEach((source) => {
+      try {
+        const url = new URL(String(source.url || ""));
+        if (url.protocol !== "https:") return;
+        const row = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = url.toString();
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = String(source.title || source.siteName || url.hostname);
+        row.appendChild(link);
+        if (source.publishedAt) {
+          const date = document.createElement("small");
+          date.textContent = " · " + String(source.publishedAt);
+          row.appendChild(date);
+        }
+        sourceList.appendChild(row);
+      } catch {
+        // Se omite cualquier URL de fuente que no sea válida.
+      }
+    });
+    container.appendChild(sourceList);
+  }
+  const usage = payload.usage || {};
+  const usageNote = document.createElement("small");
+  usageNote.className = "ai-usage-note";
+  usageNote.textContent = "Modelo: " + String(payload.model || "deepseek-flash") +
+    " · Tokens: " + String(Number(usage.totalTokens) || 0) +
+    " (entrada " + String(Number(usage.inputTokens) || 0) +
+    ", salida " + String(Number(usage.outputTokens) || 0) + ").";
+  container.appendChild(usageNote);
+}
+
+async function analyzeProductWithAI() {
+  if (!requireAdmin("usar el asistente de productos con IA")) return;
+  if (!aiCandidateImages.length) {
+    showToast("Selecciona al menos una fotografía del producto.");
+    return;
+  }
+  if (!document.getElementById("aiProductPrivacyConsent")?.checked) {
+    showToast("Confirma que entiendes el envío de las imágenes optimizadas a DeepSeek.");
+    return;
+  }
+  const button = document.getElementById("aiAnalyzeProductBtn");
+  const status = document.getElementById("aiProductStatus");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Analizando…";
+  }
+  if (status) status.textContent = "La IA está leyendo etiquetas y buscando coincidencias verificables…";
+  try {
+    const token = await getAccessToken();
+    if (!token) throw new Error("Tu sesión expiró. Vuelve a iniciar sesión.");
+    const response = await fetch("/api/admin/ai-product", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token
+      },
+      body: JSON.stringify({
+        images: aiCandidateImages,
+        hint: document.getElementById("aiProductHint")?.value || "",
+        categories: (Array.isArray(STORE_CONFIG.categories) ? STORE_CONFIG.categories : [])
+          .map((category) => ({ key: category.key, label: category.label }))
+      })
+    });
+    let payload;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error("El servidor devolvió una respuesta que no se pudo leer.");
+    }
+    if (!response.ok) throw new Error(payload.error || "No se pudo analizar el producto.");
+    if (!payload.draft || typeof payload.draft !== "object") throw new Error("La respuesta no contiene un borrador válido.");
+
+    const order = Array.isArray(payload.draft.recommendedPhotoOrder)
+      ? payload.draft.recommendedPhotoOrder.filter((index, position, list) =>
+        Number.isInteger(index) && index >= 0 && index < aiCandidateImages.length && list.indexOf(index) === position)
+      : [];
+    const reordered = [...order.map((index) => aiCandidateImages[index])];
+    aiCandidateImages.forEach((image) => { if (!reordered.includes(image)) reordered.push(image); });
+    aiCandidateImages = reordered.slice(0, 5);
+    productLocalImages = [...aiCandidateImages];
+
+    const draft = payload.draft;
+    if (draft.name) document.getElementById("pName").value = String(draft.name).slice(0, 120);
+    if (draft.categoryKey && Array.from(document.getElementById("pCategory").options)
+      .some((option) => option.value === draft.categoryKey)) {
+      document.getElementById("pCategory").value = draft.categoryKey;
+    }
+    if (document.getElementById("pBrand") && draft.brand) {
+      document.getElementById("pBrand").value = String(draft.brand).slice(0, 80);
+    }
+    if (draft.description) document.getElementById("pDesc").value = String(draft.description).slice(0, 3000);
+    if (draft.badge) document.getElementById("pBadge").value = String(draft.badge).slice(0, 40);
+    if (draft.variants && draft.variants.length && !draft.fashionType) {
+      document.getElementById("pVariants").value = draft.variants.slice(0, 20).join(", ");
+    }
+    if (draft.fashionType && fashionSchemaAvailable) {
+      document.getElementById("pFashionType").value = draft.fashionType;
+      if (draft.condition) document.getElementById("pCondition").value = draft.condition;
+      syncFashionEditorVisibility();
+    }
+    aiLastDraft = draft;
+    renderAIProductImagePreview();
+    renderProductImagePreview();
+    renderAIProductEvidence(payload);
+    if (status) status.textContent = "Borrador preparado. Revisa cada dato y completa manualmente precio, costo, stock, proveedor, comisión y ubicación.";
+    showToast("Borrador IA listo para revisión. No se ha publicado ningún producto.");
+  } catch (error) {
+    console.error("[admin-ai-product]", error);
+    if (status) status.textContent = error.message || "No se pudo completar el análisis.";
+    showToast(error.message || "No se pudo completar el análisis.");
+  } finally {
+    if (button) {
+      button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
+      button.textContent = "Analizar con IA";
+    }
+  }
+}
+
 async function handleProductImageUpload(event) {
   const files = Array.from(event.target.files || []);
   if (!files.length) return;
-
+  const remaining = Math.max(0, 5 - productLocalImages.length);
+  if (remaining === 0) {
+    showToast("La ficha admite un máximo de cinco fotografías.");
+    event.target.value = "";
+    return;
+  }
+  if (files.length > remaining) showToast("Solo se añadirán " + remaining + " fotografía(s) para respetar el máximo de cinco.");
   try {
-    const converted = await Promise.all(files.map(async (file) => {
-      if (!file || !file.type.startsWith('image/')) return null;
-
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const image = new Image();
-          image.onload = () => {
-            const canvas = document.createElement('canvas');
-            const maxSide = 1400;
-            const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
-            canvas.width = Math.max(1, Math.round(image.width * scale));
-            canvas.height = Math.max(1, Math.round(image.height * scale));
-            const context = canvas.getContext('2d');
-            if (!context) {
-              reject(new Error('El navegador no pudo procesar la imagen.'));
-              return;
-            }
-
-            context.drawImage(image, 0, 0, canvas.width, canvas.height);
-            let dataUrl = canvas.toDataURL('image/webp', 0.82);
-            if (!dataUrl.startsWith('data:image/webp;')) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-            }
-            resolve(dataUrl);
-          };
-          image.onerror = () => reject(new Error(`No se pudo abrir la imagen "${file.name}".`));
-          image.src = String(reader.result);
-        };
-        reader.onerror = () => reject(new Error(`No se pudo leer la imagen "${file.name}".`));
-        reader.readAsDataURL(file);
-      });
-    }));
-
-    const nextImages = converted.filter((dataUrl) => typeof dataUrl === 'string');
-    productLocalImages = [...productLocalImages, ...nextImages];
-    renderProductImagePreview();
-
-    if (nextImages.length) {
-      showToast(`${nextImages.length} imagen${nextImages.length > 1 ? 'es' : ''} lista${nextImages.length > 1 ? 's' : ''} para subir a Supabase`);
-    } else {
-      showToast('Selecciona archivos de imagen válidos');
+    const converted = [];
+    for (const file of files.slice(0, remaining)) {
+      converted.push(await convertProductImageFile(file));
     }
+    productLocalImages = [...productLocalImages, ...converted].slice(0, 5);
+    renderProductImagePreview();
+    if (converted.length) showToast(converted.length + " fotografía(s) optimizada(s) y lista(s) para subir.");
   } catch (error) {
-    console.error('[product-image-convert]', error);
-    showToast(error.message || 'No se pudieron convertir las imágenes');
+    console.error("[product-image-convert]", error);
+    showToast(error.message || "No se pudieron convertir las imágenes.");
   } finally {
-    event.target.value = '';
+    event.target.value = "";
   }
 }
 
@@ -933,7 +1170,7 @@ function renderProductImagePreview() {
     .split(',')
     .map((url) => url.trim())
     .filter(isSafeImageUrl);
-  const images = [...remoteImages, ...productLocalImages].slice(0, 8);
+  const images = [...remoteImages, ...productLocalImages].slice(0, 5);
   preview.innerHTML = images
     .map((url) => `<img src="${escapeHtml(url)}" alt="Vista previa del producto" width="64" height="64" loading="lazy">`)
     .join('');
@@ -970,11 +1207,12 @@ async function handleSaveProduct(event) {
     .split(',')
     .map((url) => url.trim())
     .filter(isSafeImageUrl);
-  const dataImages = [
+  const dataImages = [...new Set([
     ...productLocalImages,
     ...providedImages.filter((url) => url.startsWith('data:image/'))
-  ];
-  const remoteImages = providedImages.filter((url) => !url.startsWith('data:image/'));
+  ])].slice(0, 5);
+  const remoteImages = providedImages.filter((url) => !url.startsWith('data:image/'))
+    .slice(0, Math.max(0, 5 - dataImages.length));
 
   const legacyVariants = document.getElementById('pVariants').value
     .split(',')
@@ -1679,6 +1917,9 @@ function setupAdminEvents() {
   document.getElementById('accountForm')?.addEventListener('submit', handleChangePassword);
   document.getElementById('importFile')?.addEventListener('change', handleImportFile);
   document.getElementById('productImageInput')?.addEventListener('change', handleProductImageUpload);
+  document.getElementById('aiProductImageInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiAnalyzeProductBtn')?.addEventListener('click', analyzeProductWithAI);
+  document.getElementById('aiProductPrivacyConsent')?.addEventListener('change', renderAIProductImagePreview);
   document.getElementById('pImages')?.addEventListener('input', renderProductImagePreview);
   document.getElementById('addCategoryBtn')?.addEventListener('click', () => {
     if (!requireAdmin('crear categorías')) return;
