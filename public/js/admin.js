@@ -883,12 +883,14 @@ function resetAIProductAssistant() {
   const preview = document.getElementById("aiProductPreview");
   const evidence = document.getElementById("aiProductEvidence");
   const button = document.getElementById("aiAnalyzeProductBtn");
+  const consent = document.getElementById("aiProductPrivacyConsent");
   if (input) input.value = "";
   if (hint) hint.value = "";
   if (status) status.textContent = "Selecciona hasta cinco fotografías para empezar.";
   if (preview) preview.innerHTML = "";
   if (evidence) evidence.innerHTML = "";
   if (button) button.disabled = true;
+  if (consent) consent.checked = false;
 }
 
 async function convertProductImageFile(file, options = {}) {
@@ -951,7 +953,7 @@ function renderAIProductImagePreview() {
     "\" alt=\"Fotografía candidata " + (index + 1) + "\" loading=\"lazy\"><figcaption>Foto " + (index + 1) +
     (index === 0 ? " · principal sugerida" : "") + "</figcaption></figure>"
   ).join("");
-  if (button) button.disabled = aiCandidateImages.length === 0;
+  if (button) button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
 }
 
 async function handleAIProductImageSelection(event) {
@@ -1052,6 +1054,10 @@ async function analyzeProductWithAI() {
     showToast("Selecciona al menos una fotografía del producto.");
     return;
   }
+  if (!document.getElementById("aiProductPrivacyConsent")?.checked) {
+    showToast("Confirma que entiendes el envío de las imágenes optimizadas a DeepSeek.");
+    return;
+  }
   const button = document.getElementById("aiAnalyzeProductBtn");
   const status = document.getElementById("aiProductStatus");
   if (button) {
@@ -1124,7 +1130,7 @@ async function analyzeProductWithAI() {
     showToast(error.message || "No se pudo completar el análisis.");
   } finally {
     if (button) {
-      button.disabled = aiCandidateImages.length === 0;
+      button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
       button.textContent = "Analizar con IA";
     }
   }
