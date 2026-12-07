@@ -69,6 +69,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
           Nuevo Producto
         </button>
+        <button type="button" class="btn btn-secondary" data-action="refresh-admin" id="refreshAdminBtn" aria-label="Actualizar información del panel">↻ Actualizar</button>
         <button type="button" class="btn btn-secondary" data-action="export-json">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           Exportar JSON
@@ -109,12 +110,28 @@
       </button>
     </div>
 
+    <section class="admin-overview" aria-label="Resumen del negocio">
+      <article class="admin-kpi"><span>Productos en catálogo</span><strong id="adminKpiProducts">—</strong><small id="adminKpiActive">Activos: —</small></article>
+      <article class="admin-kpi"><span>Stock bajo</span><strong id="adminKpiLowStock">—</strong><small>Productos con 1–3 unidades</small></article>
+      <article class="admin-kpi"><span>Categorías</span><strong id="adminKpiCategories">—</strong><small>Categorías disponibles</small></article>
+      <article class="admin-kpi"><span>Pedidos registrados</span><strong id="adminKpiOrders">—</strong><small id="adminKpiOrdersHint">Historial disponible</small></article>
+    </section>
+    <p id="adminDataStatus" class="admin-data-status" role="status" aria-live="polite">Conectando con el catálogo…</p>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
 
     <div id="fashionSchemaStatus" class="fashion-schema-status" hidden role="status"></div>
 
     <!-- Pestaña 1: Tabla de Productos -->
     <div id="tabContentProducts" class="products-table-card" role="tabpanel" aria-labelledby="tabBtnProducts">
+      <div class="products-toolbar">
+        <div class="products-toolbar-search"><label class="sr-only" for="adminProductSearch">Buscar productos</label><input id="adminProductSearch" class="form-control" type="search" placeholder="Buscar por nombre, marca o proveedor…" autocomplete="off"></div>
+        <div class="products-toolbar-filters">
+          <label class="sr-only" for="adminCategoryFilter">Filtrar por categoría</label><select id="adminCategoryFilter" class="form-control" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select>
+          <label class="sr-only" for="adminProductStatusFilter">Filtrar por estado</label><select id="adminProductStatusFilter" class="form-control" aria-label="Filtrar por estado"><option value="all">Todos los productos</option><option value="active">Activos</option><option value="inactive">Inactivos</option><option value="low">Stock bajo (1–3)</option><option value="out">Agotados</option></select>
+          <button type="button" id="clearProductFilters" class="btn btn-secondary btn-sm">Limpiar</button>
+        </div>
+        <span id="adminProductResults" class="products-results" aria-live="polite"></span>
+      </div>
       <table>
         <thead>
           <tr>
