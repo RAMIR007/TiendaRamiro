@@ -793,6 +793,37 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminWin.eval('productLocalImages.length'), 1);
   });
 
+  await check('el selector IA permite cámara y galería y acumula fotos en varias tandas hasta cinco', async () => {
+    const gallery = adminDoc.getElementById('aiProductGalleryInput');
+    const camera = adminDoc.getElementById('aiProductCameraInput');
+    assert.ok(adminDoc.getElementById('aiChooseGalleryBtn'));
+    assert.ok(adminDoc.getElementById('aiTakePhotoBtn'));
+    assert.strictEqual(gallery.multiple, true);
+    assert.strictEqual(gallery.hasAttribute('capture'), false);
+    assert.strictEqual(camera.multiple, false);
+    assert.strictEqual(camera.getAttribute('capture'), 'environment');
+
+    adminWin.eval('convertProductImageFile = async (file) => "data:image/webp;base64," + file.name');
+    const firstBatch = { target: { files: [{ name: 'uno' }, { name: 'dos' }], value: 'selected' } };
+    await adminWin.handleAIProductImageSelection(firstBatch);
+    const secondBatch = { target: { files: [{ name: 'tres' }], value: 'selected' } };
+    await adminWin.handleAIProductImageSelection(secondBatch);
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 3);
+    assert.strictEqual(adminDoc.querySelectorAll('#aiProductPreview .ai-product-photo').length, 3);
+    assert.strictEqual(firstBatch.target.value, '');
+    adminWin.removeAIProductImage(1);
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 2);
+    assert.strictEqual(adminDoc.querySelectorAll('#aiProductPreview .ai-product-photo').length, 2);
+
+    await adminWin.handleAIProductImageSelection({ target: {
+      files: [{ name: 'cuatro' }, { name: 'cinco' }, { name: 'seis' }], value: 'selected'
+    } });
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 5);
+    assert.match(adminDoc.getElementById('aiProductStatus').textContent, /omitieron 1/i);
+    await adminWin.handleAIProductImageSelection({ target: { files: [{ name: 'seis' }], value: 'selected' } });
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 5);
+  });
+
   await check('bloquea importaciones JSON de moda sin perder variantes ni escribir productos', async () => {
     const before = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
     await assert.rejects(
