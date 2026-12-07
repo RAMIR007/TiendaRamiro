@@ -817,7 +817,7 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.querySelectorAll('#aiProductPreview .ai-product-photo').length, 2);
 
     await adminWin.handleAIProductImageSelection({ target: {
-      files: [{ name: 'cuatro' }, { name: 'cinco' }, { name: 'seis' }], value: 'selected'
+      files: [{ name: 'cuatro' }, { name: 'cinco' }, { name: 'seis' }, { name: 'siete' }], value: 'selected'
     } });
     assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 5);
     assert.match(adminDoc.getElementById('aiProductStatus').textContent, /omitieron 1/i);
