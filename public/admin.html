@@ -233,175 +233,118 @@
       <form id="productForm">
         <input type="hidden" id="productId">
 
-        <div class="form-group">
-          <label for="pName">Nombre del Producto *</label>
-          <input type="text" id="pName" class="form-control" required maxlength="120"
-            placeholder="ej. Auriculares Bluetooth TWS">
-        </div>
-
-        <div class="form-grid-2">
+        <section class="form-section">
+          <h3 class="form-section-title">1. Información básica</h3>
           <div class="form-group">
-            <label for="pCategory">Categoría *</label>
-            <div class="category-picker">
-              <select id="pCategory" class="form-control" required>
-                <!-- Opciones generadas desde STORE_CONFIG.categories -->
-              </select>
-              <button type="button" id="addCategoryBtn" class="btn btn-secondary btn-small" data-admin-only hidden>+ Nueva</button>
-            </div>
-            <div id="newCategoryRow" class="inline-row" hidden>
-              <label class="sr-only" for="newCategoryInput">Nombre de la categoría</label>
-              <input type="text" id="newCategoryInput" class="form-control" maxlength="40" placeholder="Nombre de la categoría">
-              <button type="button" id="saveCategoryBtn" class="btn btn-primary btn-small">Guardar</button>
-            </div>
+            <label for="pName">Nombre del producto *</label>
+            <input type="text" id="pName" class="form-control" required maxlength="120"
+              placeholder="Ej.: Camiseta de algodón">
           </div>
-
-          <div class="form-group">
-            <label for="pPrice">Precio en USD ($) *</label>
-            <input type="number" id="pPrice" class="form-control" min="0" step="0.01" required placeholder="ej. 25">
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="form-group">
-            <label for="pStock">Stock disponible (opcional)</label>
-            <input type="number" id="pStock" class="form-control" min="0" step="1" placeholder="ej. 10">
-            <label class="availability-toggle" for="pSupplierAvailable">
-              <input type="checkbox" id="pSupplierAvailable" aria-describedby="pSupplierAvailableHint">
-              <span>Disponible con proveedor (sin control de stock)</span>
-            </label>
-            <small class="form-hint" id="pSupplierAvailableHint">Al marcarlo, el stock se fija en 0. Desmárcalo cuando el proveedor agote el producto.</small>
-          </div>
-
-          <div class="form-group">
-            <label for="pBadge">Distintivo / Badge (opcional)</label>
-            <input type="text" id="pBadge" class="form-control" maxlength="40"
-              placeholder="ej. Más Vendido, Nuevo, Oferta">
-          </div>
-        </div>
-
-        <div class="form-section" data-admin-only hidden>
-          <h3 class="form-section-title">Proveedor, costo y comisión</h3>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="pSupplier">Proveedor</label>
-              <input type="text" id="pSupplier" class="form-control" list="suppliersList"
-                placeholder="ej. Proveedor Centro" maxlength="80">
-            </div>
-            <div class="form-group">
-              <label for="pCost">Costo del proveedor ($)</label>
-              <input type="number" id="pCost" class="form-control" min="0" step="0.01" placeholder="ej. 12.00">
-            </div>
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="pSupplierCity">Ciudad / municipio del proveedor</label>
-              <input type="text" id="pSupplierCity" class="form-control" maxlength="60" placeholder="ej. La Habana">
-            </div>
-            <div class="form-group">
-              <label for="pSupplierMunicipality">Municipio / zona</label>
-              <input type="text" id="pSupplierMunicipality" class="form-control" maxlength="60" placeholder="ej. Plaza de la Revolución">
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="pSupplierAddress">Dirección exacta del proveedor (opcional)</label>
-            <input type="text" id="pSupplierAddress" class="form-control" maxlength="120" placeholder="ej. Calle 10 #123 e/ 1ra y 3ra">
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="pCommissionType">Comisión del vendedor</label>
-              <select id="pCommissionType" class="form-control">
-                <option value="percent">% del precio de venta</option>
-                <option value="amount">$ fijo por unidad</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="pCommission" id="pCommissionLabel">Comisión (% del precio)</label>
-              <input type="number" id="pCommission" class="form-control" min="0" step="0.5" placeholder="ej. 10">
-              <small class="form-hint" id="pCommissionHint">10% de un producto de $25 = $2.50 por unidad.</small>
-              <small class="form-hint" id="pCommissionEquivalent">0.00 equivalente</small>
-            </div>
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label>Margen estimado</label>
-              <div id="marginPreview" class="margin-preview">—</div>
-            </div>
-            <div class="form-group"></div>
-          </div>
-          <datalist id="suppliersList"></datalist>
-        </div>
-
-        <section id="aiProductAssistant" class="ai-product-assistant" data-admin-only hidden aria-labelledby="aiProductAssistantTitle">
-          <div class="ai-assistant-heading">
-            <div>
-              <span class="ai-assistant-kicker">ASISTENTE DE CATÁLOGO</span>
-              <h3 id="aiProductAssistantTitle">Crear borrador con IA</h3>
-              <p>Fotografía el producto y su etiqueta. La IA identifica, lee y contrasta información pública.</p>
-            </div>
-            <span class="ai-assistant-badge">DeepSeek Vision</span>
-          </div>
-          <div class="form-group">
-            <span class="form-label">Fotografías del producto y etiqueta (máximo 5)</span>
-            <div class="ai-photo-source-actions">
-              <button type="button" id="aiChooseGalleryBtn" class="btn btn-secondary">Elegir de la galería</button>
-              <button type="button" id="aiTakePhotoBtn" class="btn btn-secondary">Tomar foto</button>
-            </div>
-            <input type="file" id="aiProductGalleryInput" accept="image/*" multiple hidden>
-            <input type="file" id="aiProductCameraInput" accept="image/*" capture="environment" hidden>
-            <small class="form-hint">Puedes añadir fotos desde la galería o la cámara en varias tandas. Se optimizan en tu dispositivo a WebP/JPEG y se eliminan metadatos EXIF. No se envían originales.</small>
-            <label class="ai-privacy-consent">
-              <input type="checkbox" id="aiProductPrivacyConsent">
-              <span>Entiendo que las copias optimizadas se enviarán a DeepSeek para analizarlas. No incluiré fotos con datos personales de clientes ni información confidencial. <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.</span>
-            </label>
-          </div>
-          <div class="form-group">
-            <label for="aiProductHint">Pista opcional (marca, modelo o texto que ya conoces)</label>
-            <input type="text" id="aiProductHint" class="form-control" maxlength="300" placeholder="Ej.: Samsung Galaxy A55, referencia de la etiqueta…">
-          </div>
-          <div id="aiProductPreview" class="ai-product-preview" aria-live="polite"></div>
-          <div class="ai-assistant-actions">
-            <button type="button" id="aiAnalyzeProductBtn" class="btn btn-primary" disabled>Analizar con IA</button>
-            <span id="aiProductStatus" class="ai-product-status" role="status">Selecciona hasta cinco fotografías para empezar.</span>
-          </div>
-          <div id="aiProductEvidence" class="ai-product-evidence" aria-live="polite"></div>
-          <p class="ai-assistant-warning">La IA solo prepara un borrador. Verifica marca, modelo y descripción. Precio, costo, stock, proveedor, comisión, ubicación, variantes e inventario deben confirmarse manualmente. No se publica nada automáticamente.</p>
         </section>
 
-        <div class="form-group">
-          <label for="productImageInput">Imágenes del producto</label>
-          <input type="file" id="productImageInput" class="form-control" accept="image/*" multiple>
-          <small class="form-hint">Se optimizan en WebP/JPEG y se guardan en Supabase Storage. Puedes elegir varias desde móvil o laptop.</small>
-          <div id="productImagePreview" class="image-preview-list"></div>
-        </div>
-
-        <div class="form-group">
-          <label for="pImages">URLs de Imágenes (separadas por coma)</label>
-          <input type="text" id="pImages" class="form-control" placeholder="https://..., https://...">
-          <small class="form-hint">Pega enlaces https://. Si se deja vacío al editar, se conservan las imágenes actuales.</small>
-        </div>
-
-        <div id="fashionEditorSection" class="form-section fashion-editor-section">
-          <h3 class="form-section-title">Moda · Ropa, calzado y accesorios</h3>
-          <p class="form-hint">Activa estos campos solo para artículos de moda. La condición describe el estado físico; el inventario controla las unidades disponibles.</p>
+        <section class="form-section">
+          <h3 class="form-section-title">2. Categoría y precio</h3>
           <div class="form-grid-2">
             <div class="form-group">
-              <label for="pFashionType">Tipo de artículo</label>
+              <label for="pCategory">Categoría *</label>
+              <div class="category-picker">
+                <select id="pCategory" class="form-control" required>
+                  <!-- Opciones generadas desde STORE_CONFIG.categories -->
+                </select>
+                <button type="button" id="addCategoryBtn" class="btn btn-secondary btn-small" data-admin-only hidden>+ Nueva</button>
+              </div>
+              <div id="newCategoryRow" class="inline-row" hidden>
+                <label class="sr-only" for="newCategoryInput">Nombre de la categoría</label>
+                <input type="text" id="newCategoryInput" class="form-control" maxlength="40" placeholder="Nombre de la categoría">
+                <button type="button" id="saveCategoryBtn" class="btn btn-primary btn-small">Guardar</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="pPrice">Precio en USD ($) *</label>
+              <input type="number" id="pPrice" class="form-control" min="0" step="0.01" required placeholder="Ej.: 25">
+            </div>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <h3 class="form-section-title">3. Fotografías</h3>
+          <div class="form-group">
+            <label for="productImageInput">Añadir fotografías desde el dispositivo</label>
+            <input type="file" id="productImageInput" class="form-control" accept="image/*" multiple>
+            <small class="form-hint">Se optimizan en el dispositivo antes de guardarse. Puedes elegir varias desde móvil o laptop.</small>
+            <div id="productImagePreview" class="image-preview-list"></div>
+          </div>
+
+          <details id="aiProductDetails" class="form-optional-details">
+            <summary>Ayuda opcional: preparar un borrador con IA</summary>
+            <section id="aiProductAssistant" class="ai-product-assistant" data-admin-only hidden aria-labelledby="aiProductAssistantTitle">
+              <div class="ai-assistant-heading">
+                <div>
+                  <span class="ai-assistant-kicker">ASISTENTE DE CATÁLOGO</span>
+                  <h3 id="aiProductAssistantTitle">Crear borrador con IA</h3>
+                  <p>La IA puede ayudar a identificar el producto y leer su etiqueta. No publica ni guarda productos.</p>
+                </div>
+                <span class="ai-assistant-badge">DeepSeek Vision</span>
+              </div>
+              <div class="form-group">
+                <span class="form-label">Fotografías del producto y etiqueta (máximo 5)</span>
+                <div class="ai-photo-source-actions">
+                  <button type="button" id="aiChooseGalleryBtn" class="btn btn-secondary">Elegir de la galería</button>
+                  <button type="button" id="aiTakePhotoBtn" class="btn btn-secondary">Tomar foto</button>
+                </div>
+                <input type="file" id="aiProductGalleryInput" accept="image/*" multiple hidden>
+                <input type="file" id="aiProductCameraInput" accept="image/*" capture="environment" hidden>
+                <small class="form-hint">Puedes añadir fotos desde la galería o la cámara. Se optimizan en tu dispositivo a WebP/JPEG y se eliminan metadatos EXIF.</small>
+                <label class="ai-privacy-consent">
+                  <input type="checkbox" id="aiProductPrivacyConsent">
+                  <span>Entiendo que las copias optimizadas se enviarán a DeepSeek para analizarlas. No incluiré fotos con datos personales de clientes ni información confidencial. <a href="https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html" target="_blank" rel="noopener noreferrer">Política de privacidad</a>.</span>
+                </label>
+              </div>
+              <div class="form-group">
+                <label for="aiProductHint">Pista opcional (marca, modelo o texto que ya conoces)</label>
+                <input type="text" id="aiProductHint" class="form-control" maxlength="300" placeholder="Ej.: marca o texto de la etiqueta">
+              </div>
+              <div id="aiProductPreview" class="ai-product-preview" aria-live="polite"></div>
+              <div class="ai-assistant-actions">
+                <button type="button" id="aiAnalyzeProductBtn" class="btn btn-primary" disabled>Analizar con IA</button>
+                <span id="aiProductStatus" class="ai-product-status" role="status">Selecciona hasta cinco fotografías para empezar.</span>
+              </div>
+              <div id="aiProductEvidence" class="ai-product-evidence" aria-live="polite"></div>
+              <p class="ai-assistant-warning">Revisa cada dato del borrador. Precio, costo, stock, proveedor, comisión, ubicación y disponibilidad deben confirmarse manualmente. No se publica nada automáticamente.</p>
+            </section>
+          </details>
+        </section>
+
+        <section id="fashionEditorSection" class="form-section fashion-editor-section" hidden>
+          <h3 class="form-section-title">4. Datos de moda</h3>
+          <p class="form-hint">Moda permite publicar ropa, calzado y accesorios sin inventario avanzado.</p>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="pFashionMode">Modo de inventario</label>
+              <select id="pFashionMode" class="form-control" aria-describedby="pFashionModeHint">
+                <option value="manual">Manual · stock total compartido</option>
+                <option value="advanced">Avanzado · existencias por talla/color</option>
+              </select>
+              <small class="form-hint" id="pFashionModeHint">El modo manual no requiere migraciones ni envía datos a la IA.</small>
+            </div>
+            <div class="form-group">
+              <label for="pFashionType">Tipo de artículo *</label>
               <select id="pFashionType" class="form-control">
-                <option value="">No es un artículo de moda</option>
+                <option value="">Selecciona el tipo</option>
                 <option value="ropa">Ropa</option>
                 <option value="calzado">Calzado</option>
                 <option value="accesorio">Accesorio</option>
               </select>
             </div>
-            <div class="form-group" id="fashionBrandRow" hidden>
-              <label for="pBrand">Marca (opcional)</label>
-              <input type="text" id="pBrand" class="form-control" maxlength="80" placeholder="Marca confirmada">
-            </div>
           </div>
-          <div id="fashionSpecificFields" hidden>
+          <div id="fashionSpecificFields">
             <div class="form-grid-2">
+              <div class="form-group" id="fashionBrandRow">
+                <label for="pBrand">Marca (opcional)</label>
+                <input type="text" id="pBrand" class="form-control" maxlength="80" placeholder="Marca confirmada">
+              </div>
               <div class="form-group">
-                <label for="pCondition">Condición del artículo *</label>
+                <label for="pCondition">Condición *</label>
                 <select id="pCondition" class="form-control">
                   <option value="">Selecciona la condición</option>
                   <option value="Nuevo con etiquetas">Nuevo con etiquetas</option>
@@ -409,19 +352,34 @@
                   <option value="Como nuevo">Como nuevo</option>
                 </select>
               </div>
+            </div>
+          </div>
+          <div id="manualFashionFields">
+            <p id="manualFashionStockNote" class="form-hint" hidden>
+              Las tallas y colores son opciones informativas. El stock es un total compartido y no se controla por opción.
+            </p>
+            <div class="form-group" id="legacyVariantsField">
+              <label for="pVariants">Tallas / colores / opciones (separadas por coma)</label>
+              <input type="text" id="pVariants" class="form-control" aria-describedby="pVariantsHint"
+                placeholder="Ej.: S, M, L o Negro, Azul">
+              <small class="form-hint" id="pVariantsHint">Estas opciones son descriptivas; no tienen existencias individuales.</small>
+            </div>
+          </div>
+          <div id="advancedFashionFields" hidden>
+            <div class="form-grid-2">
               <div class="form-group">
                 <label for="pInventoryPolicy">Política de inventario (automática)</label>
                 <select id="pInventoryPolicy" class="form-control">
-                  <option value="">Selecciona el tipo de inventario</option>
+                  <option value="">Se calcula desde el stock inicial</option>
                   <option value="unique_lot">Lote único · 1–2 unidades iniciales</option>
                   <option value="replenishable">Reponible · más de 2 unidades iniciales</option>
                 </select>
               </div>
-            </div>
-            <div class="form-group">
-              <label for="pInitialStockTotal">Inventario inicial total *</label>
-              <input type="number" id="pInitialStockTotal" class="form-control" min="1" step="1" readonly>
-              <small class="form-hint">Se calcula desde las variantes o el stock inicial. No cambia después de publicar.</small>
+              <div class="form-group">
+                <label for="pInitialStockTotal">Inventario inicial total</label>
+                <input type="number" id="pInitialStockTotal" class="form-control" min="1" step="1" readonly>
+                <small class="form-hint">Se calcula desde las variantes o el stock inicial. No cambia después de publicar.</small>
+              </div>
             </div>
             <div class="form-group" id="fashionActiveRow" hidden>
               <label class="checkbox-label"><input type="checkbox" id="pActive"> Mostrar artículo reponible en la tienda</label>
@@ -431,7 +389,7 @@
               <div class="fashion-variants-heading">
                 <div>
                   <strong>Tallas, colores y existencias</strong>
-                  <small>Los accesorios pueden dejar talla y sistema de tallas vacíos. Cada combinación debe tener su propio stock.</small>
+                  <small>El inventario avanzado controla cada combinación por separado.</small>
                 </div>
                 <button type="button" id="addFashionVariantBtn" class="btn btn-secondary btn-sm">+ Añadir variante</button>
               </div>
@@ -439,24 +397,103 @@
               <small id="fashionVariantHint" class="form-hint"></small>
             </div>
           </div>
+          <div id="fashionSchemaStatus" class="fashion-editor-notice" hidden></div>
           <div id="fashionEditorNotice" class="fashion-editor-notice" hidden></div>
-        </div>
+        </section>
 
-        <div class="form-group" id="legacyVariantsField">
-          <label for="pVariants">Variantes / Tallas / Opciones (separadas por coma)</label>
-          <input type="text" id="pVariants" class="form-control" placeholder="ej. Negro, Blanco ó Talla S, Talla M">
-          <small class="form-hint">Para productos que no utilizan inventario independiente por talla/color.</small>
-        </div>
+        <section class="form-section">
+          <h3 class="form-section-title">5. Stock y disponibilidad</h3>
+          <div class="form-group">
+            <label for="pStock">Stock total disponible</label>
+            <input type="number" id="pStock" class="form-control" min="0" step="1" placeholder="Ej.: 10">
+            <small class="form-hint" id="pStockHint">Cantidad total disponible para la venta; no se divide automáticamente entre opciones.</small>
+            <label class="availability-toggle" for="pSupplierAvailable">
+              <input type="checkbox" id="pSupplierAvailable" aria-describedby="pSupplierAvailableHint">
+              <span>Disponible con proveedor (sin control de stock)</span>
+            </label>
+            <small class="form-hint" id="pSupplierAvailableHint">Al marcarlo, el stock se fija en 0. Desmárcalo cuando el proveedor agote el producto.</small>
+          </div>
+        </section>
 
-        <div class="form-group">
-          <label for="pDesc">Descripción del Producto</label>
-          <textarea id="pDesc" class="form-control" rows="3" maxlength="3000"
-            placeholder="Detalles, materiales, especificaciones técnicas..."></textarea>
-        </div>
+        <section class="form-section">
+          <h3 class="form-section-title">6. Descripción</h3>
+          <div class="form-group">
+            <label for="pDesc">Descripción del producto</label>
+            <textarea id="pDesc" class="form-control" rows="3" maxlength="3000"
+              placeholder="Detalles confirmados sobre el producto"></textarea>
+          </div>
+        </section>
 
+        <details id="productAdvancedOptions" class="form-optional-details">
+          <summary>Opciones avanzadas · URLs de imágenes y datos internos</summary>
+          <div class="form-section">
+            <div class="form-group">
+              <label for="pImages">URLs de imágenes (separadas por coma)</label>
+              <input type="text" id="pImages" class="form-control" placeholder="https://..., https://...">
+              <small class="form-hint">Pega enlaces https://. Si se deja vacío al editar, se conservan las imágenes actuales.</small>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="pBadge">Distintivo personalizado (opcional)</label>
+                <input type="text" id="pBadge" class="form-control" maxlength="40" placeholder="Ej.: Más vendido">
+              </div>
+              <div class="form-group"></div>
+            </div>
+          </div>
+
+          <div class="form-section" data-admin-only hidden>
+            <h3 class="form-section-title">Proveedor, costo y comisión · solo administración</h3>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="pSupplier">Proveedor</label>
+                <input type="text" id="pSupplier" class="form-control" list="suppliersList" placeholder="Proveedor" maxlength="80">
+              </div>
+              <div class="form-group">
+                <label for="pCost">Costo del proveedor ($)</label>
+                <input type="number" id="pCost" class="form-control" min="0" step="0.01" placeholder="Ej.: 12.00">
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="pSupplierCity">Ciudad / municipio del proveedor</label>
+                <input type="text" id="pSupplierCity" class="form-control" maxlength="60" placeholder="La Habana">
+              </div>
+              <div class="form-group">
+                <label for="pSupplierMunicipality">Municipio / zona</label>
+                <input type="text" id="pSupplierMunicipality" class="form-control" maxlength="60" placeholder="Playa">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="pSupplierAddress">Dirección exacta del proveedor (opcional)</label>
+              <input type="text" id="pSupplierAddress" class="form-control" maxlength="120" placeholder="Dirección interna del proveedor">
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="pCommissionType">Comisión del vendedor</label>
+                <select id="pCommissionType" class="form-control">
+                  <option value="percent">% del precio de venta</option>
+                  <option value="amount">$ fijo por unidad</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="pCommission" id="pCommissionLabel">Comisión (% del precio)</label>
+                <input type="number" id="pCommission" class="form-control" min="0" step="0.5" placeholder="Ej.: 10">
+                <small class="form-hint" id="pCommissionHint">10% de un producto de $25 = $2.50 por unidad.</small>
+                <small class="form-hint" id="pCommissionEquivalent">0.00 equivalente</small>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Margen estimado</label>
+              <div id="marginPreview" class="margin-preview">—</div>
+            </div>
+            <datalist id="suppliersList"></datalist>
+          </div>
+        </details>
+
+        <p id="productSaveStatus" class="product-save-status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-action="close-form-modal">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Guardar Producto</button>
+          <button type="submit" class="btn btn-primary">Publicar producto</button>
         </div>
       </form>
     </div>
