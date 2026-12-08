@@ -210,7 +210,7 @@ check('mantiene la clasificación manual de moda al normalizar una ficha ya alma
 check('oculta metadatos manuales de moda corruptos o incompletos sin perder la descripción', () => {
   const invalidBase64 = api.normalizeProduct(validProduct({
     category: 'moda',
-    description: 'Descripción conservada.\\n\\n<!--rx-manual-fashion:v1:%%% '
+    description: 'Descripción conservada.\n\n<!--rx-manual-fashion:v1:%%% '
   }));
   assert.strictEqual(invalidBase64.description, 'Descripción conservada.');
   assert.strictEqual(invalidBase64.manualFashion, false);
@@ -218,7 +218,7 @@ check('oculta metadatos manuales de moda corruptos o incompletos sin perder la d
   const invalidJson = Buffer.from('not-json').toString('base64');
   const incompleteMarker = api.normalizeProduct(validProduct({
     category: 'moda',
-    description: 'Otra descripción.\\n\\n<!--rx-manual-fashion:v1:' + invalidJson
+    description: 'Otra descripción.\n\n<!--rx-manual-fashion:v1:' + invalidJson
   }));
   assert.strictEqual(incompleteMarker.description, 'Otra descripción.');
   assert.strictEqual(incompleteMarker.manualFashion, false);
