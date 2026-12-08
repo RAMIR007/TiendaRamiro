@@ -20,4 +20,6 @@ La suite `tests/e2e/admin.spec.cjs` valida el flujo de administración con una s
 - No se envían pedidos, pagos, mensajes, correos ni imágenes.
 - La suite se ejecuta en Chromium de escritorio y perfil móvil mediante el workflow `RamiroX Market browser tests`.
 
-Estos tests validan la interacción y el layout del panel, pero no sustituyen una comprobación manual con la cuenta real del administrador ni autorizan guardar productos reales.
+La suite de navegador conserva esas barreras de solo lectura. Las pruebas de integración `npm test` pueden ejercitar altas, ediciones y carga de imágenes únicamente contra un mock en memoria que falla ante rutas no simuladas; esos fixtures no autorizan guardar productos reales.
+
+Estos tests validan interacción y layout, pero no sustituyen una comprobación manual con la cuenta real del administrador ni autorizan escrituras reales.
