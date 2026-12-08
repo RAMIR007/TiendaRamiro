@@ -1,5 +1,6 @@
 const PRODUCT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_IMAGE_PATH = "/img/placeholder-800.webp";
+const MANUAL_FASHION_METADATA_PATTERN = /\n?\n?<!--rx-manual-fashion:v1:[A-Za-z0-9+/=]+-->\s*$/;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -12,6 +13,10 @@ function escapeHtml(value) {
 
 function cleanText(value, maxLength) {
   return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, maxLength);
+}
+
+function cleanProductDescription(value) {
+  return String(value ?? "").replace(MANUAL_FASHION_METADATA_PATTERN, "").trim();
 }
 
 function getPublicImage(images, origin) {
@@ -39,7 +44,7 @@ function renderProductPage(product, requestUrl) {
   const productUrl = new URL(`/?product=${encodeURIComponent(product.id)}`, url.origin).toString();
   const shareUrl = new URL(`/share/${encodeURIComponent(product.id)}`, url.origin).toString();
   const title = cleanText(product.name, 120) || "Producto";
-  const description = cleanText(product.description, 160);
+  const description = cleanText(cleanProductDescription(product.description), 160);
   const price = formatPrice(product.price_cents);
   const inStock = Number(product.stock) > 0 || product.supplier_available === true;
   const availability = Number(product.stock) > 0
@@ -175,15 +180,60 @@ const AI_MAX_IMAGES = 5;
 const AI_MAX_IMAGE_CHARS = 2800000;
 const AI_MAX_TOTAL_IMAGE_CHARS = 10000000;
 
-function jsonApiResponse(body, status = 200) {
+function createAIRequestId() {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : "ai-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+
+function getWorkerVersionId(env) {
+  const id = env.CF_VERSION_METADATA?.id;
+  return typeof id === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(id) ? id : null;
+}
+
+function logAIDiagnostic(env, event, level = "info") {
+  const versionId = getWorkerVersionId(env);
+  const diagnostic = versionId
+    ? { ...event, worker_version_id: versionId }
+    : event;
+  console[level]("[admin-ai-product]", JSON.stringify(diagnostic));
+}
+
+function aiErrorResponse(env, requestId, status, message, stage, category, details = {}, diagnosticStatus = "failed") {
+  logAIDiagnostic(env, {
+    ...details,
+    request_id: requestId,
+    stage,
+    status: diagnosticStatus,
+    category,
+    worker_http_status: status
+  }, "error");
+  return jsonApiResponse({ error: message, reference: requestId }, status, requestId);
+}
+
+function getProviderRequestId(response) {
+  for (const headerName of ["x-ds-trace-id", "x-request-id", "request-id"]) {
+    const value = response.headers.get(headerName);
+    if (value && /^[A-Za-z0-9._:-]{1,128}$/.test(value)) return value;
+  }
+  return null;
+}
+
+function getSafeResponseStatus(value) {
+  return String(value || "unknown").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "unknown";
+}
+
+function jsonApiResponse(body, status = 200, requestId = null) {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin"
+  };
+  if (requestId) headers["X-Request-ID"] = requestId;
   return new Response(JSON.stringify(body), {
     status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "same-origin"
-    }
+    headers
   });
 }
 
@@ -202,10 +252,25 @@ function decodeProductImage(dataUrl) {
   return { mimeType, dataUrl };
 }
 
-async function authenticateAdminRequest(request, env, origin) {
+function createAIAuthError(requestId, status, message, category, upstreamStatus) {
+  const diagnostic = {
+    stage: "authentication",
+    status: status === 503 ? "unavailable" : "denied",
+    auth_status: status === 503 ? "unavailable" : status === 403 ? "forbidden" : "unauthenticated",
+    category,
+    worker_http_status: status
+  };
+  if (Number.isInteger(upstreamStatus)) diagnostic.auth_upstream_status = upstreamStatus;
+  return {
+    error: jsonApiResponse({ error: message, reference: requestId }, status, requestId),
+    diagnostic
+  };
+}
+
+async function authenticateAdminRequest(request, env, origin, requestId) {
   const authorization = request.headers.get("Authorization") || "";
   const tokenMatch = /^Bearer\s+([^\s]+)$/i.exec(authorization);
-  if (!tokenMatch) return { error: jsonApiResponse({ error: "Sesión requerida." }, 401) };
+  if (!tokenMatch) return createAIAuthError(requestId, 401, "Sesión requerida.", "missing_session");
 
   const config = await getPublicSupabaseConfig(env, origin);
   const headers = {
@@ -217,10 +282,19 @@ async function authenticateAdminRequest(request, env, origin) {
     headers,
     signal: AbortSignal.timeout(7000)
   });
-  if (!userResponse.ok) return { error: jsonApiResponse({ error: "La sesión no es válida o ha expirado." }, 401) };
+  if (!userResponse.ok) {
+    const unavailable = userResponse.status === 429 || userResponse.status >= 500;
+    return createAIAuthError(
+      requestId,
+      unavailable ? 503 : 401,
+      unavailable ? "No se pudo verificar tu sesión con Supabase. Inténtalo más tarde." : "La sesión no es válida o ha expirado.",
+      unavailable ? "supabase_auth_unavailable" : "invalid_session",
+      userResponse.status
+    );
+  }
   const user = await userResponse.json();
   if (!user || typeof user.id !== "string" || !PRODUCT_ID_PATTERN.test(user.id)) {
-    return { error: jsonApiResponse({ error: "No se pudo validar la cuenta." }, 401) };
+    return createAIAuthError(requestId, 401, "No se pudo validar la cuenta.", "invalid_user");
   }
 
   const profileUrl = new URL(config.baseUrl + "/rest/v1/profiles");
@@ -231,10 +305,19 @@ async function authenticateAdminRequest(request, env, origin) {
     headers,
     signal: AbortSignal.timeout(7000)
   });
-  if (!profileResponse.ok) return { error: jsonApiResponse({ error: "No se pudieron verificar los permisos." }, 403) };
+  if (!profileResponse.ok) {
+    const unavailable = profileResponse.status === 429 || profileResponse.status >= 500;
+    return createAIAuthError(
+      requestId,
+      unavailable ? 503 : 403,
+      unavailable ? "No se pudieron verificar los permisos con Supabase. Inténtalo más tarde." : "No se pudieron verificar los permisos.",
+      unavailable ? "supabase_profile_unavailable" : "profile_lookup_failed",
+      profileResponse.status
+    );
+  }
   const profiles = await profileResponse.json();
   if (!Array.isArray(profiles) || !profiles.some((profile) => profile && profile.id === user.id && profile.role === "admin")) {
-    return { error: jsonApiResponse({ error: "Esta función está reservada al administrador." }, 403) };
+    return createAIAuthError(requestId, 403, "Esta función está reservada al administrador.", "admin_role_required");
   }
   return { user, token: tokenMatch[1], config };
 }
@@ -319,38 +402,51 @@ function validateAIDraft(draft, categoryKeys) {
 }
 
 async function handleAdminAIProduct(request, env, url) {
+  const requestId = createAIRequestId();
+  logAIDiagnostic(env, {
+    request_id: requestId,
+    stage: "request_received",
+    status: "received",
+    method: request.method
+  });
   if (request.method !== "POST") {
-    return jsonApiResponse({ error: "Método no permitido." }, 405);
+    return aiErrorResponse(env, requestId, 405, "Método no permitido.", "request_validation", "method_not_allowed");
   }
   const originHeader = request.headers.get("Origin");
   if (originHeader) {
     try {
-      if (new URL(originHeader).origin !== url.origin) return jsonApiResponse({ error: "Origen no permitido." }, 403);
+      if (new URL(originHeader).origin !== url.origin) {
+        return aiErrorResponse(env, requestId, 403, "Origen no permitido.", "request_validation", "origin_rejected");
+      }
     } catch {
-      return jsonApiResponse({ error: "Origen no válido." }, 403);
+      return aiErrorResponse(env, requestId, 403, "Origen no válido.", "request_validation", "invalid_origin");
     }
   }
   if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
-    return jsonApiResponse({ error: "Se requiere contenido JSON." }, 415);
+    return aiErrorResponse(env, requestId, 415, "Se requiere contenido JSON.", "request_validation", "unsupported_content_type");
   }
   const contentLength = Number(request.headers.get("Content-Length") || 0);
-  if (contentLength > 14500000) return jsonApiResponse({ error: "La solicitud supera el límite permitido." }, 413);
+  if (contentLength > 14500000) {
+    return aiErrorResponse(env, requestId, 413, "La solicitud supera el límite permitido.", "request_validation", "request_too_large");
+  }
 
   let body;
   try {
     const rawBody = await request.text();
-    if (rawBody.length > 14500000) return jsonApiResponse({ error: "La solicitud supera el límite permitido." }, 413);
+    if (rawBody.length > 14500000) {
+      return aiErrorResponse(env, requestId, 413, "La solicitud supera el límite permitido.", "request_validation", "request_too_large");
+    }
     body = JSON.parse(rawBody);
   } catch {
-    return jsonApiResponse({ error: "El contenido JSON no es válido." }, 400);
+    return aiErrorResponse(env, requestId, 400, "El contenido JSON no es válido.", "request_validation", "invalid_json");
   }
 
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return jsonApiResponse({ error: "El cuerpo de la solicitud no es válido." }, 400);
+    return aiErrorResponse(env, requestId, 400, "El cuerpo de la solicitud no es válido.", "request_validation", "invalid_body");
   }
   const imageInputs = Array.isArray(body.images) ? body.images : [];
   if (imageInputs.length < 1 || imageInputs.length > AI_MAX_IMAGES) {
-    return jsonApiResponse({ error: "Selecciona entre 1 y 5 fotografías." }, 400);
+    return aiErrorResponse(env, requestId, 400, "Selecciona entre 1 y 5 fotografías.", "image_validation", "invalid_image_count");
   }
   let totalChars = 0;
   let images;
@@ -360,11 +456,18 @@ async function handleAdminAIProduct(request, env, url) {
       totalChars += image.dataUrl.length;
       return image;
     });
-  } catch (error) {
-    return jsonApiResponse({ error: error.message || "Una imagen no es válida." }, 400);
+  } catch {
+    return aiErrorResponse(env, requestId, 400, "Una imagen no es válida.", "image_validation", "invalid_image");
   }
   if (totalChars > AI_MAX_TOTAL_IMAGE_CHARS) {
-    return jsonApiResponse({ error: "El conjunto de fotografías supera el límite. Reduce su tamaño e inténtalo de nuevo." }, 413);
+    return aiErrorResponse(
+      env,
+      requestId,
+      413,
+      "El conjunto de fotografías supera el límite. Reduce su tamaño e inténtalo de nuevo.",
+      "image_validation",
+      "image_payload_too_large"
+    );
   }
 
   const categoryOptions = Array.isArray(body.categories) ? body.categories.slice(0, 40) : [];
@@ -379,13 +482,39 @@ async function handleAdminAIProduct(request, env, url) {
 
   let auth;
   try {
-    auth = await authenticateAdminRequest(request, env, url.origin);
+    auth = await authenticateAdminRequest(request, env, url.origin, requestId);
   } catch {
-    return jsonApiResponse({ error: "No se pudo verificar tu sesión con Supabase. Inténtalo más tarde." }, 503);
+    return aiErrorResponse(
+      env,
+      requestId,
+      503,
+      "No se pudo verificar tu sesión con Supabase. Inténtalo más tarde.",
+      "authentication",
+      "supabase_auth_unavailable",
+      { auth_status: "unavailable" }
+    );
   }
-  if (auth.error) return auth.error;
+  if (auth.error) {
+    logAIDiagnostic(env, { ...auth.diagnostic, request_id: requestId }, auth.error.status === 503 ? "error" : "warn");
+    return auth.error;
+  }
+  logAIDiagnostic(env, {
+    request_id: requestId,
+    stage: "authentication",
+    status: "authorized",
+    auth_status: "admin"
+  });
   if (!env.DEEPSEEK_API_KEY || String(env.DEEPSEEK_API_KEY).trim().length < 12) {
-    return jsonApiResponse({ error: "El asistente IA aún no está configurado en el servidor. Falta el secreto DEEPSEEK_API_KEY." }, 503);
+    return aiErrorResponse(
+      env,
+      requestId,
+      503,
+      "El asistente IA aún no está configurado en el servidor. Falta el secreto DEEPSEEK_API_KEY.",
+      "provider_configuration",
+      "provider_key_missing",
+      { provider: "deepseek" },
+      "not_configured"
+    );
   }
 
   const systemPrompt = [
@@ -444,9 +573,14 @@ async function handleAdminAIProduct(request, env, url) {
   };
 
   const startedAt = Date.now();
-  const requestId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : "ai-" + startedAt.toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  logAIDiagnostic(env, {
+    request_id: requestId,
+    stage: "provider_request",
+    status: "started",
+    provider: "deepseek",
+    model: "deepseek-flash",
+    image_count: images.length
+  });
   let aiResponse;
   try {
     aiResponse = await fetch("https://api.deepseek.com/responses", {
@@ -469,19 +603,21 @@ async function handleAdminAIProduct(request, env, url) {
       signal: AbortSignal.timeout(35000)
     });
   } catch (error) {
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "network_error",
-      request_id: requestId,
-      error_name: String(error && error.name || "Error").slice(0, 60),
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length
-    }));
-    return jsonApiResponse({
-      error: "No se pudo conectar con el servicio de IA. Comprueba la conexión e inténtalo más tarde.",
-      reference: requestId
-    }, 502);
+    const errorName = String(error && error.name || "Error").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || "Error";
+    const timedOut = errorName === "TimeoutError" || errorName === "AbortError";
+    return aiErrorResponse(
+      env,
+      requestId,
+      502,
+      "No se pudo conectar con el servicio de IA. Comprueba la conexión e inténtalo más tarde.",
+      "provider_request",
+      timedOut ? "timeout" : "network_error",
+      { provider: "deepseek", error_name: errorName, latency_ms: Date.now() - startedAt, image_count: images.length },
+      "network_error"
+    );
   }
 
+  const providerRequestId = getProviderRequestId(aiResponse);
   if (!aiResponse.ok) {
     const upstreamStatus = aiResponse.status;
     const status = upstreamStatus === 429 ? 503 : 502;
@@ -494,41 +630,83 @@ async function handleAdminAIProduct(request, env, url) {
           : [400, 404, 422].includes(upstreamStatus)
             ? "DeepSeek rechazó el formato de la solicitud o el modelo configurado. Se registró el diagnóstico para revisión."
             : "DeepSeek no pudo completar el análisis (HTTP " + upstreamStatus + "). Inténtalo más tarde.";
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "upstream_error",
-      request_id: requestId,
-      upstream_status: upstreamStatus,
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length
-    }));
-    return jsonApiResponse({ error: safeError, reference: requestId }, status);
+    const category = upstreamStatus === 401 || upstreamStatus === 403
+      ? "provider_auth_rejected"
+      : upstreamStatus === 402
+          ? "insufficient_balance"
+          : upstreamStatus === 429
+            ? "rate_limited"
+            : [400, 404, 422].includes(upstreamStatus)
+              ? "provider_request_rejected"
+              : "provider_failure";
+    return aiErrorResponse(
+      env,
+      requestId,
+      status,
+      safeError,
+      "provider_response",
+      category,
+      {
+        provider: "deepseek",
+        provider_http_status: upstreamStatus,
+        provider_request_id: providerRequestId,
+        latency_ms: Date.now() - startedAt,
+        image_count: images.length
+      },
+      "upstream_error"
+    );
   }
+  logAIDiagnostic(env, {
+    request_id: requestId,
+    stage: "provider_response",
+    status: "received",
+    provider: "deepseek",
+    provider_http_status: aiResponse.status,
+    provider_request_id: providerRequestId,
+    latency_ms: Date.now() - startedAt,
+    image_count: images.length
+  });
 
   let result;
   try {
     result = await aiResponse.json();
   } catch {
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "invalid_upstream_json",
-      request_id: requestId,
-      upstream_status: aiResponse.status,
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length
-    }));
-    return jsonApiResponse({ error: "La respuesta del servicio de IA no se pudo interpretar.", reference: requestId }, 502);
+    return aiErrorResponse(
+      env,
+      requestId,
+      502,
+      "La respuesta del servicio de IA no se pudo interpretar.",
+      "response_parsing",
+      "invalid_upstream_json",
+      {
+        provider: "deepseek",
+        provider_http_status: aiResponse.status,
+        provider_request_id: providerRequestId,
+        latency_ms: Date.now() - startedAt,
+        image_count: images.length
+      },
+      "invalid_upstream_json"
+    );
   }
   if (result.status !== "completed") {
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "incomplete_upstream_response",
-      request_id: requestId,
-      response_status: String(result.status || "unknown").slice(0, 40),
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length
-    }));
-    return jsonApiResponse({
-      error: "El análisis quedó incompleto. Inténtalo de nuevo con fotografías más claras.",
-      reference: requestId
-    }, 502);
+    const responseStatus = getSafeResponseStatus(result.status);
+    return aiErrorResponse(
+      env,
+      requestId,
+      502,
+      "El análisis quedó incompleto. Inténtalo de nuevo con fotografías más claras.",
+      "response_parsing",
+      "incomplete_response",
+      {
+        provider: "deepseek",
+        provider_http_status: aiResponse.status,
+        provider_request_id: providerRequestId,
+        response_status: responseStatus,
+        latency_ms: Date.now() - startedAt,
+        image_count: images.length
+      },
+      "incomplete_upstream_response"
+    );
   }
 
   let parsedDraft;
@@ -536,18 +714,26 @@ async function handleAdminAIProduct(request, env, url) {
     parsedDraft = JSON.parse(extractResponseText(result));
   } catch {
     const usage = result.usage || {};
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "invalid_response_text",
-      request_id: requestId,
-      upstream_status: aiResponse.status,
-      response_status: String(result.status || "unknown").slice(0, 40),
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length,
-      input_tokens: Number(usage.input_tokens) || 0,
-      output_tokens: Number(usage.output_tokens) || 0,
-      total_tokens: Number(usage.total_tokens) || 0
-    }));
-    return jsonApiResponse({ error: "La IA no devolvió un borrador estructurado válido.", reference: requestId }, 502);
+    return aiErrorResponse(
+      env,
+      requestId,
+      502,
+      "La IA no devolvió un borrador estructurado válido.",
+      "response_parsing",
+      "invalid_response_text",
+      {
+        provider: "deepseek",
+        provider_http_status: aiResponse.status,
+        provider_request_id: providerRequestId,
+        response_status: getSafeResponseStatus(result.status),
+        latency_ms: Date.now() - startedAt,
+        image_count: images.length,
+        input_tokens: Number(usage.input_tokens) || 0,
+        output_tokens: Number(usage.output_tokens) || 0,
+        total_tokens: Number(usage.total_tokens) || 0
+      },
+      "invalid_response_text"
+    );
   }
 
   let draft;
@@ -555,30 +741,45 @@ async function handleAdminAIProduct(request, env, url) {
     draft = validateAIDraft(parsedDraft, categoryKeys);
   } catch (error) {
     const usage = result.usage || {};
-    console.error("[admin-ai-product]", JSON.stringify({
-      status: "invalid_draft",
-      request_id: requestId,
-      upstream_status: aiResponse.status,
-      response_status: String(result.status || "unknown").slice(0, 40),
-      latency_ms: Date.now() - startedAt,
-      image_count: images.length,
-      input_tokens: Number(usage.input_tokens) || 0,
-      output_tokens: Number(usage.output_tokens) || 0,
-      total_tokens: Number(usage.total_tokens) || 0
-    }));
-    return jsonApiResponse({ error: error.message || "El borrador no pasó la validación.", reference: requestId }, 502);
+    return aiErrorResponse(
+      env,
+      requestId,
+      502,
+      error.message || "El borrador no pasó la validación.",
+      "response_validation",
+      "invalid_draft",
+      {
+        provider: "deepseek",
+        provider_http_status: aiResponse.status,
+        provider_request_id: providerRequestId,
+        response_status: getSafeResponseStatus(result.status),
+        latency_ms: Date.now() - startedAt,
+        image_count: images.length,
+        input_tokens: Number(usage.input_tokens) || 0,
+        output_tokens: Number(usage.output_tokens) || 0,
+        total_tokens: Number(usage.total_tokens) || 0
+      },
+      "invalid_draft"
+    );
   }
 
   const usage = result.usage || {};
-  console.info("[admin-ai-product]", JSON.stringify({
+  logAIDiagnostic(env, {
+    request_id: requestId,
+    stage: "completed",
     status: "completed",
+    provider: "deepseek",
+    worker_http_status: 200,
+    provider_http_status: aiResponse.status,
+    provider_request_id: providerRequestId,
     latency_ms: Date.now() - startedAt,
     input_tokens: Number(usage.input_tokens) || 0,
     output_tokens: Number(usage.output_tokens) || 0,
     total_tokens: Number(usage.total_tokens) || 0,
     image_count: images.length
-  }));
+  });
   return jsonApiResponse({
+    reference: requestId,
     draft,
     sources: cleanAISources(result.output),
     usage: {
@@ -587,7 +788,7 @@ async function handleAdminAIProduct(request, env, url) {
       totalTokens: Number(usage.total_tokens) || 0
     },
     model: "deepseek-flash"
-  });
+  }, 200, requestId);
 }
 
 
@@ -617,4 +818,4 @@ export default {
   }
 };
 
-export { escapeHtml, getPublicImage, renderProductPage, getProduct };
+export { escapeHtml, getPublicImage, renderProductPage, getProduct, cleanProductDescription };
