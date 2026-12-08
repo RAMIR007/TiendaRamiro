@@ -189,6 +189,41 @@ check('conserva metadatos y variantes de moda ya mapeados por la API', () => {
   assert.strictEqual(product.supplierAddress, 'Calle 10');
   assert.strictEqual(product.createdAt, '2026-01-01T10:00:00Z');
 });
+check('mantiene la clasificación manual de moda al normalizar una ficha ya almacenada en caché', () => {
+  const metadata = Buffer.from(JSON.stringify({
+    fashionType: 'ropa',
+    brand: 'Marca manual',
+    condition: 'Nuevo'
+  })).toString('base64');
+  const product = api.normalizeProduct(validProduct({
+    category: 'moda',
+    description: `Camiseta de prueba.\n\n<!--rx-manual-fashion:v1:${metadata}-->`
+  }));
+  api.setCachedProducts([product]);
+
+  const cached = api.getCachedProducts()[0];
+  assert.strictEqual(cached.manualFashion, true);
+  assert.strictEqual(cached.fashionType, 'ropa');
+  assert.strictEqual(cached.brand, 'Marca manual');
+  assert.strictEqual(cached.condition, 'Nuevo');
+});
+check('oculta metadatos manuales de moda corruptos o incompletos sin perder la descripción', () => {
+  const invalidBase64 = api.normalizeProduct(validProduct({
+    category: 'moda',
+    description: 'Descripción conservada.\n\n<!--rx-manual-fashion:v1:%%% '
+  }));
+  assert.strictEqual(invalidBase64.description, 'Descripción conservada.');
+  assert.strictEqual(invalidBase64.manualFashion, false);
+
+  const invalidJson = Buffer.from('not-json').toString('base64');
+  const incompleteMarker = api.normalizeProduct(validProduct({
+    category: 'moda',
+    description: 'Otra descripción.\n\n<!--rx-manual-fashion:v1:' + invalidJson
+  }));
+  assert.strictEqual(incompleteMarker.description, 'Otra descripción.');
+  assert.strictEqual(incompleteMarker.manualFashion, false);
+});
+
 check('detecta exportaciones de moda sin bloquear catálogos legacy', () => {
   assert.strictEqual(api.containsFashionInventoryData([{ fashionType: 'ropa', inventoryPolicy: 'unique_lot' }]), true);
   assert.strictEqual(api.containsFashionInventoryData([{ fashion_type: 'calzado', product_variants: [{ id: 'a' }] }]), true);

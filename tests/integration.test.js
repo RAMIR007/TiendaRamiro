@@ -121,6 +121,7 @@ function createMock(mockOptions = {}) {
     ])),
     users: USERS,
     requests: [],
+    unhandledRequests: [],
     lastOrderPayload: null,
     lastOrderPatch: null,
     orderResponseOverride: null,
@@ -128,6 +129,9 @@ function createMock(mockOptions = {}) {
     passwordUpdates: [],
     recoveries: [],
     alerts: [],
+    failedProductCost: false,
+    failedProductLocation: false,
+    lostProductCreateResponse: false,
     nextAuditId: 100
   };
 
@@ -149,6 +153,10 @@ function createMock(mockOptions = {}) {
     const userId = token.startsWith('token-') ? token.slice(6) : null;
 
     state.requests.push({ route, method, body, query: url.searchParams, token });
+
+    if (route === '/rest/v1/products' && method === 'POST' && mockOptions.productCreateDelayMs) {
+      await tick(mockOptions.productCreateDelayMs);
+    }
 
     if (route === '/api/admin/ai-product' && method === 'POST') {
       state.aiRequests.push({ body, token });
@@ -250,14 +258,29 @@ function createMock(mockOptions = {}) {
     }
 
     if (route === '/rest/v1/products' && method === 'POST') {
+      if (mockOptions.failProductCreate) {
+        return respond({ message: 'synthetic product insert failure' }, 500);
+      }
       const wantsRepresentation = url.searchParams.get('select') !== null;
       const rows = Array.isArray(body) ? body : [body];
       const inserted = rows.map((row) => ({ ...row, id: randomUUID(), created_at: new Date().toISOString() }));
       state.products.unshift(...inserted);
+      if (mockOptions.loseProductCreateResponse && !state.lostProductCreateResponse) {
+        state.lostProductCreateResponse = true;
+        if (mockOptions.persistAfterLostProductCreateResponse !== false) {
+          throw new TypeError('synthetic network disconnect after insert');
+        }
+        state.products = state.products.filter((product) => !inserted.some((item) => item.id === product.id));
+        throw new TypeError('synthetic network disconnect before insert');
+      }
       return wantsRepresentation ? respond(inserted) : respond(null, 201);
     }
 
     if (route === '/rest/v1/product_locations' && method === 'POST') {
+      if (mockOptions.failProductLocationOnce && !state.failedProductLocation) {
+        state.failedProductLocation = true;
+        return respond({ message: 'synthetic location failure' }, 500);
+      }
       if (userId !== USERS['admin@test.com'].id) {
         return respond({ message: 'row-level security policy violation' }, 403);
       }
@@ -271,6 +294,9 @@ function createMock(mockOptions = {}) {
       const id = String(url.searchParams.get('id') || '').replace(/^eq\./, '');
       const index = state.products.findIndex((product) => product.id === id);
       if (index > -1) state.products[index] = { ...state.products[index], ...body };
+      if (url.searchParams.has('select')) {
+        return respond(index > -1 ? [{ id }] : []);
+      }
       return respond(null, 204);
     }
 
@@ -281,6 +307,10 @@ function createMock(mockOptions = {}) {
     }
 
     if (route === '/rest/v1/product_costs' && method === 'POST') {
+      if (mockOptions.failProductCostOnce && !state.failedProductCost) {
+        state.failedProductCost = true;
+        return respond({ message: 'synthetic cost failure' }, 500);
+      }
       const existing = state.productCosts.findIndex((cost) => cost.product_id === body.product_id);
       if (existing > -1) {
         state.productCosts[existing] = { ...state.productCosts[existing], ...body };
@@ -346,6 +376,7 @@ function createMock(mockOptions = {}) {
       return respond(null, 204);
     }
 
+    state.unhandledRequests.push({ route, method });
     return respond({ msg: `Ruta no simulada: ${method} ${route}` }, 404);
   }
 
@@ -414,6 +445,34 @@ async function login(win, doc, email, password) {
   const storeMock = createMock();
   const store = await loadPage('public/index.html', storeMock);
   const { win, doc } = store;
+
+  await check('los metadatos de moda manual son reversibles y no contaminan la descripción pública', () => {
+    const encodedDescription = win.encodeManualFashionDescription('Camiseta de algodón.', {
+      fashionType: 'ropa',
+      brand: 'Marca Éjemplo',
+      condition: 'Nuevo con etiquetas'
+    });
+    const normalized = win.normalizeProduct({
+      id: '44444444-4444-4444-8444-444444444444',
+      name: 'Camiseta manual',
+      category: 'moda',
+      price: 18.5,
+      stock: 5,
+      description: encodedDescription,
+      images: [],
+      variants: ['S', 'M', 'L'],
+      active: true
+    });
+
+    assert.ok(encodedDescription.includes('rx-manual-fashion:v1:'));
+    assert.strictEqual(normalized.manualFashion, true);
+    assert.strictEqual(normalized.fashionType, 'ropa');
+    assert.strictEqual(normalized.brand, 'Marca Éjemplo');
+    assert.strictEqual(normalized.condition, 'Nuevo con etiquetas');
+    assert.strictEqual(normalized.description, 'Camiseta de algodón.');
+    assert.deepStrictEqual(Array.from(normalized.variants), ['S', 'M', 'L']);
+    assert.strictEqual(normalized.inventoryVariants.length, 0);
+  });
 
   const legacySchemaMock = createMock({ fashionSchemaMissing: true });
   const legacySchemaStore = await loadPage('public/index.html', legacySchemaMock);
@@ -691,7 +750,7 @@ async function login(win, doc, email, password) {
   console.log('\nPanel — autenticación Supabase');
   /* ---------------------------------------------------------------- */
 
-  const adminMock = createMock();
+  const adminMock = createMock({ productCreateDelayMs: 80 });
   const admin = await loadPage('public/admin.html', adminMock);
   const adminWin = admin.win;
   const adminDoc = admin.doc;
@@ -701,10 +760,267 @@ async function login(win, doc, email, password) {
   await login(legacyAdmin.win, legacyAdmin.doc, 'admin@test.com', 'Admin12345');
   await check('el panel bloquea el editor de moda y explica la migración pendiente', () => {
     assert.strictEqual(legacyAdmin.doc.getElementById('fashionSchemaStatus').hidden, false);
-    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionType').disabled, true);
+    legacyAdmin.win.openCreateModal();
+    legacyAdmin.doc.getElementById('pCategory').value = 'moda';
+    legacyAdmin.doc.getElementById('pCategory').dispatchEvent(new legacyAdmin.win.Event('change', { bubbles: true }));
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionType').disabled, false);
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionMode').value, 'manual');
+    assert.strictEqual(legacyAdmin.doc.getElementById('manualFashionFields').hidden, false);
+    assert.strictEqual(legacyAdmin.doc.getElementById('advancedFashionFields').hidden, true);
     assert.strictEqual(legacyAdmin.doc.querySelectorAll('#adminTableBody tr').length, 3);
   });
+
+  await check('publica moda manual con stock compartido, opciones y metadatos sobre el esquema base', async () => {
+    legacyAdmin.doc.getElementById('pName').value = 'Camiseta manual de prueba';
+    legacyAdmin.doc.getElementById('pFashionType').value = 'ropa';
+    legacyAdmin.doc.getElementById('pBrand').value = 'Marca de prueba';
+    legacyAdmin.doc.getElementById('pCondition').value = 'Nuevo con etiquetas';
+    legacyAdmin.doc.getElementById('pPrice').value = '19.99';
+    legacyAdmin.doc.getElementById('pStock').value = '6';
+    legacyAdmin.doc.getElementById('pVariants').value = 'S, M, L';
+    legacyAdmin.doc.getElementById('pDesc').value = 'Camiseta sintética para prueba.';
+    legacyAdmin.win.eval('productLocalImages = ["data:image/webp;base64,AA=="]');
+    legacyAdmin.win.eval('aiCandidateImages = ["data:image/webp;base64,AA=="]');
+    legacyAdmin.doc.getElementById('aiProductPrivacyConsent').checked = true;
+    await legacyAdmin.win.analyzeProductWithAI();
+    assert.strictEqual(legacyAdminMock.state.aiRequests.length, 0);
+
+    submit(legacyAdmin.doc.getElementById('productForm'));
+    await tick(420);
+
+    const created = legacyAdminMock.state.products.find((product) => product.name === 'Camiseta manual de prueba');
+    assert.ok(created, 'la ficha manual no se creó');
+    assert.strictEqual(created.category, 'moda');
+    assert.strictEqual(created.price_cents, 1999);
+    assert.strictEqual(created.stock, 6);
+    assert.deepStrictEqual(created.variants, ['S', 'M', 'L']);
+    assert.ok(created.description.includes('rx-manual-fashion:v1:'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'fashion_type'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'brand'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'condition'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'inventory_policy'));
+    assert.ok(!legacyAdminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
+    assert.strictEqual(created.images.length, 1);
+    assert.strictEqual(legacyAdminMock.state.productImages.length, 1);
+
+    const cached = legacyAdmin.win.eval(`productsCache.find((product) => product.id === "${created.id}")`);
+    assert.strictEqual(cached.manualFashion, true);
+    assert.strictEqual(cached.fashionType, 'ropa');
+    assert.strictEqual(cached.brand, 'Marca de prueba');
+    assert.strictEqual(cached.condition, 'Nuevo con etiquetas');
+    assert.strictEqual(cached.description, 'Camiseta sintética para prueba.');
+    assert.strictEqual(cached.inventoryVariants.length, 0);
+    assert.strictEqual(legacyAdmin.doc.getElementById('productId').value, created.id);
+  });
+
+  await check('edita una ficha manual sin perder metadatos ni convertir opciones en inventario por talla', async () => {
+    const created = legacyAdminMock.state.products.find((product) => product.name === 'Camiseta manual de prueba');
+    legacyAdmin.win.openEditModal(created.id);
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionMode').value, 'manual');
+    assert.strictEqual(legacyAdmin.doc.getElementById('pVariants').value, 'S, M, L');
+    assert.strictEqual(legacyAdmin.doc.getElementById('pDesc').value, 'Camiseta sintética para prueba.');
+    legacyAdmin.doc.getElementById('pDesc').value = 'Descripción editada en modo manual.';
+    submit(legacyAdmin.doc.getElementById('productForm'));
+    await tick(320);
+
+    const saved = legacyAdminMock.state.products.find((product) => product.id === created.id);
+    assert.ok(saved.description.includes('rx-manual-fashion:v1:'));
+    assert.strictEqual(saved.variants.join(', '), 'S, M, L');
+    assert.strictEqual(legacyAdminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+    assert.ok(!legacyAdminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
+  });
+
+  const manualStore = await loadPage('public/index.html', legacyAdminMock);
+  await check('el catálogo Moda muestra datos, opciones, stock compartido e imagen y conserva compartir', () => {
+    const product = legacyAdminMock.state.products.find((item) => item.name === 'Camiseta manual de prueba');
+    const categoryButton = manualStore.doc.querySelector('[data-cat="moda"]');
+    assert.ok(categoryButton, 'falta el filtro público de Moda');
+    click(categoryButton);
+    const card = manualStore.doc.querySelector(`.product-card[data-id="${product.id}"]`);
+    assert.ok(card, 'el artículo no aparece en Moda');
+    assert.match(card.textContent, /Ropa/);
+    assert.match(card.textContent, /Marca de prueba/);
+    assert.match(card.textContent, /Nuevo con etiquetas/);
+    assert.match(card.textContent, /S, M, L/);
+    assert.ok(card.querySelector('img[src*="product-images"]'));
+    assert.ok(card.querySelector(`[data-share="${product.id}"]`));
+
+    assert.strictEqual(manualStore.win.addToCart(product.id, 4, 'S'), true);
+    assert.strictEqual(manualStore.win.addToCart(product.id, 2, 'M'), true);
+    assert.strictEqual(manualStore.win.eval(`cart.filter((item) => item.id === "${product.id}").reduce((total, item) => total + item.quantity, 0)`), 6);
+    assert.strictEqual(manualStore.win.addToCart(product.id, 1, 'L'), false, 'no debe superar el stock total compartido entre opciones');
+    assert.strictEqual(manualStore.win.eval(`cart.filter((item) => item.id === "${product.id}").reduce((total, item) => total + item.quantity, 0)`), 6);
+
+    manualStore.win.openProductModal(product.id);
+    assert.strictEqual(manualStore.doc.getElementById('modalSharedStockNote').hidden, false);
+    assert.match(manualStore.doc.getElementById('modalSharedStockNote').textContent, /stock compartido/i);
+    assert.match(manualStore.doc.getElementById('modalFashionMeta').textContent, /Marca de prueba/);
+    assert.match(manualStore.doc.getElementById('modalDesc').textContent, /Descripción editada/);
+    const options = Array.from(manualStore.doc.querySelectorAll('#modalVariantsList .variant-btn'));
+    assert.deepStrictEqual(options.map((option) => option.textContent.trim()), ['S', 'M', 'L']);
+    assert.ok(options.every((option) => !/disponible|agotada/i.test(option.textContent)));
+    click(card.querySelector(`[data-share="${product.id}"]`));
+    assert.strictEqual(manualStore.doc.getElementById('shareSheetOverlay').hidden, false);
+    assert.deepStrictEqual(legacyAdminMock.state.unhandledRequests, []);
+  });
+  manualStore.dom.window.close();
   legacyAdmin.dom.window.close();
+
+  const partialMock = createMock({ failProductCostOnce: true });
+  const failedMock = createMock({ failProductCreate: true });
+  const failedAdmin = await loadPage('public/admin.html', failedMock);
+  await login(failedAdmin.win, failedAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('un fallo del registro principal se distingue y limpia la foto aún no referenciada', async () => {
+    failedAdmin.win.openCreateModal();
+    failedAdmin.doc.getElementById('pName').value = 'Producto no creado';
+    failedAdmin.doc.getElementById('pCategory').value = 'tecnologia';
+    failedAdmin.doc.getElementById('pPrice').value = '5.00';
+    failedAdmin.doc.getElementById('pStock').value = '1';
+    failedAdmin.win.eval('productLocalImages = ["data:image/webp;base64,AA=="]');
+
+    submit(failedAdmin.doc.getElementById('productForm'));
+    await tick(300);
+
+    assert.strictEqual(failedMock.state.products.some((product) => product.name === 'Producto no creado'), false);
+    assert.strictEqual(failedAdmin.doc.getElementById('productId').value, '');
+    assert.ok(failedMock.state.requests.some((request) => request.route === '/storage/v1/object/product-images' && request.method === 'DELETE'));
+    assert.strictEqual(failedMock.state.productImages.length, 0);
+    assert.strictEqual(failedAdmin.doc.querySelector('#productForm button[type="submit"]').disabled, false);
+    assert.deepStrictEqual(failedMock.state.unhandledRequests, []);
+  });
+  failedAdmin.dom.window.close();
+
+  const partialAdmin = await loadPage('public/admin.html', partialMock);
+  await login(partialAdmin.win, partialAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('un fallo auxiliar conserva el ID y evita borrar imágenes referenciadas', async () => {
+    partialAdmin.win.openCreateModal();
+    partialAdmin.doc.getElementById('pName').value = 'Producto parcial simulado';
+    partialAdmin.doc.getElementById('pCategory').value = 'tecnologia';
+    partialAdmin.doc.getElementById('pPrice').value = '8.00';
+    partialAdmin.doc.getElementById('pStock').value = '2';
+    partialAdmin.doc.getElementById('pCost').value = '4.00';
+    partialAdmin.win.eval('productLocalImages = ["data:image/webp;base64,AA=="]');
+
+    submit(partialAdmin.doc.getElementById('productForm'));
+    await tick(360);
+
+    const created = partialMock.state.products.find((product) => product.name === 'Producto parcial simulado');
+    assert.ok(created, 'el producto principal debía quedar creado');
+    assert.strictEqual(partialAdmin.doc.getElementById('productId').value, created.id);
+    assert.strictEqual(partialAdmin.doc.getElementById('formModal').classList.contains('active'), true);
+    assert.match(partialAdmin.doc.getElementById('productSaveStatus').textContent, /se creó/i);
+    assert.strictEqual(partialAdmin.doc.querySelector('#productForm button[type="submit"]').disabled, false);
+    assert.ok(partialMock.state.requests.some((request) => request.route.startsWith('/storage/v1/object/product-images/') && request.method === 'POST'));
+    assert.ok(!partialMock.state.requests.some((request) => request.route === '/storage/v1/object/product-images' && request.method === 'DELETE'));
+
+    submit(partialAdmin.doc.getElementById('productForm'));
+    await tick(300);
+    assert.strictEqual(partialMock.state.products.filter((product) => product.name === 'Producto parcial simulado').length, 1);
+    assert.strictEqual(partialMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+    assert.ok(partialMock.state.requests.some((request) => request.route === '/rest/v1/products' && request.method === 'PATCH'));
+    assert.deepStrictEqual(partialMock.state.unhandledRequests, []);
+  });
+  partialAdmin.dom.window.close();
+
+  const locationMock = createMock({ failProductLocationOnce: true });
+  const locationAdmin = await loadPage('public/admin.html', locationMock);
+  await login(locationAdmin.win, locationAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('un fallo de ubicación auxiliar conserva la ficha y el costo ya guardado', async () => {
+    locationAdmin.win.openCreateModal();
+    locationAdmin.doc.getElementById('pName').value = 'Producto ubicación parcial';
+    locationAdmin.doc.getElementById('pCategory').value = 'tecnologia';
+    locationAdmin.doc.getElementById('pPrice').value = '9.00';
+    locationAdmin.doc.getElementById('pStock').value = '2';
+    locationAdmin.doc.getElementById('pCost').value = '3.50';
+    locationAdmin.doc.getElementById('pSupplierCity').value = 'Ciudad sintética';
+
+    submit(locationAdmin.doc.getElementById('productForm'));
+    await tick(300);
+
+    const created = locationMock.state.products.find((product) => product.name === 'Producto ubicación parcial');
+    assert.ok(created);
+    assert.strictEqual(locationAdmin.doc.getElementById('productId').value, created.id);
+    assert.strictEqual(locationMock.state.productCosts.find((cost) => cost.product_id === created.id).cost_cents, 350);
+    assert.strictEqual(locationMock.state.productLocations.some((item) => item.product_id === created.id), false);
+    assert.strictEqual(locationMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+    assert.deepStrictEqual(locationMock.state.unhandledRequests, []);
+  });
+  locationAdmin.dom.window.close();
+
+  const missingUpdateMock = createMock();
+  const missingUpdateAdmin = await loadPage('public/admin.html', missingUpdateMock);
+  await login(missingUpdateAdmin.win, missingUpdateAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('un PATCH que no encuentra filas no se anuncia como producto actualizado', async () => {
+    const productId = '11111111-1111-4111-8111-111111111111';
+    missingUpdateAdmin.win.openEditModal(productId);
+    missingUpdateAdmin.doc.getElementById('pName').value = 'Auriculares editados de prueba';
+    missingUpdateAdmin.win.eval('productLocalImages = ["data:image/webp;base64,AA=="]');
+    missingUpdateMock.state.products = missingUpdateMock.state.products.filter((product) => product.id !== productId);
+
+    submit(missingUpdateAdmin.doc.getElementById('productForm'));
+    await tick(320);
+
+    assert.match(missingUpdateAdmin.doc.getElementById('productSaveStatus').textContent, /No se encontró el producto/i);
+    assert.ok(!missingUpdateAdmin.doc.getElementById('productSaveStatus').textContent.includes('se actualizó'));
+    assert.ok(missingUpdateMock.state.requests.some((request) =>
+      request.route === '/storage/v1/object/product-images' && request.method === 'DELETE'
+    ));
+    assert.strictEqual(missingUpdateMock.state.productImages.length, 0);
+    assert.deepStrictEqual(missingUpdateMock.state.unhandledRequests, []);
+  });
+  missingUpdateAdmin.dom.window.close();
+
+  const timeoutMock = createMock({ loseProductCreateResponse: true, persistAfterLostProductCreateResponse: true });
+  const timeoutAdmin = await loadPage('public/admin.html', timeoutMock);
+  await login(timeoutAdmin.win, timeoutAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('tras timeout se consulta el catálogo y la coincidencia no autoriza otra alta', async () => {
+    timeoutAdmin.win.openCreateModal();
+    timeoutAdmin.doc.getElementById('pName').value = 'Producto timeout confirmado';
+    timeoutAdmin.doc.getElementById('pCategory').value = 'tecnologia';
+    timeoutAdmin.doc.getElementById('pPrice').value = '11.50';
+    timeoutAdmin.doc.getElementById('pStock').value = '4';
+    timeoutAdmin.doc.getElementById('pDesc').value = 'Prueba de respuesta perdida.';
+
+    submit(timeoutAdmin.doc.getElementById('productForm'));
+    await tick(360);
+    const created = timeoutMock.state.products.find((product) => product.name === 'Producto timeout confirmado');
+    assert.ok(created, 'el mock debe haber aplicado el insert antes de perder la respuesta');
+    assert.strictEqual(timeoutAdmin.doc.getElementById('productId').value, '');
+    assert.match(timeoutAdmin.doc.getElementById('productSaveStatus').textContent, /posible coincidencia/i);
+    assert.strictEqual(timeoutMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+
+    submit(timeoutAdmin.doc.getElementById('productForm'));
+    await tick(260);
+    assert.strictEqual(timeoutAdmin.doc.getElementById('productId').value, '');
+    assert.strictEqual(timeoutMock.state.products.filter((product) => product.name === 'Producto timeout confirmado').length, 1);
+    assert.strictEqual(timeoutMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+    assert.ok(!timeoutMock.state.requests.some((request) => request.route === '/rest/v1/products' && request.method === 'PATCH'));
+    assert.deepStrictEqual(timeoutMock.state.unhandledRequests, []);
+  });
+  timeoutAdmin.dom.window.close();
+
+  const unresolvedMock = createMock({ loseProductCreateResponse: true, persistAfterLostProductCreateResponse: false });
+  const unresolvedAdmin = await loadPage('public/admin.html', unresolvedMock);
+  await login(unresolvedAdmin.win, unresolvedAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('si el timeout no puede reconciliarse, el formulario bloquea otra alta', async () => {
+    unresolvedAdmin.win.openCreateModal();
+    unresolvedAdmin.doc.getElementById('pName').value = 'Producto timeout incierto';
+    unresolvedAdmin.doc.getElementById('pCategory').value = 'tecnologia';
+    unresolvedAdmin.doc.getElementById('pPrice').value = '6.50';
+    unresolvedAdmin.doc.getElementById('pStock').value = '1';
+
+    submit(unresolvedAdmin.doc.getElementById('productForm'));
+    await tick(320);
+    assert.match(unresolvedAdmin.doc.getElementById('productSaveStatus').textContent, /verifica el catálogo/i);
+    assert.strictEqual(unresolvedAdmin.doc.getElementById('productId').value, '');
+
+    submit(unresolvedAdmin.doc.getElementById('productForm'));
+    await tick(100);
+    assert.strictEqual(unresolvedMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length, 1);
+    assert.strictEqual(unresolvedMock.state.products.some((product) => product.name === 'Producto timeout incierto'), false);
+    assert.deepStrictEqual(unresolvedMock.state.unhandledRequests, []);
+  });
+  unresolvedAdmin.dom.window.close();
 
 
   await check('muestra el login por correo, sin credenciales demo', () => {
@@ -793,6 +1109,38 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminWin.eval('productLocalImages.length'), 1);
   });
 
+  await check('el selector IA permite cámara y galería y acumula fotos en varias tandas hasta cinco', async () => {
+    adminWin.eval('aiCandidateImages = []; renderAIProductImagePreview();');
+    const gallery = adminDoc.getElementById('aiProductGalleryInput');
+    const camera = adminDoc.getElementById('aiProductCameraInput');
+    assert.ok(adminDoc.getElementById('aiChooseGalleryBtn'));
+    assert.ok(adminDoc.getElementById('aiTakePhotoBtn'));
+    assert.strictEqual(gallery.multiple, true);
+    assert.strictEqual(gallery.hasAttribute('capture'), false);
+    assert.strictEqual(camera.multiple, false);
+    assert.strictEqual(camera.getAttribute('capture'), 'environment');
+
+    adminWin.eval('convertProductImageFile = async (file) => "data:image/webp;base64," + file.name');
+    const firstBatch = { target: { files: [{ name: 'uno' }, { name: 'dos' }], value: 'selected' } };
+    await adminWin.handleAIProductImageSelection(firstBatch);
+    const secondBatch = { target: { files: [{ name: 'tres' }], value: 'selected' } };
+    await adminWin.handleAIProductImageSelection(secondBatch);
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 3);
+    assert.strictEqual(adminDoc.querySelectorAll('#aiProductPreview .ai-product-photo').length, 3);
+    assert.strictEqual(firstBatch.target.value, '');
+    adminWin.removeAIProductImage(1);
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 2);
+    assert.strictEqual(adminDoc.querySelectorAll('#aiProductPreview .ai-product-photo').length, 2);
+
+    await adminWin.handleAIProductImageSelection({ target: {
+      files: [{ name: 'cuatro' }, { name: 'cinco' }, { name: 'seis' }, { name: 'siete' }], value: 'selected'
+    } });
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 5);
+    assert.match(adminDoc.getElementById('aiProductStatus').textContent, /omitieron 1/i);
+    await adminWin.handleAIProductImageSelection({ target: { files: [{ name: 'seis' }], value: 'selected' } });
+    assert.strictEqual(adminWin.eval('aiCandidateImages.length'), 5);
+  });
+
   await check('bloquea importaciones JSON de moda sin perder variantes ni escribir productos', async () => {
     const before = adminMock.state.requests.filter((request) => request.route === '/rest/v1/products' && request.method === 'POST').length;
     await assert.rejects(
@@ -806,15 +1154,25 @@ async function login(win, doc, email, password) {
     assert.strictEqual(after, before);
   });
 
-  await check('el editor de moda habilita clasificación y oculta las variantes legacy', () => {
+  await check('el modo manual mantiene opciones informativas y el editor avanzado separado', () => {
     const type = adminDoc.getElementById('pFashionType');
+    const mode = adminDoc.getElementById('pFashionMode');
     assert.ok(type, 'falta el selector de tipo de moda');
-    assert.strictEqual(type.disabled, false, 'el esquema simulado debe habilitar el editor');
+    assert.strictEqual(type.disabled, false);
     type.value = 'ropa';
     type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
     assert.strictEqual(adminDoc.getElementById('fashionSpecificFields').hidden, false);
-    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, true);
+    assert.strictEqual(mode.value, 'manual');
+    assert.strictEqual(adminDoc.getElementById('manualFashionFields').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('advancedFashionFields').hidden, true);
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('pStock').disabled, false);
     assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, true);
+    mode.value = 'advanced';
+    mode.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    assert.strictEqual(adminDoc.getElementById('manualFashionFields').hidden, true);
+    assert.strictEqual(adminDoc.getElementById('advancedFashionFields').hidden, false);
+    assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, true);
     const stock = adminDoc.getElementById('pStock');
     const policy = adminDoc.getElementById('pInventoryPolicy');
     stock.value = '2';
@@ -824,9 +1182,13 @@ async function login(win, doc, email, password) {
     stock.value = '3';
     stock.dispatchEvent(new adminWin.Event('input', { bubbles: true }));
     assert.strictEqual(policy.value, 'replenishable');
+    mode.value = 'manual';
+    mode.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
     type.value = '';
     type.dispatchEvent(new adminWin.Event('change', { bubbles: true }));
     assert.strictEqual(adminDoc.getElementById('legacyVariantsField').hidden, false);
+    adminDoc.getElementById('pCategory').value = 'tecnologia';
+    adminDoc.getElementById('pCategory').dispatchEvent(new adminWin.Event('change', { bubbles: true }));
     assert.strictEqual(adminDoc.getElementById('pSupplierAvailable').disabled, false);
   });
 
@@ -926,6 +1288,63 @@ async function login(win, doc, email, password) {
     assert.ok(created.images.includes('https://example.com/foto.jpg'));
     assert.strictEqual(adminMock.state.productImages.length, 2);
     assert.strictEqual(adminDoc.querySelectorAll('#adminTableBody tr').length, 4);
+  });
+
+  await check('bloquea dos envíos simultáneos y restaura el botón al terminar', async () => {
+    adminWin.openCreateModal();
+    adminDoc.getElementById('pName').value = 'Producto doble envío simulado';
+    adminDoc.getElementById('pCategory').value = 'accesorios';
+    adminDoc.getElementById('pPrice').value = '7.25';
+    adminDoc.getElementById('pStock').value = '3';
+    adminDoc.getElementById('pDesc').value = 'Fixture de doble envío.';
+    const form = adminDoc.getElementById('productForm');
+    const button = form.querySelector('button[type="submit"]');
+    const postsBefore = adminMock.state.requests.filter((request) =>
+      request.route === '/rest/v1/products' && request.method === 'POST'
+    ).length;
+
+    submit(form);
+    submit(form);
+    assert.strictEqual(button.disabled, true);
+    assert.match(button.textContent, /Guardando producto/);
+    await tick(320);
+
+    const postsAfter = adminMock.state.requests.filter((request) =>
+      request.route === '/rest/v1/products' && request.method === 'POST'
+    ).length;
+    assert.strictEqual(postsAfter - postsBefore, 1);
+    assert.strictEqual(adminMock.state.products.filter((product) => product.name === 'Producto doble envío simulado').length, 1);
+    assert.strictEqual(button.disabled, false);
+    assert.deepStrictEqual(adminMock.state.unhandledRequests, []);
+  });
+
+  await check('el modo manual omite las columnas y tabla avanzada aunque el esquema esté disponible', async () => {
+    adminWin.openCreateModal();
+    adminDoc.getElementById('pName').value = 'Calzado manual esquema extendido';
+    adminDoc.getElementById('pCategory').value = 'moda';
+    adminDoc.getElementById('pCategory').dispatchEvent(new adminWin.Event('change', { bubbles: true }));
+    adminDoc.getElementById('pFashionMode').value = 'manual';
+    adminDoc.getElementById('pFashionType').value = 'calzado';
+    adminDoc.getElementById('pBrand').value = 'Marca simulada';
+    adminDoc.getElementById('pCondition').value = 'Nuevo';
+    adminDoc.getElementById('pPrice').value = '22.00';
+    adminDoc.getElementById('pStock').value = '2';
+    adminDoc.getElementById('pVariants').value = '38, 39';
+    adminDoc.getElementById('pDesc').value = 'Calzado manual de prueba.';
+
+    submit(adminDoc.getElementById('productForm'));
+    await tick(320);
+
+    const created = adminMock.state.products.find((product) => product.name === 'Calzado manual esquema extendido');
+    assert.ok(created);
+    assert.strictEqual(created.stock, 2);
+    assert.deepStrictEqual(created.variants, ['38', '39']);
+    assert.ok(created.description.includes('rx-manual-fashion:v1:'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'fashion_type'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'brand'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'condition'));
+    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'inventory_policy'));
+    assert.ok(!adminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
   });
 
   await check('los pedidos se leen de Supabase y se cambia el estado', async () => {

@@ -15,6 +15,8 @@ let adminModalLastFocused = null;
 let productLocalImages = [];
 let aiCandidateImages = [];
 let aiLastDraft = null;
+let productSaveInProgress = false;
+let uncertainProductSave = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   renderCategoryOptions();
@@ -695,7 +697,8 @@ function syncSupplierAvailabilityInput() {
   const stockInput = document.getElementById('pStock');
   if (!availableInput || !stockInput) return;
 
-  stockInput.disabled = availableInput.checked || Boolean(document.getElementById('pFashionType')?.value);
+  const advancedMode = document.getElementById('pFashionMode')?.value === 'advanced';
+  stockInput.disabled = availableInput.checked || (advancedMode && fashionVariantDrafts.length > 0);
   if (availableInput.checked) stockInput.value = '0';
 }
 
@@ -710,14 +713,13 @@ function renderFashionSchemaStatus() {
   const status = document.getElementById('fashionSchemaStatus');
   if (!status) return;
   status.hidden = Boolean(fashionSchemaAvailable);
-  const type = document.getElementById('pFashionType');
-  if (type) type.disabled = !fashionSchemaAvailable;
   status.textContent = fashionSchemaAvailable
     ? ''
-    : 'Inventario de moda pendiente de activar: la tienda sigue usando el catálogo actual. El editor de moda se habilitará automáticamente cuando la migración se aplique mediante el procedimiento autorizado.';
+    : 'El inventario avanzado por talla/color aún no está disponible. La publicación manual usa el stock total y sigue disponible.';
 }
 
 function updateFashionInventoryTotals() {
+  if (document.getElementById('pFashionMode')?.value !== 'advanced') return;
   const fashionType = document.getElementById('pFashionType')?.value || '';
   if (!fashionType) return;
   const existing = currentEditingProduct();
@@ -792,23 +794,55 @@ function syncFashionEditorVisibility() {
   const type = document.getElementById('pFashionType');
   const fields = document.getElementById('fashionSpecificFields');
   const brandRow = document.getElementById('fashionBrandRow');
+  const section = document.getElementById('fashionEditorSection');
   const legacy = document.getElementById('legacyVariantsField');
   const notice = document.getElementById('fashionEditorNotice');
   if (!type) return;
-  const selected = Boolean(type.value);
+  const category = document.getElementById('pCategory')?.value || '';
   const existing = currentEditingProduct();
+  const existingAdvanced = Boolean(existing && (existing.inventoryPolicy || existing.inventoryVariants?.length));
+  const selected = category === 'moda' || Boolean(type.value) || Boolean(existing?.manualFashion);
+  const mode = document.getElementById('pFashionMode');
+  const condition = document.getElementById('pCondition');
+  const advancedOption = mode?.querySelector('option[value="advanced"]');
+  if (advancedOption) advancedOption.disabled = !fashionSchemaAvailable && !existingAdvanced;
+  if (type) type.required = selected;
+  if (condition) condition.required = selected;
+  if (selected && type.value && category !== 'moda') {
+    const categorySelect = document.getElementById('pCategory');
+    if (categorySelect && Array.from(categorySelect.options).some((option) => option.value === 'moda')) {
+      categorySelect.value = 'moda';
+    }
+  }
+  if (existingAdvanced && mode) mode.value = 'advanced';
+  if (mode && mode.value !== 'advanced') mode.value = 'manual';
+  if (mode && mode.value === 'advanced' && !fashionSchemaAvailable && !existingAdvanced) {
+    mode.value = 'manual';
+  }
+  const manualMode = !mode || mode.value !== 'advanced';
+  const manualFields = document.getElementById('manualFashionFields');
+  const advancedFields = document.getElementById('advancedFashionFields');
+  const sharedStockNote = document.getElementById('manualFashionStockNote');
+  if (section) section.hidden = !selected;
   if (fields) fields.hidden = !selected;
   if (brandRow) brandRow.hidden = !selected;
-  if (legacy) legacy.hidden = selected;
-  if (type) type.disabled = !fashionSchemaAvailable && !(existing && existing.fashionType);
+  if (manualFields) manualFields.hidden = selected && !manualMode;
+  if (advancedFields) advancedFields.hidden = !selected || manualMode;
+  if (legacy) legacy.hidden = selected && !manualMode;
+  if (sharedStockNote) sharedStockNote.hidden = !selected || !manualMode;
+  if (type) type.disabled = selected && !manualMode && !fashionSchemaAvailable && !existingAdvanced;
   if (notice) {
-    notice.hidden = fashionSchemaAvailable || !selected;
-    notice.textContent = 'El esquema de inventario de moda aún no está disponible en Supabase. No se guardará una ficha de moda hasta aplicar la migración.';
+    notice.hidden = fashionSchemaAvailable || !selected || manualMode;
+    notice.textContent = 'El inventario avanzado requiere que el esquema correspondiente esté disponible. La publicación manual permanece habilitada.';
   }
   const supplier = document.getElementById('pSupplierAvailable');
-  if (supplier) supplier.disabled = selected;
+  if (supplier) {
+    supplier.disabled = selected;
+    if (selected) supplier.checked = false;
+  }
+  const stockInput = document.getElementById('pStock');
+  if (stockInput && manualMode) stockInput.disabled = Boolean(supplier?.checked);
   if (!selected) {
-    const stockInput = document.getElementById('pStock');
     if (stockInput) stockInput.disabled = Boolean(supplier?.checked);
     const policy = document.getElementById('pInventoryPolicy');
     if (policy) policy.disabled = false;
@@ -817,6 +851,7 @@ function syncFashionEditorVisibility() {
   }
   updateFashionInventoryTotals();
   renderFashionVariantRows();
+  renderAIProductImagePreview();
 }
 
 function handleFashionVariantInput(event) {
@@ -842,6 +877,8 @@ function handleFashionVariantInput(event) {
 
 function setupFashionAdminEvents() {
   document.getElementById('pFashionType')?.addEventListener('change', syncFashionEditorVisibility);
+  document.getElementById('pFashionMode')?.addEventListener('change', syncFashionEditorVisibility);
+  document.getElementById('pCategory')?.addEventListener('change', syncFashionEditorVisibility);
   document.getElementById('pInventoryPolicy')?.addEventListener('change', updateFashionInventoryTotals);
   document.getElementById('pStock')?.addEventListener('input', updateFashionInventoryTotals);
   document.getElementById('addFashionVariantBtn')?.addEventListener('click', addFashionVariantRow);
@@ -867,6 +904,7 @@ function openCreateModal() {
   if (form) form.reset();
   fashionVariantDrafts = [];
   document.getElementById('pFashionType').value = '';
+  if (document.getElementById('pFashionMode')) document.getElementById('pFashionMode').value = 'manual';
   document.getElementById('pBrand').value = '';
   document.getElementById('pCondition').value = '';
   document.getElementById('pInventoryPolicy').value = '';
@@ -879,12 +917,15 @@ function openCreateModal() {
 
   productLocalImages = [];
   resetAIProductAssistant();
+  document.getElementById('aiProductDetails').open = false;
+  document.getElementById('productAdvancedOptions').open = false;
   const preview = document.getElementById('productImagePreview');
   if (preview) preview.innerHTML = '';
   document.getElementById('productImageInput').value = '';
 
   document.getElementById('formModalTitle').textContent = 'Añadir Nuevo Producto';
   document.getElementById('productId').value = '';
+  setProductSubmitLabel('Publicar producto');
   syncFashionEditorVisibility();
   document.getElementById('pSupplier').value = '';
   document.getElementById('pSupplierCity').value = '';
@@ -910,10 +951,14 @@ function openEditModal(productId) {
 
   productLocalImages = [];
   resetAIProductAssistant();
+  document.getElementById('aiProductDetails').open = false;
+  document.getElementById('productAdvancedOptions').open = false;
 
   document.getElementById('formModalTitle').textContent = 'Editar Producto';
   document.getElementById('productId').value = product.id;
   fashionVariantDrafts = (product.inventoryVariants || []).map((variant) => ({ ...variant }));
+  const fashionMode = document.getElementById('pFashionMode');
+  if (fashionMode) fashionMode.value = product.manualFashion ? 'manual' : (product.inventoryPolicy || product.inventoryVariants?.length ? 'advanced' : 'manual');
   document.getElementById('pFashionType').value = product.fashionType || '';
   document.getElementById('pBrand').value = product.brand || '';
   document.getElementById('pCondition').value = product.condition || '';
@@ -923,6 +968,7 @@ function openEditModal(productId) {
   document.getElementById('pActive').checked = product.active !== false;
   document.getElementById('pName').value = product.name;
   document.getElementById('pCategory').value = product.category;
+  setProductSubmitLabel('Guardar cambios');
   document.getElementById('pPrice').value = product.price;
   document.getElementById('pStock').value = product.stock;
   document.getElementById('pSupplierAvailable').checked = product.supplierAvailable;
@@ -950,14 +996,16 @@ function openEditModal(productId) {
 function resetAIProductAssistant() {
   aiCandidateImages = [];
   aiLastDraft = null;
-  const input = document.getElementById("aiProductImageInput");
+  const galleryInput = document.getElementById("aiProductGalleryInput");
+  const cameraInput = document.getElementById("aiProductCameraInput");
   const hint = document.getElementById("aiProductHint");
   const status = document.getElementById("aiProductStatus");
   const preview = document.getElementById("aiProductPreview");
   const evidence = document.getElementById("aiProductEvidence");
   const button = document.getElementById("aiAnalyzeProductBtn");
   const consent = document.getElementById("aiProductPrivacyConsent");
-  if (input) input.value = "";
+  if (galleryInput) galleryInput.value = "";
+  if (cameraInput) cameraInput.value = "";
   if (hint) hint.value = "";
   if (status) status.textContent = "Selecciona hasta cinco fotografías para empezar.";
   if (preview) preview.innerHTML = "";
@@ -1024,39 +1072,70 @@ function renderAIProductImagePreview() {
   preview.innerHTML = aiCandidateImages.map((image, index) =>
     "<figure class=\"ai-product-photo\"><img src=\"" + escapeHtml(image) +
     "\" alt=\"Fotografía candidata " + (index + 1) + "\" loading=\"lazy\"><figcaption>Foto " + (index + 1) +
-    (index === 0 ? " · principal sugerida" : "") + "</figcaption></figure>"
+    (index === 0 ? " · principal sugerida" : "") +
+    " <button type=\"button\" class=\"btn btn-secondary btn-sm ai-photo-remove\" data-ai-remove-photo=\"" + index +
+    "\" aria-label=\"Eliminar fotografía " + (index + 1) + "\">Quitar</button></figcaption></figure>"
   ).join("");
-  if (button) button.disabled = aiCandidateImages.length === 0 || !document.getElementById("aiProductPrivacyConsent")?.checked;
+  const manualFashionMode = document.getElementById('pCategory')?.value === 'moda'
+    && document.getElementById('pFashionMode')?.value !== 'advanced';
+  if (button) button.disabled = manualFashionMode
+    || aiCandidateImages.length === 0
+    || !document.getElementById("aiProductPrivacyConsent")?.checked;
+  const status = document.getElementById('aiProductStatus');
+  if (status && manualFashionMode) status.textContent = 'El modo manual de moda no envía fotos a DeepSeek.';
+  else if (status && status.textContent.includes('El modo manual de moda')) {
+    status.textContent = 'Selecciona hasta cinco fotografías para empezar.';
+  }
 }
 
 async function handleAIProductImageSelection(event) {
   const files = Array.from(event.target.files || []);
   if (!files.length) return;
-  if (files.length > 5) {
-    showToast("Puedes seleccionar como máximo cinco fotografías.");
+  const status = document.getElementById("aiProductStatus");
+  const remaining = Math.max(0, 5 - aiCandidateImages.length);
+  if (remaining === 0) {
+    if (status) status.textContent = "Ya tienes cinco fotografías. Quita alguna para añadir otra.";
+    showToast("El máximo es de cinco fotografías. Quita una antes de añadir más.");
     event.target.value = "";
     return;
   }
-  const status = document.getElementById("aiProductStatus");
-  if (status) status.textContent = "Optimizando fotografías en este dispositivo…";
+  const selected = files.slice(0, remaining);
+  const omitted = files.length - selected.length;
+  if (status) status.textContent = "Optimizando " + selected.length + " fotografía(s) en este dispositivo…";
   try {
     const converted = [];
-    for (const file of files) converted.push(await convertProductImageFile(file));
-    const totalChars = converted.reduce((sum, image) => sum + image.length, 0);
-    if (totalChars > 10000000) {
-      throw new Error("Las cinco fotografías todavía ocupan demasiado. Selecciona menos imágenes o reduce su tamaño.");
+    for (const file of selected) converted.push(await convertProductImageFile(file));
+    const combined = [...aiCandidateImages];
+    for (const image of converted) {
+      if (!combined.includes(image)) combined.push(image);
     }
-    aiCandidateImages = converted;
+    const totalChars = combined.reduce((sum, image) => sum + image.length, 0);
+    if (totalChars > 10000000) {
+      throw new Error("El conjunto de fotografías supera el límite de tamaño. Quita alguna foto o selecciona imágenes más pequeñas.");
+    }
+    const added = combined.length - aiCandidateImages.length;
+    aiCandidateImages = combined;
     renderAIProductImagePreview();
-    if (status) status.textContent = converted.length + " fotografía(s) optimizada(s). El original no se subió ni se almacenó.";
+    const message = added + " fotografía(s) añadida(s). Total: " + aiCandidateImages.length + "/5.";
+    if (status) status.textContent = omitted
+      ? message + " Se omitieron " + omitted + " porque superarían el máximo de cinco."
+      : message + " Puedes seguir añadiendo desde cámara o galería.";
+    if (omitted) showToast("Se añadieron " + added + ". Se omitieron " + omitted + " por el límite de cinco.");
   } catch (error) {
-    aiCandidateImages = [];
     renderAIProductImagePreview();
-    if (status) status.textContent = error.message || "No se pudieron preparar las fotografías.";
+    if (status) status.textContent = error.message || "No se pudieron preparar las fotografías. Las anteriores se conservaron.";
     showToast(error.message || "No se pudieron preparar las fotografías.");
   } finally {
     event.target.value = "";
   }
+}
+
+function removeAIProductImage(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= aiCandidateImages.length) return;
+  aiCandidateImages.splice(index, 1);
+  renderAIProductImagePreview();
+  const status = document.getElementById("aiProductStatus");
+  if (status) status.textContent = "Fotografía eliminada. Quedan " + aiCandidateImages.length + "/5.";
 }
 
 function renderAIProductEvidence(payload) {
@@ -1123,6 +1202,11 @@ function renderAIProductEvidence(payload) {
 
 async function analyzeProductWithAI() {
   if (!requireAdmin("usar el asistente de productos con IA")) return;
+  if (document.getElementById('pCategory')?.value === 'moda'
+    && document.getElementById('pFashionMode')?.value !== 'advanced') {
+    showToast('El modo manual de moda no envía fotos a DeepSeek. Cambia de modo solo si realmente deseas usar el asistente.');
+    return;
+  }
   if (!aiCandidateImages.length) {
     showToast("Selecciona al menos una fotografía del producto.");
     return;
@@ -1160,7 +1244,10 @@ async function analyzeProductWithAI() {
     } catch {
       throw new Error("El servidor devolvió una respuesta que no se pudo leer.");
     }
-    if (!response.ok) throw new Error(payload.error || "No se pudo analizar el producto.");
+    if (!response.ok) {
+      const reference = payload.reference ? " Referencia: " + String(payload.reference) + "." : "";
+      throw new Error((payload.error || "No se pudo analizar el producto.") + reference);
+    }
     if (!payload.draft || typeof payload.draft !== "object") throw new Error("La respuesta no contiene un borrador válido.");
 
     const order = Array.isArray(payload.draft.recommendedPhotoOrder)
@@ -1249,239 +1336,410 @@ function renderProductImagePreview() {
     .join('');
 }
 
+function reportProductValidationError(fieldId, message) {
+  const field = document.getElementById(fieldId);
+  if (field) {
+    field.setAttribute('aria-invalid', 'true');
+    field.focus();
+  }
+  showToast(message);
+}
+
+function productSaveStageLabel(stage) {
+  const value = String(stage || '').toLowerCase();
+  if (value.includes('cost')) return 'el costo interno';
+  if (value.includes('location')) return 'la ubicación del proveedor';
+  if (value.includes('variant') || value.includes('fashion')) return 'el inventario avanzado';
+  return 'un dato complementario';
+}
+
+function getProductSubmitButton() {
+  return document.querySelector('#productForm button[type="submit"], #productForm input[type="submit"]');
+}
+
+function setProductSubmitLabel(label) {
+  const button = getProductSubmitButton();
+  if (!button) return;
+  if (button instanceof HTMLInputElement) button.value = label;
+  else button.textContent = label;
+}
+
+function sameProductOptions(left, right) {
+  const a = Array.isArray(left) ? [...left].sort() : [];
+  const b = Array.isArray(right) ? [...right].sort() : [];
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function matchesProductSaveAttempt(candidate, draft, plainDescription) {
+  return candidate.name === draft.name
+    && candidate.category === draft.category
+    && Math.round(candidate.price * 100) === Math.round(draft.price * 100)
+    && candidate.stock === draft.stock
+    && candidate.description === plainDescription
+    && sameProductOptions(candidate.variants, draft.variants)
+    && candidate.fashionType === draft.fashionType
+    && candidate.brand === draft.brand
+    && candidate.condition === draft.condition
+    && candidate.manualFashion === Boolean(draft.manualFashion)
+    && (!draft.images.length || draft.images.every((url) => candidate.images.includes(url)));
+}
+
+async function reconcileUncertainProductCreate(draft, baselineIds, plainDescription) {
+  try {
+    const products = await fetchProductsFromApi({ includeInactive: true, includeCosts: false });
+    productsCache = products;
+    productsError = '';
+    renderSuppliersDatalist();
+    renderFashionSchemaStatus();
+    renderAdminTable();
+    renderAdminOverview();
+    const matches = products.filter((product) =>
+      !baselineIds.has(product.id) && matchesProductSaveAttempt(product, draft, plainDescription)
+    );
+    return { matches, refreshed: true };
+  } catch (error) {
+    console.error('[product-create-reconciliation]', error);
+    return { matches: [], refreshed: false, error };
+  }
+}
+
 async function handleSaveProduct(event) {
   event.preventDefault();
+  if (productSaveInProgress) return;
+  productSaveInProgress = true;
 
-  const id = document.getElementById('productId').value.trim();
-  const name = document.getElementById('pName').value.trim();
-  const category = document.getElementById('pCategory').value;
-  const priceRaw = document.getElementById('pPrice').value.trim();
-  const stockRaw = document.getElementById('pStock').value.trim();
-  const fashionType = document.getElementById('pFashionType')?.value || '';
-  const supplierAvailable = fashionType ? false : document.getElementById('pSupplierAvailable').checked;
-  const price = Number(priceRaw);
-  const stock = supplierAvailable ? 0 : (stockRaw === '' ? 0 : Number(stockRaw));
-  const badge = document.getElementById('pBadge').value.trim() || null;
-  const description = document.getElementById('pDesc').value.trim();
-  const autoBadge = badge || inferAutomaticBadge({
-    name,
-    createdAt: new Date().toISOString(),
-    badge
-  });
-
-  const existing = id ? productsCache.find((product) => product.id === id) : null;
-
-  if (!existing && !isAdmin()) {
-    showToast('Tu rol no permite crear productos');
-    return;
+  const submitButton = getProductSubmitButton();
+  const originalLabel = submitButton
+    ? (submitButton instanceof HTMLInputElement ? submitButton.value : submitButton.textContent)
+    : '';
+  let restoredLabel = originalLabel;
+  const wasDisabled = Boolean(submitButton?.disabled);
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.setAttribute('aria-busy', 'true');
   }
-
-  const providedImages = document.getElementById('pImages').value
-    .split(',')
-    .map((url) => url.trim())
-    .filter(isSafeImageUrl);
-  const dataImages = [...new Set([
-    ...productLocalImages,
-    ...providedImages.filter((url) => url.startsWith('data:image/'))
-  ])].slice(0, 5);
-  const remoteImages = providedImages.filter((url) => !url.startsWith('data:image/'))
-    .slice(0, Math.max(0, 5 - dataImages.length));
-
-  const legacyVariants = document.getElementById('pVariants').value
-    .split(',')
-    .map((variant) => variant.trim())
-    .filter(Boolean);
-
-  if (!name) {
-    showToast('El nombre del producto es obligatorio');
-    return;
-  }
-
-  if (!priceRaw || !Number.isFinite(price) || price < 0) {
-    showToast('El precio debe ser un número mayor o igual a 0');
-    return;
-  }
-
-  if (!supplierAvailable && stockRaw !== '' && (!Number.isInteger(stock) || stock < 0)) {
-    showToast('El stock debe ser un número entero mayor o igual a 0');
-    return;
-  }
-
-  const validCategory = STORE_CONFIG.categories.some((option) => option.key === category)
-    ? category
-    : STORE_CONFIG.categories[0].key;
-
-  if (existing && existing.inventoryPolicy && !fashionType) {
-    showToast('Este artículo ya fue publicado como moda y no puede perder su clasificación de inventario.');
-    return;
-  }
-  if (fashionType && existing && !isAdmin() && !existing.inventoryPolicy) {
-    showToast('Solo un administrador puede publicar un artículo con inventario de moda.');
-    return;
-  }
-  if (fashionType && !fashionSchemaAvailable) {
-    showToast('El modelo de inventario de moda aún no está activo en Supabase.');
-    return;
-  }
-
-  let fashionCondition = null;
-  let fashionBrand = null;
-  let inventoryPolicy = null;
-  let initialStockTotal = null;
-  let inventoryVariants = [];
-  let finalStock = Math.max(0, Math.floor(Number(stock || 0)));
-  let variants = legacyVariants;
-
-  if (fashionType) {
-    fashionCondition = document.getElementById('pCondition').value;
-    fashionBrand = document.getElementById('pBrand').value.trim() || null;
-    const selectedPolicy = document.getElementById('pInventoryPolicy').value;
-    const published = Boolean(existing && existing.inventoryPolicy);
-    inventoryPolicy = published ? existing.inventoryPolicy : selectedPolicy;
-    if (!fashionCondition) { showToast('Selecciona la condición del artículo.'); return; }
-    if (!inventoryPolicy) { showToast('Selecciona la política de inventario.'); return; }
-
-    inventoryVariants = fashionVariantDrafts.map((variant) => ({
-      id: variant.id || null, sku: variant.sku || null, label: String(variant.label || '').trim(),
-      size: String(variant.size || '').trim() || null, sizeSystem: String(variant.sizeSystem || '').trim() || null,
-      color: String(variant.color || '').trim() || null,
-      initialStock: Math.floor(Number(variant.initialStock) || 0), stock: Math.floor(Number(variant.stock) || 0)
-    }));
-    if (inventoryVariants.some((variant) => !variant.label || !Number.isInteger(variant.initialStock) || variant.initialStock <= 0 || !Number.isInteger(variant.stock) || variant.stock < 0)) {
-      showToast('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
+  setProductSubmitLabel('Guardando producto…');
+  const saveStatus = document.getElementById('productSaveStatus');
+  let persistentSaveMessage = '';
+  const setPersistentSaveMessage = (message) => {
+    persistentSaveMessage = message;
+    if (saveStatus) {
+      saveStatus.hidden = !message;
+      saveStatus.textContent = message;
     }
-    if (!published && inventoryVariants.some((variant) => variant.stock !== variant.initialStock)) {
-      showToast('Antes de publicar, el stock actual de cada variante debe coincidir con su cantidad inicial.'); return;
-    }
-    const labels = inventoryVariants.map((variant) => variant.label.toLocaleLowerCase());
-    if (new Set(labels).size !== labels.length) { showToast('No puede haber dos variantes con la misma etiqueta.'); return; }
-    if (published && (inventoryVariants.length !== (existing.inventoryVariants || []).length
-      || inventoryVariants.some((variant) => !existing.inventoryVariants.some((saved) => saved.id === variant.id)))) {
-      showToast('No se pueden añadir ni eliminar variantes después de publicar el artículo.'); return;
-    }
-    if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.some((variant) => {
-      const saved = existing.inventoryVariants.find((item) => item.id === variant.id);
-      return saved && variant.stock > saved.stock;
-    })) {
-      showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
-    }
-
-    if (existing && existing.variants.length > 0 && inventoryVariants.length === 0) {
-      showToast('Este producto tiene opciones de texto. Crea una variante de inventario por cada talla/color antes de convertirlo a moda.'); return;
-    }
-    if (inventoryVariants.length > 0) {
-      variants = [];
-      finalStock = inventoryVariants.reduce((total, variant) => total + variant.stock, 0);
-      initialStockTotal = published ? existing.initialStockTotal : inventoryVariants.reduce((total, variant) => total + variant.initialStock, 0);
-    } else {
-      initialStockTotal = published ? existing.initialStockTotal : finalStock;
-    }
-    if (existing && !published && initialStockTotal !== existing.stock) {
-      showToast('La suma inicial de las variantes debe coincidir con el stock actual del producto antes de convertirlo a moda. Revisa el inventario antes de publicar.');
-      return;
-    }
-    if (inventoryPolicy === 'unique_lot' && !published && (initialStockTotal < 1 || initialStockTotal > 2)) {
-      showToast('Un lote único debe comenzar con 1 o 2 unidades.'); return;
-    }
-    if (inventoryPolicy === 'replenishable' && !published && initialStockTotal <= 2) {
-      showToast('Un artículo reponible debe comenzar con más de 2 unidades.'); return;
-    }
-    if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.length === 0 && finalStock > existing.stock) {
-      showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
-    }
-  } else {
-    variants = legacyVariants;
-  }
-
-  if (existing && existing.inventoryPolicy && !fashionType) return;
-  if (fashionType && supplierAvailable) { showToast('La moda no utiliza disponibilidad de proveedor.'); return; }
-
-  let cost = null;
-  let commissionPercent = 0;
-  let commissionFixed = 0;
-  let commissionTypeFinal = 'percent';
-  let supplier = null;
-  let supplierCity = null;
-  let supplierMunicipality = null;
-  let supplierAddress = null;
-
-  if (isAdmin()) {
-    const costRaw = document.getElementById('pCost').value.trim();
-    const commissionRaw = document.getElementById('pCommission').value.trim();
-    const supplierRaw = document.getElementById('pSupplier').value.trim();
-    const commissionType = document.getElementById('pCommissionType').value === 'amount' ? 'amount' : 'percent';
-    supplierCity = document.getElementById('pSupplierCity').value.trim() || null;
-    supplierMunicipality = document.getElementById('pSupplierMunicipality').value.trim() || null;
-    supplierAddress = document.getElementById('pSupplierAddress').value.trim() || null;
-
-    cost = costRaw === ''
-      ? (existing ? existing.cost : null)
-      : Number(costRaw);
-
-    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
-      showToast('El costo del proveedor debe ser un número mayor o igual a 0');
-      return;
-    }
-
-    let commissionValue = commissionRaw === ''
-      ? (commissionType === 'amount'
-        ? (existing ? existing.commissionFixed || 0 : 0)
-        : (existing ? existing.commissionPercent || 0 : 0))
-      : Number(commissionRaw);
-
-    if (!Number.isFinite(commissionValue) || commissionValue < 0) {
-      showToast('La comisión debe ser un número mayor o igual a 0');
-      return;
-    }
-
-    if (commissionType === 'percent' && commissionValue > 100) {
-      showToast('La comisión porcentual debe estar entre 0 y 100');
-      return;
-    }
-
-    commissionPercent = commissionType === 'amount' ? 0 : commissionValue;
-    commissionFixed = commissionType === 'amount' ? commissionValue : 0;
-    commissionTypeFinal = commissionType;
-    supplier = supplierRaw || (existing ? existing.supplier : null);
-  }
-
-  const product = {
-    name,
-    category: validCategory,
-    price,
-    stock: finalStock,
-    supplierAvailable,
-    badge: autoBadge,
-    description,
-    images: remoteImages.length > 0 ? [...new Set(remoteImages)] : (existing ? existing.images : []),
-    variants,
-    fashionType: fashionType || null,
-    brand: fashionBrand,
-    condition: fashionCondition,
-    inventoryPolicy: inventoryPolicy || null,
-    initialStockTotal,
-    inventoryVariants,
-    manageFashionVariants: isAdmin(),
-    stageFashionPublication: Boolean(existing && fashionType && !existing.inventoryPolicy),
-    active: existing
-      ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : (fashionType && !existing.inventoryPolicy ? true : existing.active))
-      : true,
-    clearRetirement: Boolean(existing && existing.inventoryPolicy === 'replenishable' && existing.active === false && document.getElementById('pActive').checked)
   };
-
-  if (isAdmin()) {
-    product.cost = cost;
-    product.commissionPercent = commissionPercent;
-    product.commissionFixed = commissionFixed;
-    product.commissionType = commissionTypeFinal;
-    product.supplier = supplier;
-    product.supplierCity = supplierCity;
-    product.supplierMunicipality = supplierMunicipality;
-    product.supplierAddress = supplierAddress;
+  if (saveStatus) {
+    saveStatus.hidden = false;
+    saveStatus.textContent = 'Guardando producto…';
   }
 
   const uploadedImages = [];
+  let existing = null;
+  let product = null;
+  let plainDescription = '';
+  let knownProductId = '';
+  let mainWriteConfirmed = false;
+  let safeToDeleteUploadedImages = true;
+  let baselineIds = new Set(productsCache.map((item) => item.id));
+
   try {
+    const id = document.getElementById('productId').value.trim();
+    knownProductId = id;
+    existing = id ? productsCache.find((item) => item.id === id) || null : null;
+    if (id && !existing) {
+      showToast('No se pudo confirmar este producto en el catálogo. Actualiza la lista y verifica el registro antes de guardar de nuevo.');
+      return;
+    }
+    if (uncertainProductSave && !id) {
+      showToast('Hay un guardado anterior sin confirmar. Actualiza el catálogo y comprueba manualmente antes de intentar otra alta.');
+      return;
+    }
+    if (!existing && !isAdmin()) {
+      showToast('Tu rol no permite crear productos');
+      return;
+    }
+    if (!existing && productsError) {
+      showToast('No se puede confirmar el catálogo actual. Actualiza la lista antes de crear un producto.');
+      return;
+    }
+
+    const name = document.getElementById('pName').value.trim();
+    const category = document.getElementById('pCategory').value;
+    const priceRaw = document.getElementById('pPrice').value.trim();
+    const stockRaw = document.getElementById('pStock').value.trim();
+    const fashionType = document.getElementById('pFashionType')?.value || '';
+    const fashionMode = document.getElementById('pFashionMode')?.value
+      || (existing && (existing.inventoryPolicy || existing.inventoryVariants?.length) ? 'advanced' : 'manual');
+    const isFashionCategory = category === 'moda';
+    const manualFashion = isFashionCategory && fashionMode !== 'advanced';
+    const advancedFashion = isFashionCategory && fashionMode === 'advanced';
+    const supplierAvailable = manualFashion || advancedFashion
+      ? false
+      : document.getElementById('pSupplierAvailable').checked;
+    const price = Number(priceRaw);
+    const stock = supplierAvailable ? 0 : (stockRaw === '' ? 0 : Number(stockRaw));
+    const badge = document.getElementById('pBadge').value.trim() || null;
+    plainDescription = document.getElementById('pDesc').value.trim();
+    const autoBadge = badge || inferAutomaticBadge({
+      name,
+      createdAt: new Date().toISOString(),
+      badge
+    });
+
+    if (!name) {
+      reportProductValidationError('pName', 'El nombre del producto es obligatorio.');
+      return;
+    }
+
+    if (!priceRaw || !Number.isFinite(price) || price < 0) {
+      reportProductValidationError('pPrice', 'El precio debe ser un número mayor o igual a 0.');
+      return;
+    }
+
+    if (!supplierAvailable && stockRaw !== '' && (!Number.isInteger(stock) || stock < 0)) {
+      reportProductValidationError('pStock', 'El stock debe ser un número entero mayor o igual a 0.');
+      return;
+    }
+
+    if (fashionType && !isFashionCategory) {
+      reportProductValidationError('pCategory', 'Selecciona la categoría Moda para publicar un artículo de ropa, calzado o accesorios.');
+      return;
+    }
+    if (isFashionCategory && !fashionType) {
+      reportProductValidationError('pFashionType', 'Selecciona si el producto es ropa, calzado o accesorio.');
+      return;
+    }
+    if (isFashionCategory && !['ropa', 'calzado', 'accesorio'].includes(fashionType)) {
+      reportProductValidationError('pFashionType', 'Selecciona un tipo de artículo de moda válido.');
+      return;
+    }
+    if (existing?.manualFashion && !manualFashion) {
+      showToast('Este producto usa publicación manual de moda. Mantén ese modo para conservar su clasificación.');
+      return;
+    }
+    if (existing && existing.inventoryPolicy && !advancedFashion) {
+      showToast('Este artículo ya usa inventario avanzado y no puede perder su clasificación.');
+      return;
+    }
+    if (advancedFashion && !fashionSchemaAvailable) {
+      showToast('El inventario avanzado por talla/color aún no está disponible. Puedes cambiar al modo manual con stock compartido.');
+      return;
+    }
+    if (advancedFashion && existing && !isAdmin() && !existing.inventoryPolicy) {
+      showToast('Solo un administrador puede publicar un artículo con inventario avanzado.');
+      return;
+    }
+
+    const providedImages = document.getElementById('pImages').value
+      .split(',')
+      .map((url) => url.trim())
+      .filter(isSafeImageUrl);
+    const dataImages = [...new Set([
+      ...productLocalImages,
+      ...providedImages.filter((url) => url.startsWith('data:image/'))
+    ])].slice(0, 5);
+    const remoteImages = providedImages.filter((url) => !url.startsWith('data:image/'))
+      .slice(0, Math.max(0, 5 - dataImages.length));
+    const enteredOptions = document.getElementById('pVariants').value
+      .split(',')
+      .map((variant) => variant.trim())
+      .filter(Boolean);
+    if (manualFashion) {
+      const optionKeys = enteredOptions.map((option) => option.toLocaleLowerCase());
+      if (new Set(optionKeys).size !== optionKeys.length) {
+        showToast('No repitas la misma talla u opción.');
+        return;
+      }
+    }
+
+    const validCategory = STORE_CONFIG.categories.some((option) => option.key === category)
+      ? category
+      : STORE_CONFIG.categories[0].key;
+    let fashionCondition = null;
+    let fashionBrand = null;
+    let inventoryPolicy = null;
+    let initialStockTotal = null;
+    let inventoryVariants = [];
+    let finalStock = Math.max(0, Math.floor(Number(stock || 0)));
+    let variants = enteredOptions;
+
+    if (manualFashion) {
+      fashionCondition = document.getElementById('pCondition').value;
+      fashionBrand = document.getElementById('pBrand').value.trim() || null;
+      if (!['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(fashionCondition)) {
+        reportProductValidationError('pCondition', 'Selecciona la condición del artículo.');
+        return;
+      }
+      if (existing && !existing.manualFashion) {
+        showToast('Para convertir un producto existente a moda manual, crea una ficha nueva y revisa el catálogo antes de eliminar la anterior.');
+        return;
+      }
+    }
+
+    if (advancedFashion) {
+      fashionCondition = document.getElementById('pCondition').value;
+      fashionBrand = document.getElementById('pBrand').value.trim() || null;
+      const selectedPolicy = document.getElementById('pInventoryPolicy').value;
+      const published = Boolean(existing && existing.inventoryPolicy);
+      inventoryPolicy = published ? existing.inventoryPolicy : selectedPolicy;
+      if (!['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(fashionCondition)) { reportProductValidationError('pCondition', 'Selecciona la condición del artículo.'); return; }
+      if (!inventoryPolicy) { showToast('Selecciona la política de inventario.'); return; }
+
+      inventoryVariants = fashionVariantDrafts.map((variant) => ({
+        id: variant.id || null, sku: variant.sku || null, label: String(variant.label || '').trim(),
+        size: String(variant.size || '').trim() || null, sizeSystem: String(variant.sizeSystem || '').trim() || null,
+        color: String(variant.color || '').trim() || null,
+        initialStock: Math.floor(Number(variant.initialStock) || 0), stock: Math.floor(Number(variant.stock) || 0)
+      }));
+      if (inventoryVariants.some((variant) => !variant.label || !Number.isInteger(variant.initialStock) || variant.initialStock <= 0 || !Number.isInteger(variant.stock) || variant.stock < 0)) {
+        showToast('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
+      }
+      if (!published && inventoryVariants.some((variant) => variant.stock !== variant.initialStock)) {
+        showToast('Antes de publicar, el stock actual de cada variante debe coincidir con su cantidad inicial.'); return;
+      }
+      const labels = inventoryVariants.map((variant) => variant.label.toLocaleLowerCase());
+      if (new Set(labels).size !== labels.length) { showToast('No puede haber dos variantes con la misma etiqueta.'); return; }
+      if (published && (inventoryVariants.length !== (existing.inventoryVariants || []).length
+        || inventoryVariants.some((variant) => !existing.inventoryVariants.some((saved) => saved.id === variant.id)))) {
+        showToast('No se pueden añadir ni eliminar variantes después de publicar el artículo.'); return;
+      }
+      if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.some((variant) => {
+        const saved = existing.inventoryVariants.find((item) => item.id === variant.id);
+        return saved && variant.stock > saved.stock;
+      })) {
+        showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+      }
+
+      if (existing && existing.variants.length > 0 && inventoryVariants.length === 0) {
+        showToast('Este producto tiene opciones de texto. Crea una variante de inventario por cada talla/color antes de convertirlo a moda.'); return;
+      }
+      if (inventoryVariants.length > 0) {
+        variants = [];
+        finalStock = inventoryVariants.reduce((total, variant) => total + variant.stock, 0);
+        initialStockTotal = published ? existing.initialStockTotal : inventoryVariants.reduce((total, variant) => total + variant.initialStock, 0);
+      } else {
+        initialStockTotal = published ? existing.initialStockTotal : finalStock;
+      }
+      if (existing && !published && initialStockTotal !== existing.stock) {
+        showToast('La suma inicial de las variantes debe coincidir con el stock actual del producto antes de convertirlo a moda. Revisa el inventario antes de publicar.');
+        return;
+      }
+      if (inventoryPolicy === 'unique_lot' && !published && (initialStockTotal < 1 || initialStockTotal > 2)) {
+        showToast('Un lote único debe comenzar con 1 o 2 unidades.'); return;
+      }
+      if (inventoryPolicy === 'replenishable' && !published && initialStockTotal <= 2) {
+        showToast('Un artículo reponible debe comenzar con más de 2 unidades.'); return;
+      }
+      if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.length === 0 && finalStock > existing.stock) {
+        showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+      }
+    }
+
+    if (existing && existing.inventoryPolicy && !advancedFashion) return;
+    if (advancedFashion && supplierAvailable) { showToast('La moda no utiliza disponibilidad de proveedor.'); return; }
+
+    let cost = null;
+    let commissionPercent = 0;
+    let commissionFixed = 0;
+    let commissionTypeFinal = 'percent';
+    let supplier = null;
+    let supplierCity = null;
+    let supplierMunicipality = null;
+    let supplierAddress = null;
+
+    if (isAdmin()) {
+      const costRaw = document.getElementById('pCost').value.trim();
+      const commissionRaw = document.getElementById('pCommission').value.trim();
+      const supplierRaw = document.getElementById('pSupplier').value.trim();
+      const commissionType = document.getElementById('pCommissionType').value === 'amount' ? 'amount' : 'percent';
+      supplierCity = document.getElementById('pSupplierCity').value.trim() || null;
+      supplierMunicipality = document.getElementById('pSupplierMunicipality').value.trim() || null;
+      supplierAddress = document.getElementById('pSupplierAddress').value.trim() || null;
+
+      cost = costRaw === ''
+        ? (existing ? existing.cost : null)
+        : Number(costRaw);
+
+      if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
+        showToast('El costo del proveedor debe ser un número mayor o igual a 0');
+        return;
+      }
+
+      let commissionValue = commissionRaw === ''
+        ? (commissionType === 'amount'
+          ? (existing ? existing.commissionFixed || 0 : 0)
+          : (existing ? existing.commissionPercent || 0 : 0))
+        : Number(commissionRaw);
+
+      if (!Number.isFinite(commissionValue) || commissionValue < 0) {
+        showToast('La comisión debe ser un número mayor o igual a 0');
+        return;
+      }
+
+      if (commissionType === 'percent' && commissionValue > 100) {
+        showToast('La comisión porcentual debe estar entre 0 y 100');
+        return;
+      }
+
+      commissionPercent = commissionType === 'amount' ? 0 : commissionValue;
+      commissionFixed = commissionType === 'amount' ? commissionValue : 0;
+      commissionTypeFinal = commissionType;
+      supplier = supplierRaw || (existing ? existing.supplier : null);
+    }
+
+    product = {
+      name,
+      category: validCategory,
+      price,
+      stock: finalStock,
+      supplierAvailable,
+      badge: autoBadge,
+      description: manualFashion
+        ? encodeManualFashionDescription(plainDescription, {
+          fashionType,
+          brand: fashionBrand,
+          condition: fashionCondition
+        })
+        : plainDescription,
+      images: remoteImages.length > 0 ? [...new Set(remoteImages)] : (existing ? existing.images : []),
+      variants,
+      fashionType: fashionType || null,
+      brand: fashionBrand,
+      condition: fashionCondition,
+      manualFashion,
+      inventoryPolicy: inventoryPolicy || null,
+      initialStockTotal,
+      inventoryVariants,
+      manageFashionVariants: Boolean(advancedFashion && isAdmin()),
+      stageFashionPublication: Boolean(existing && advancedFashion && !existing.inventoryPolicy),
+      active: existing
+        ? (existing.inventoryPolicy === 'replenishable' ? document.getElementById('pActive').checked : (advancedFashion && !existing.inventoryPolicy ? true : existing.active))
+        : true,
+      clearRetirement: Boolean(existing && existing.inventoryPolicy === 'replenishable' && existing.active === false && document.getElementById('pActive').checked)
+    };
+
+    if (isAdmin()) {
+      product.cost = cost;
+      product.commissionPercent = commissionPercent;
+      product.commissionFixed = commissionFixed;
+      product.commissionType = commissionTypeFinal;
+      product.supplier = supplier;
+      product.supplierCity = supplierCity;
+      product.supplierMunicipality = supplierMunicipality;
+      product.supplierAddress = supplierAddress;
+    }
+
+    if (!existing) {
+      const currentProducts = await fetchProductsFromApi({ includeInactive: true, includeCosts: false });
+      productsCache = currentProducts;
+      productsError = '';
+      baselineIds = new Set(currentProducts.map((item) => item.id));
+      renderSuppliersDatalist();
+      renderFashionSchemaStatus();
+      renderAdminTable();
+      renderAdminOverview();
+    }
+
     for (const dataUrl of dataImages) {
       uploadedImages.push(await uploadProductImage(dataUrl));
     }
@@ -1496,26 +1754,100 @@ async function handleSaveProduct(event) {
 
     if (existing) {
       await updateProductInApi(existing.id, product);
+      knownProductId = existing.id;
+      mainWriteConfirmed = true;
+      safeToDeleteUploadedImages = false;
       await logAudit(`Editó el producto "${name}"`);
     } else {
-      await createProductInApi(product);
+      const createdId = await createProductInApi(product);
+      if (!createdId) {
+        const error = new Error('El servidor no confirmó el identificador del producto creado.');
+        error.outcomeUnknown = true;
+        throw error;
+      }
+      knownProductId = createdId;
+      mainWriteConfirmed = true;
+      safeToDeleteUploadedImages = false;
+      document.getElementById('productId').value = createdId;
+      restoredLabel = 'Guardar cambios';
       await logAudit(`Creó el producto "${name}"`);
     }
 
     closeModal(document.getElementById('formModal'));
     await loadProducts();
-    showToast(existing ? 'Producto actualizado' : 'Producto creado');
+    showToast(productsError
+      ? `${existing ? 'Producto actualizado' : 'Producto creado'}; no se pudo actualizar la lista. Revisa el catálogo antes de volver a guardar.`
+      : (existing ? 'Producto actualizado' : 'Producto creado'));
   } catch (error) {
     console.error('[product]', error);
-    if (uploadedImages.length > 0) {
+    const confirmedId = (error.productCreated || error.productUpdated || mainWriteConfirmed)
+      ? (error.productId || knownProductId || existing?.id || '')
+      : '';
+    if (confirmedId) {
+      knownProductId = confirmedId;
+      safeToDeleteUploadedImages = false;
+      document.getElementById('productId').value = confirmedId;
+      restoredLabel = 'Guardar cambios';
+      const title = document.getElementById('formModalTitle');
+      if (title) title.textContent = 'Completar datos del producto';
+      await loadProducts();
+      const auxiliaryMessage = error.failedStage
+        ? ` No se pudo guardar ${productSaveStageLabel(error.failedStage)}.`
+        : ' Quedan datos auxiliares pendientes.';
+      const createdRecord = error.productCreated || (!existing && mainWriteConfirmed);
+      persistentSaveMessage = `El producto ${createdRecord ? 'se creó' : 'se actualizó'} y existe con el identificador ${confirmedId}.${auxiliaryMessage} El formulario quedó vinculado a ese registro; no lo vuelvas a crear.`;
+      if (productsError) persistentSaveMessage = `El producto existe con el identificador ${confirmedId}.${auxiliaryMessage} No se pudo actualizar el catálogo; actualiza el panel antes de guardar cambios.`;
+      setPersistentSaveMessage(persistentSaveMessage);
+      showToast(persistentSaveMessage);
+    } else if (error.outcomeUnknown) {
+      safeToDeleteUploadedImages = false;
+      if (existing) {
+        const refreshed = await reconcileUncertainProductCreate(product, baselineIds, plainDescription);
+        const confirmedExisting = productsCache.find((item) => item.id === existing.id);
+        const updateVisible = confirmedExisting
+          && matchesProductSaveAttempt(confirmedExisting, product, plainDescription);
+        persistentSaveMessage = refreshed.refreshed && updateVisible
+          ? 'El catálogo refleja los cambios. Revisa el producto antes de cerrar o guardar otra vez.'
+          : 'No se pudo confirmar la actualización. Verifica el catálogo antes de volver a guardar; no se borraron las imágenes.';
+        setPersistentSaveMessage(persistentSaveMessage);
+        showToast(persistentSaveMessage);
+      } else {
+        const reconciliation = await reconcileUncertainProductCreate(product, baselineIds, plainDescription);
+        if (reconciliation.matches.length === 1) {
+          uncertainProductSave = { draft: product, plainDescription, baselineIds };
+          persistentSaveMessage = 'El catálogo muestra una posible coincidencia, pero no se puede confirmar que corresponda a este intento. Verifica el catálogo manualmente; esta sesión bloqueará otra alta. Si confirmas que no existe, recarga el panel antes de volver a intentarlo.';
+        } else {
+          uncertainProductSave = { draft: product, plainDescription, baselineIds };
+          persistentSaveMessage = 'No se pudo confirmar si el producto se creó. Verifica el catálogo manualmente; esta sesión bloqueará otra alta. Si confirmas que no existe, recarga el panel antes de volver a intentarlo.';
+        }
+        setPersistentSaveMessage(persistentSaveMessage);
+        showToast(persistentSaveMessage);
+      }
+    } else {
+      persistentSaveMessage = error.message || 'No se pudo guardar el producto.';
+      setPersistentSaveMessage(persistentSaveMessage);
+      showToast(error.message || 'No se pudo guardar el producto');
+    }
+
+    if (safeToDeleteUploadedImages && uploadedImages.length > 0) {
       try {
         await deleteProductImagesInApi(uploadedImages.map((image) => image.path));
       } catch (cleanupError) {
         console.error('[product-image-cleanup]', cleanupError);
-        showToast('No se guardó el producto y no se pudieron borrar algunas imágenes temporales.');
+        showToast('El producto no se confirmó y no se pudieron borrar algunas imágenes temporales.');
       }
     }
-    showToast(error.message || 'No se pudo guardar el producto');
+  } finally {
+    productSaveInProgress = false;
+    if (submitButton) {
+      submitButton.disabled = wasDisabled;
+      submitButton.removeAttribute('aria-busy');
+    }
+    setProductSubmitLabel(restoredLabel || (document.getElementById('productId')?.value ? 'Guardar cambios' : 'Publicar producto'));
+    if (saveStatus) {
+      saveStatus.textContent = persistentSaveMessage;
+      saveStatus.hidden = !persistentSaveMessage;
+    }
   }
 }
 
@@ -1987,13 +2319,27 @@ function closeTopModal() {
 
 function setupAdminEvents() {
   document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
-  document.getElementById('productForm')?.addEventListener('submit', handleSaveProduct);
+  const productForm = document.getElementById('productForm');
+  productForm?.addEventListener('submit', handleSaveProduct);
+  productForm?.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLElement) event.target.removeAttribute('aria-invalid');
+  });
+  productForm?.addEventListener('change', (event) => {
+    if (event.target instanceof HTMLElement) event.target.removeAttribute('aria-invalid');
+  });
   document.getElementById('pSupplierAvailable')?.addEventListener('change', syncSupplierAvailabilityInput);
   setupFashionAdminEvents();
   document.getElementById('accountForm')?.addEventListener('submit', handleChangePassword);
   document.getElementById('importFile')?.addEventListener('change', handleImportFile);
   document.getElementById('productImageInput')?.addEventListener('change', handleProductImageUpload);
-  document.getElementById('aiProductImageInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiProductGalleryInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiProductCameraInput')?.addEventListener('change', handleAIProductImageSelection);
+  document.getElementById('aiChooseGalleryBtn')?.addEventListener('click', () => document.getElementById('aiProductGalleryInput')?.click());
+  document.getElementById('aiTakePhotoBtn')?.addEventListener('click', () => document.getElementById('aiProductCameraInput')?.click());
+  document.getElementById('aiProductPreview')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-ai-remove-photo]');
+    if (button) removeAIProductImage(Number(button.dataset.aiRemovePhoto));
+  });
   document.getElementById('aiAnalyzeProductBtn')?.addEventListener('click', analyzeProductWithAI);
   document.getElementById('aiProductPrivacyConsent')?.addEventListener('change', renderAIProductImagePreview);
   document.getElementById('pImages')?.addEventListener('input', renderProductImagePreview);

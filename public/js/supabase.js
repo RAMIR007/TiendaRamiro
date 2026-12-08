@@ -321,7 +321,7 @@ function productToRow(product) {
     active: product.active !== false
   };
 
-  if (fashionSchemaAvailable) {
+  if (fashionSchemaAvailable && product.manualFashion !== true) {
     row.fashion_type = product.fashionType || null;
     row.brand = product.brand || null;
     row.condition = product.condition || null;
@@ -556,79 +556,166 @@ async function writeFashionVariants(productId, variants, token) {
   }
 }
 
+function isUncertainProductWriteError(error) {
+  if (!error) return false;
+  if (Number(error.status) === 0) return true;
+
+  const causeName = error.cause && error.cause.name;
+  return ['AbortError', 'TimeoutError'].includes(error.name)
+    || ['AbortError', 'TimeoutError'].includes(causeName);
+}
+
+function productPersistenceError(error, details) {
+  const message = error && error.message
+    ? error.message
+    : 'No se pudo completar la persistencia del producto.';
+  const wrapped = new SupabaseError(
+    message,
+    error && error.status,
+    error && error.payload,
+    error
+  );
+  wrapped.name = 'ProductPersistenceError';
+  wrapped.productId = details.productId || null;
+  wrapped.productCreated = details.productCreated === true;
+  wrapped.productUpdated = details.productUpdated === true;
+  wrapped.outcomeUnknown = details.outcomeUnknown === true;
+  wrapped.failedStage = details.failedStage;
+  return wrapped;
+}
+
 async function createProductInApi(product) {
-  const token = await requireAccessToken();
-  const isFashion = Boolean(product.fashionType);
-  if (isFashion && !fashionSchemaAvailable) {
-    throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
-  }
+  let token;
+  let productId = null;
+  let productCreated = false;
+  let productInsertStarted = false;
+  let failedStage = 'access_token';
 
-  const initialProduct = isFashion
-    ? { ...product, active: false, inventoryPolicy: null }
-    : product;
-  const rows = await supabaseRequest('/rest/v1/products?select=id', {
-    method: 'POST',
-    token,
-    body: productToRow(initialProduct),
-    prefer: 'return=representation'
-  });
+  try {
+    token = await requireAccessToken();
+    const manualFashion = product.manualFashion === true;
+    const isFashion = !manualFashion && Boolean(product.fashionType);
+    if (isFashion && !fashionSchemaAvailable) {
+      failedStage = 'fashion_schema_guard';
+      throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
+    }
 
-  const row = Array.isArray(rows) ? rows[0] : rows;
-  if (!row || !row.id) {
-    throw new SupabaseError('El servidor no devolvió el producto creado.', 500, rows);
-  }
-
-  if (product.cost !== undefined && product.cost !== null) {
-    await upsertProductCost(row.id, product);
-  }
-  await upsertProductLocation(row.id, product, token);
-
-  if (isFashion) {
-    await writeFashionVariants(row.id, product.inventoryVariants, token);
-    await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(row.id)}`, {
-      method: 'PATCH',
+    const initialProduct = isFashion
+      ? { ...product, active: false, inventoryPolicy: null }
+      : product;
+    failedStage = 'product_insert';
+    productInsertStarted = true;
+    const rows = await supabaseRequest('/rest/v1/products?select=id', {
+      method: 'POST',
       token,
-      body: productToRow(product),
-      prefer: 'return=minimal'
+      body: productToRow(initialProduct),
+      prefer: 'return=representation'
+    });
+
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (!row || !row.id) {
+      failedStage = 'product_insert_response';
+      throw new SupabaseError('El servidor no devolvió el producto creado.', 500, rows);
+    }
+    productId = row.id;
+    productCreated = true;
+
+    if (product.cost !== undefined && product.cost !== null) {
+      failedStage = 'product_costs_upsert';
+      await upsertProductCost(productId, product);
+    }
+    failedStage = 'product_locations_upsert';
+    await upsertProductLocation(productId, product, token);
+
+    if (isFashion) {
+      failedStage = 'product_variants_write';
+      await writeFashionVariants(productId, product.inventoryVariants, token);
+      failedStage = 'product_fashion_finalize';
+      await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
+        method: 'PATCH',
+        token,
+        body: productToRow(product),
+        prefer: 'return=minimal'
+      });
+    }
+
+    return productId;
+  } catch (error) {
+    throw productPersistenceError(error, {
+      productId,
+      productCreated,
+      productUpdated: false,
+      outcomeUnknown: productInsertStarted
+        && (isUncertainProductWriteError(error) || failedStage === 'product_insert_response'),
+      failedStage
     });
   }
-
-  return row.id;
 }
 
 async function updateProductInApi(productId, product) {
-  const token = await requireAccessToken();
-  const isFashion = Boolean(product.fashionType);
-  if (isFashion && !fashionSchemaAvailable) {
-    throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
-  }
+  let productUpdated = false;
+  let productMutationStarted = false;
+  let failedStage = 'access_token';
 
-  if (isFashion && product.stageFashionPublication) {
-    // Hide a legacy product before adding relational variants. If a later request
-    // fails, it cannot continue selling against a half-published inventory model.
-    await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
+  try {
+    const token = await requireAccessToken();
+    const manualFashion = product.manualFashion === true;
+    const isFashion = !manualFashion && Boolean(product.fashionType);
+    if (isFashion && !fashionSchemaAvailable) {
+      failedStage = 'fashion_schema_guard';
+      throw new SupabaseError('La sección de moda necesita que el modelo de inventario esté habilitado en Supabase.', 409, null);
+    }
+
+    if (isFashion && product.stageFashionPublication) {
+      // Hide a legacy product before adding relational variants. If a later request
+      // fails, it cannot continue selling against a half-published inventory model.
+      failedStage = 'product_fashion_stage_deactivate';
+      productMutationStarted = true;
+      await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
+        method: 'PATCH',
+        token,
+        body: { active: false },
+        prefer: 'return=minimal'
+      });
+    }
+
+    if (isFashion && product.manageFashionVariants !== false) {
+      failedStage = 'product_variants_write';
+      productMutationStarted = true;
+      await writeFashionVariants(productId, product.inventoryVariants, token);
+    }
+
+    failedStage = 'product_update';
+    productMutationStarted = true;
+    const updatedRows = await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}&select=id`, {
       method: 'PATCH',
       token,
-      body: { active: false },
-      prefer: 'return=minimal'
+      body: productToRow(product),
+      prefer: 'return=representation'
+    });
+    const updatedRow = Array.isArray(updatedRows)
+      ? updatedRows.find((row) => row.id === productId)
+      : (updatedRows && updatedRows.id === productId ? updatedRows : null);
+    if (!updatedRow) {
+      throw new SupabaseError('No se encontró el producto que intentabas actualizar.', 404, updatedRows);
+    }
+    productUpdated = true;
+
+    if (product.cost !== undefined && product.cost !== null) {
+      failedStage = 'product_costs_upsert';
+      await upsertProductCost(productId, product);
+    }
+    failedStage = 'product_locations_upsert';
+    await upsertProductLocation(productId, product, token);
+  } catch (error) {
+    throw productPersistenceError(error, {
+      productId,
+      productCreated: false,
+      productUpdated,
+      outcomeUnknown: productMutationStarted && isUncertainProductWriteError(error),
+      failedStage
     });
   }
-
-  if (isFashion && product.manageFashionVariants !== false) {
-    await writeFashionVariants(productId, product.inventoryVariants, token);
-  }
-
-  await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}`, {
-    method: 'PATCH',
-    token,
-    body: productToRow(product),
-    prefer: 'return=minimal'
-  });
-
-  if (product.cost !== undefined && product.cost !== null) {
-    await upsertProductCost(productId, product);
-  }
-  await upsertProductLocation(productId, product, token);
 }
 
 async function deleteProductInApi(productId) {

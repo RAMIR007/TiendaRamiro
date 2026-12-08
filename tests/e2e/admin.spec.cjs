@@ -85,7 +85,8 @@ async function installAdminMocks(page, role = 'admin') {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify([
-            { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true }
+            { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true },
+            { key: 'moda', label: 'Moda', emoji: '👕', active: true }
           ])
         });
         return;
@@ -142,7 +143,7 @@ test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin es
 
   await expect(page.locator('#adminLayout')).toBeVisible();
   await expect(page.locator('#adminKpiProducts')).toHaveText('1');
-  await expect(page.locator('#adminKpiCategories')).toHaveText('1');
+  await expect(page.locator('#adminKpiCategories')).toHaveText('2');
   await expect(page.locator('#adminKpiOrders')).toHaveText('0');
   await expect(page.locator('#adminDataStatus')).toContainText('Datos recibidos desde Supabase');
   await expect(page.locator('#adminTableBody')).toContainText('Producto de prueba del panel');
@@ -159,7 +160,9 @@ test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin es
   await expect(page.locator('#pCategory')).toBeVisible();
   await expect(page.locator('#pPrice')).toBeVisible();
   await expect(page.locator('#pStock')).toBeVisible();
+  await page.locator('#pCategory').selectOption('moda');
   await expect(page.locator('#pFashionType')).toBeVisible();
+  await page.locator('#aiProductDetails summary').click();
   await expect(page.locator('#aiProductAssistant')).toBeVisible();
   await expect(page.locator('#aiAnalyzeProductBtn')).toBeDisabled();
 
