@@ -182,7 +182,7 @@ function renderProductCard(product) {
       </div>
       <div class="product-info">
         <span class="product-category">${escapeHtml(getCategoryLabel(product.category))}</span>
-        ${product.fashionType ? `<div class="product-fashion-meta"><span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}</div>` : ''}
+        ${product.fashionType || product.manualFashion === true ? `<div class="product-fashion-meta">${product.fashionType ? `<span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>` : ''}${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas / opciones: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}${product.manualFashion === true ? '<span class="shared-stock-card-note">Stock compartido</span>' : ''}</div>` : ''}
         <h3 class="product-title">
           <button type="button" class="product-title-btn" data-open="${escapeHtml(product.id)}">${escapeHtml(product.name)}</button>
         </h3>
@@ -224,6 +224,9 @@ function fashionTypeLabel(type) {
 }
 
 function fashionVariantSizes(product) {
+  if (product.manualFashion === true) {
+    return Array.isArray(product.variants) ? product.variants : [];
+  }
   if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length) {
     return product.inventoryVariants.map((variant) => variant.size).filter(Boolean);
   }
@@ -472,7 +475,17 @@ function setModalVariants(product) {
   const section = document.getElementById('modalVariantsSection');
   const list = document.getElementById('modalVariantsList');
   if (!section || !list) return;
-  if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length > 0) {
+  const title = document.getElementById('modalVariantsTitle');
+  if (product.manualFashion === true) {
+    const options = Array.isArray(product.variants) ? product.variants : [];
+    if (title) title.textContent = 'Tallas / opciones informativas:';
+    section.hidden = options.length === 0;
+    list.innerHTML = options.map((option, index) => {
+      const selectedNow = option === selectedVariant || (!selectedVariant && index === 0);
+      return `<button type='button' class='variant-btn${selectedNow ? ' selected' : ''}' data-variant='${escapeHtml(option)}' aria-pressed='${selectedNow}'>${escapeHtml(option)}</button>`;
+    }).join('');
+  } else if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length > 0) {
+    if (title) title.textContent = 'Opciones / Variantes disponibles:';
     const available = product.inventoryVariants.filter((variant) => variant.active && variant.stock > 0);
     if (!selectedVariantId || !available.some((variant) => variant.id === selectedVariantId)) selectedVariantId = available[0]?.id || null;
     const selected = available.find((variant) => variant.id === selectedVariantId);
@@ -487,9 +500,11 @@ function setModalVariants(product) {
       return `<button type='button' class='variant-btn${selectedNow ? ' selected' : ''}${inStock ? '' : ' is-unavailable'}' data-variant='${escapeHtml(variant.label)}' data-variant-id='${escapeHtml(variant.id)}' aria-pressed='${selectedNow}' ${inStock ? '' : 'disabled'}><span>${escapeHtml(variant.label)}</span>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}<small>${inStock ? `${variant.stock} disponible(s)` : 'Agotada'}</small></button>`;
     }).join('');
   } else if (product.variants.length > 0) {
+    if (title) title.textContent = 'Opciones / Variantes disponibles:';
     section.hidden = false;
     list.innerHTML = product.variants.map((variant, index) => `<button type='button' class='variant-btn${index === 0 ? ' selected' : ''}' data-variant='${escapeHtml(variant)}' aria-pressed='${index === 0}'>${escapeHtml(variant)}</button>`).join('');
   } else {
+    if (title) title.textContent = 'Opciones / Variantes disponibles:';
     selectedVariantId = null;
     selectedVariant = null;
     section.hidden = true;
@@ -530,6 +545,8 @@ function openProductModal(productId) {
       : (product.supplierAvailable ? 'Disponible con proveedor' : 'Producto agotado');
     stockEl.className = `modal-stock${canBeOrdered ? '' : ' out'}`;
   }
+  const sharedStockNote = document.getElementById('modalSharedStockNote');
+  if (sharedStockNote) sharedStockNote.hidden = product.manualFashion !== true;
 
   const addButton = document.getElementById('modalAddBtn');
   if (addButton) {
