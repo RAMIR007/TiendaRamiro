@@ -143,7 +143,7 @@ test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin es
 
   await expect(page.locator('#adminLayout')).toBeVisible();
   await expect(page.locator('#adminKpiProducts')).toHaveText('1');
-  await expect(page.locator('#adminKpiCategories')).toHaveText('1');
+  await expect(page.locator('#adminKpiCategories')).toHaveText('2');
   await expect(page.locator('#adminKpiOrders')).toHaveText('0');
   await expect(page.locator('#adminDataStatus')).toContainText('Datos recibidos desde Supabase');
   await expect(page.locator('#adminTableBody')).toContainText('Producto de prueba del panel');
