@@ -40,10 +40,11 @@ try {
 const workerSyntax = spawnSync(process.execPath, ['--check', workerEntry], { stdio: 'inherit' });
 if (workerSyntax.status !== 0) process.exit(workerSyntax.status || 1);
 if (parsedConfig.main !== './worker/index.mjs'
+  || parsedConfig.version_metadata?.binding !== 'CF_VERSION_METADATA'
   || parsedConfig.assets?.binding !== 'ASSETS'
   || !parsedConfig.assets?.run_worker_first?.includes('/share/*')
   || !parsedConfig.assets?.run_worker_first?.includes('/api/*')) {
-  console.error('La configuración de Wrangler no enruta /share/* y /api/* a través del Worker.');
+  console.error('La configuración de Wrangler no incluye la metadata de versión o no enruta /share/* y /api/* a través del Worker.');
   process.exit(1);
 }
 
