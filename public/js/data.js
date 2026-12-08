@@ -4,6 +4,69 @@
 // catálogo si el cliente vuelve sin conexión.
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MANUAL_FASHION_METADATA_PATTERN = /\n?\n?<!--rx-manual-fashion:v1:([\s\S]*?)(?:-->)?\s*$/;
+const FASHION_TYPES = ['ropa', 'calzado', 'accesorio'];
+const FASHION_CONDITIONS = ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'];
+
+function decodeManualFashionText(base64) {
+  const bytes = atob(base64);
+  const encoded = Array.from(bytes, (character) =>
+    `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`
+  ).join('');
+  return decodeURIComponent(encoded);
+}
+
+function encodeManualFashionText(value) {
+  const encoded = encodeURIComponent(value).replace(/%([0-9A-F]{2})/g, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16))
+  );
+  return btoa(encoded);
+}
+
+function parseManualFashionDescription(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  const match = text.match(MANUAL_FASHION_METADATA_PATTERN);
+  if (!match) return { description: text, metadata: null };
+
+  try {
+    const metadata = JSON.parse(decodeManualFashionText(match[1]));
+    if (!metadata || !FASHION_TYPES.includes(metadata.fashionType)
+      || !FASHION_CONDITIONS.includes(metadata.condition)
+      || (metadata.brand !== null && typeof metadata.brand !== 'string')) {
+      console.warn('[product-description] Invalid manual fashion metadata marker.');
+      return { description: text.slice(0, match.index).trim(), metadata: null };
+    }
+
+    return {
+      description: text.slice(0, match.index).trim(),
+      metadata: {
+        fashionType: metadata.fashionType,
+        brand: typeof metadata.brand === 'string' && metadata.brand.trim() ? metadata.brand.trim() : null,
+        condition: metadata.condition
+      }
+    };
+  } catch (error) {
+    console.warn('[product-description] Could not decode manual fashion metadata.', error);
+    return { description: text.slice(0, match.index).trim(), metadata: null };
+  }
+}
+
+function encodeManualFashionDescription(description, metadata) {
+  const parsed = parseManualFashionDescription(description);
+  const text = parsed.description;
+  if (!metadata || !FASHION_TYPES.includes(metadata.fashionType)
+    || !FASHION_CONDITIONS.includes(metadata.condition)
+    || (metadata.brand !== null && typeof metadata.brand !== 'string')) {
+    return text;
+  }
+
+  const payload = {
+    fashionType: metadata.fashionType,
+    brand: typeof metadata.brand === 'string' && metadata.brand.trim() ? metadata.brand.trim() : null,
+    condition: metadata.condition
+  };
+  return `${text}${text ? '\n\n' : ''}<!--rx-manual-fashion:v1:${encodeManualFashionText(JSON.stringify(payload))}-->`;
+}
 
 // Normaliza cualquier producto recibido de la API o del caché. Evita que un
 // dato corrupto, vacío o manipulado rompa el renderizado.
@@ -62,7 +125,11 @@ function normalizeProduct(raw) {
   const commissionFixed = Number(raw.commissionFixed);
   const commissionType = raw.commissionType === 'amount' ? 'amount' : 'percent';
   const createdAt = typeof (raw.created_at ?? raw.createdAt) === 'string' ? (raw.created_at ?? raw.createdAt) : null;
-  const fashionType = raw.fashion_type ?? raw.fashionType;
+  const parsedDescription = parseManualFashionDescription(raw.description);
+  const manualFashion = Boolean(parsedDescription.metadata) || raw.manualFashion === true;
+  const fashionType = parsedDescription.metadata?.fashionType ?? raw.fashion_type ?? raw.fashionType;
+  const brand = parsedDescription.metadata ? parsedDescription.metadata.brand : raw.brand;
+  const condition = parsedDescription.metadata ? parsedDescription.metadata.condition : raw.condition;
   const inventoryPolicy = raw.inventory_policy ?? raw.inventoryPolicy;
   const initialStockTotalRaw = raw.initial_stock_total ?? raw.initialStockTotal;
   const retiredAt = raw.retired_at ?? raw.retiredAt;
@@ -79,12 +146,13 @@ function normalizeProduct(raw) {
     stock: Number.isFinite(stock) && stock >= 0 ? Math.floor(stock) : 0,
     supplierAvailable,
     badge,
-    description: typeof raw.description === 'string' ? raw.description.trim() : '',
+    description: parsedDescription.description,
     images: images.length > 0 ? images : [PRODUCT_PLACEHOLDER_IMAGE],
     variants,
     fashionType: ['ropa', 'calzado', 'accesorio'].includes(fashionType) ? fashionType : null,
-    brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : null,
-    condition: ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(raw.condition) ? raw.condition : null,
+    brand: typeof brand === 'string' && brand.trim() ? brand.trim() : null,
+    condition: FASHION_CONDITIONS.includes(condition) ? condition : null,
+    manualFashion,
     inventoryPolicy: ['unique_lot', 'replenishable'].includes(inventoryPolicy) ? inventoryPolicy : null,
     initialStockTotal: initialStockTotalRaw !== null && initialStockTotalRaw !== undefined
       && Number.isInteger(Number(initialStockTotalRaw)) && Number(initialStockTotalRaw) >= 0
