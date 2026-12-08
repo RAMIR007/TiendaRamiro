@@ -62,6 +62,34 @@ test("product preview contains safe Open Graph metadata, current price and avail
   }
 });
 
+test("manual fashion metadata stays out of shared product previews", async () => {
+  const marker = Buffer.from(JSON.stringify({
+    fashionType: "ropa",
+    brand: "Marca de prueba",
+    condition: "Nuevo con etiquetas"
+  })).toString("base64");
+  const internalBlock = `<!--rx-manual-fashion:v1:${marker}-->`;
+  const mock = installProductResponse({
+    id: productId,
+    name: "Camiseta de prueba",
+    description: `Descripción pública.\n\n${internalBlock}`,
+    images: [],
+    price_cents: 1500,
+    stock: 3,
+    active: true
+  });
+
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Descripción pública\./);
+    assert.doesNotMatch(html, /rx-manual-fashion|Marca de prueba|Nuevo con etiquetas/);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("an exhausted unique lot is hidden even if a stale active flag remains", async () => {
   const mock = installProductResponse({
     id: productId, name: "Vestido único", description: "", images: [],
@@ -226,6 +254,38 @@ test("AI product endpoint requires a Supabase session before any external reques
   }
 });
 
+test("AI product endpoint reports temporary Supabase failures with a correlated diagnostic", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  const logs = [];
+  console.error = (...args) => logs.push(args.join(" "));
+  try {
+    for (const upstreamStatus of [429, 503]) {
+      globalThis.fetch = async (input) => {
+        assert.match(String(input), /\/auth\/v1\/user$/);
+        return new Response(JSON.stringify({ message: "private Supabase detail" }), { status: upstreamStatus });
+      };
+      const response = await worker.fetch(adminAIRequest(), makeEnv());
+      const payload = await response.json();
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get("x-request-id"), payload.reference);
+      assert.match(payload.reference, /^[-a-f0-9]{36}$/i);
+    }
+    assert.equal(logs.length, 2);
+    logs.forEach((log, index) => {
+      const diagnostic = JSON.parse(log.slice(log.indexOf("{")));
+      assert.equal(diagnostic.stage, "authentication");
+      assert.equal(diagnostic.status, "unavailable");
+      assert.equal(diagnostic.auth_upstream_status, [429, 503][index]);
+      assert.equal(diagnostic.worker_http_status, 503);
+      assert.doesNotMatch(log, /private Supabase detail|valid-admin-token|Bearer/);
+    });
+  } finally {
+    console.error = originalError;
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("AI product endpoint rejects cross-origin requests", async () => {
   const originalFetch = globalThis.fetch;
   let called = false;
@@ -299,7 +359,7 @@ test("AI product endpoint classifies upstream failures and logs only safe diagno
     for (const item of cases) {
       const mock = installAdminAuthAndDeepSeek("admin", new Response(
         JSON.stringify({ error: "private provider detail test-deepseek-secret" }),
-        { status: item.upstream, headers: { "Content-Type": "application/json" } }
+        { status: item.upstream, headers: { "Content-Type": "application/json", "x-ds-trace-id": "ds-trace-test" } }
       ));
       try {
         const response = await worker.fetch(adminAIRequest(), {
@@ -317,14 +377,65 @@ test("AI product endpoint classifies upstream failures and logs only safe diagno
       }
     }
     assert.equal(logs.length, cases.length);
-    for (const log of logs) {
+    logs.forEach((log, index) => {
       assert.match(log, /upstream_error/);
       assert.match(log, /request_id/);
-      assert.match(log, /upstream_status/);
+      assert.match(log, /provider_http_status/);
+      assert.match(log, /ds-trace-test/);
+      assert.equal(JSON.parse(log.slice(log.indexOf("{"))).worker_http_status, cases[index].expected);
       assert.doesNotMatch(log, /test-deepseek-secret|private provider detail|Bearer/);
-    }
+    });
   } finally {
     console.error = originalError;
+  }
+});
+
+test("AI product endpoint correlates its response, provider trace, and Cloudflare version", async () => {
+  const draft = {
+    name: "Artículo de prueba",
+    categoryKey: "tecnologia",
+    brand: null,
+    description: "Borrador de prueba.",
+    badge: null,
+    fashionType: null,
+    condition: null,
+    variants: [],
+    confidence: 0.7,
+    fieldEvidence: [],
+    recommendedPhotoOrder: [0]
+  };
+  const mock = installAdminAuthAndDeepSeek("admin", Response.json({
+    status: "completed",
+    output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(draft) }] }],
+    usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 }
+  }, { headers: { "x-ds-trace-id": "ds-trace-correlation-test" } }));
+  const originalInfo = console.info;
+  const logs = [];
+  console.info = (...args) => logs.push(args.join(" "));
+  try {
+    const response = await worker.fetch(adminAIRequest(), {
+      ...makeEnv(),
+      DEEPSEEK_API_KEY: "test-deepseek-secret",
+      CF_VERSION_METADATA: { id: "worker-version-test" }
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-request-id"), payload.reference);
+    assert.match(payload.reference, /^[-a-f0-9]{36}$/i);
+    assert.equal(logs.length, 5);
+    const diagnostics = logs.map((log) => JSON.parse(log.slice(log.indexOf("{"))));
+    assert.ok(diagnostics.every((entry) => entry.request_id === payload.reference));
+    assert.ok(diagnostics.every((entry) => entry.worker_version_id === "worker-version-test"));
+    const providerResponse = diagnostics.find((entry) => entry.stage === "provider_response");
+    assert.equal(providerResponse.provider_request_id, "ds-trace-correlation-test");
+    assert.equal(providerResponse.provider_http_status, 200);
+    const completion = diagnostics.find((entry) => entry.stage === "completed");
+    assert.equal(completion.worker_http_status, 200);
+    assert.equal(completion.provider_http_status, 200);
+    assert.doesNotMatch(logs.join(" "), /test-deepseek-secret|valid-admin-token|Bearer/);
+  } finally {
+    console.info = originalInfo;
+    mock.restore();
   }
 });
 
@@ -371,7 +482,8 @@ test("AI product endpoint logs safe diagnostics when the completed response has 
       const diagnostic = JSON.parse(log.slice(log.indexOf("{")));
       assert.equal(diagnostic.status, cases[index].status);
       assert.match(diagnostic.request_id, /^[-a-f0-9]{36}$/i);
-      assert.equal(diagnostic.upstream_status, 200);
+      assert.equal(diagnostic.provider_http_status, 200);
+      assert.equal(diagnostic.worker_http_status, 502);
       assert.equal(typeof diagnostic.latency_ms, "number");
       assert.equal(diagnostic.input_tokens, 40);
       assert.equal(diagnostic.output_tokens, 9);
