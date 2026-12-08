@@ -214,10 +214,13 @@
           <div id="modalFashionMeta" class="fashion-meta" hidden></div>
 
           <!-- Variantes / Tallas / Colores -->
-          <div id="modalVariantsSection" class="variants-section" hidden>
-            <div class="variants-title">Opciones / Variantes disponibles:</div>
-            <div id="modalVariantsList" class="variant-buttons"></div>
+          <div id="modalVariantsSection" class="variants-section" aria-labelledby="modalVariantsTitle" hidden>
+            <h3 id="modalVariantsTitle" class="variants-title">Opciones / Variantes disponibles:</h3>
+            <div id="modalVariantsList" class="variant-buttons" role="group" aria-labelledby="modalVariantsTitle"></div>
           </div>
+          <p id="modalSharedStockNote" class="shared-stock-note" role="note" hidden>
+            Stock compartido: el total no se controla por talla ni color.
+          </p>
 
           <!-- Selector de Cantidad y Botón de Añadir -->
           <div class="qty-cta-row">
