@@ -1,7 +1,7 @@
 // js/store.js — Catálogo, búsqueda, filtros y modal de producto.
 // La fuente es Supabase; localStorage solo acelera la primera pintura.
 
-let currentCategory = 'all';
+let currentCategory = new URLSearchParams(window.location.search).get('categoria') || 'all';
 let searchQuery = '';
 let selectedVariant = null;
 let selectedVariantId = null;
@@ -130,6 +130,10 @@ function setupCategoryEvents() {
     if (!button) return;
 
     currentCategory = button.getAttribute('data-cat') || 'all';
+    const categoryUrl = new URL(window.location.href);
+    if (currentCategory === 'all') categoryUrl.searchParams.delete('categoria');
+    else categoryUrl.searchParams.set('categoria', currentCategory);
+    window.history.replaceState({}, '', `${categoryUrl.pathname}${categoryUrl.search}${categoryUrl.hash}`);
 
     container.querySelectorAll('.cat-btn').forEach((item) => {
       const isActive = item === button;
