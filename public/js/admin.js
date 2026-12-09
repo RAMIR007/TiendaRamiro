@@ -310,6 +310,7 @@ async function loadCategories() {
 /* ------------------------------------------------------------------ */
 
 function switchAdminTab(tabKey) {
+  if (tabKey === 'fashion' && !isAdmin()) return;
   const tabs = ['products', 'fashion', 'orders', 'reports', 'audit'];
 
   tabs.forEach((tab) => {
