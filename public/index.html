@@ -52,7 +52,7 @@
   <header class="header">
     <div class="nav-container">
       <a href="index.html" class="logo-wrap">
-        <div class="logo-badge" aria-hidden="true">RX</div>
+        <img class="logo-mark" src="/img/ramirox-mark.svg" alt="" width="44" height="44" decoding="async">
         <div class="logo-text">
           <h1 data-config="brand-name">RamiroX Market</h1>
           <span data-config="brand-tagline">Catálogo &amp; Pedidos a WhatsApp</span>
@@ -169,10 +169,21 @@
     </div>
   </section>
 
+  <!-- Portada especializada de Moda -->
+  <section id="fashionSpotlight" class="fashion-spotlight" hidden aria-labelledby="fashionSpotlightTitle">
+    <div class="fashion-spotlight-mark" aria-hidden="true">MX</div>
+    <div class="fashion-spotlight-copy">
+      <span class="fashion-eyebrow">RAMIROX MARKET · MODA</span>
+      <h2 id="fashionSpotlightTitle">Encuentra tu próximo estilo</h2>
+      <p>Ropa, calzado y accesorios con marca, condición y opciones visibles antes de comprar.</p>
+      <div class="fashion-spotlight-tags" aria-label="Tipos de artículos">Ropa <span>·</span> Calzado <span>·</span> Accesorios</div>
+    </div>
+  </section>
+
   <!-- Catálogo Principal de Productos -->
   <main id="mainContent" class="main-content" tabindex="-1">
     <div class="products-header">
-      <h2 class="products-title">Catálogo Disponible</h2>
+      <h2 class="products-title" id="catalogHeading">Catálogo disponible</h2>
       <span id="productsCount" class="products-count" aria-live="polite">Cargando...</span>
     </div>
 
@@ -264,15 +275,15 @@
         <button type="button" class="share-sheet-close" data-share-target="close" aria-label="Cerrar opciones para compartir">×</button>
       </div>
       <div class="share-sheet-options">
-        <button type="button" class="share-option share-option-whatsapp" data-share-target="whatsapp">
+        <a class="share-option share-option-whatsapp" data-share-target="whatsapp" href="#" target="_blank" rel="noopener noreferrer">
           <span aria-hidden="true">◉</span><span>WhatsApp</span>
-        </button>
-        <button type="button" class="share-option share-option-facebook" data-share-target="facebook">
+        </a>
+        <a class="share-option share-option-facebook" data-share-target="facebook" href="#" target="_blank" rel="noopener noreferrer">
           <span aria-hidden="true">f</span><span>Facebook</span>
-        </button>
-        <button type="button" class="share-option share-option-telegram" data-share-target="telegram">
+        </a>
+        <a class="share-option share-option-telegram" data-share-target="telegram" href="#" target="_blank" rel="noopener noreferrer">
           <span aria-hidden="true">➤</span><span>Telegram</span>
-        </button>
+        </a>
         <button type="button" class="share-option" data-share-target="system">
           <span aria-hidden="true">↗</span><span>Más aplicaciones</span>
         </button>
