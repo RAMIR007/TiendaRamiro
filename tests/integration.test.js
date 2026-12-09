@@ -1206,9 +1206,14 @@ async function login(win, doc, email, password) {
 
     productsTab.focus();
     dispatchKey('ArrowRight');
-    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
-    assert.strictEqual(adminDoc.getElementById('tabBtnOrders').getAttribute('aria-selected'), 'true');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnFashion');
+    assert.strictEqual(adminDoc.getElementById('tabBtnFashion').getAttribute('aria-selected'), 'true');
 
+    dispatchKey('ArrowRight');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+
+    dispatchKey('ArrowLeft');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnFashion');
     dispatchKey('ArrowLeft');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnProducts');
 
@@ -1217,6 +1222,14 @@ async function login(win, doc, email, password) {
 
     dispatchKey('Home');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnProducts');
+  });
+
+  await check('el espacio de trabajo Moda reutiliza el catálogo y permite revisar sus artículos', () => {
+    assert.ok(adminDoc.getElementById('tabBtnFashion'));
+    adminWin.switchAdminTab('fashion');
+    assert.strictEqual(adminDoc.getElementById('fashionAdminKpiTotal').textContent, '1');
+    assert.match(adminDoc.getElementById('fashionAdminTableBody').textContent, /Camiseta Oversize Algodón Premium/);
+    adminWin.switchAdminTab('products');
   });
 
   await check('el administrador lee la ubicación del proveedor desde la tabla protegida', () => {
