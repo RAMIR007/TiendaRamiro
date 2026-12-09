@@ -115,6 +115,18 @@ test('filtra productos por texto y categoría', async ({ page }) => {
   await expect(page.locator('.product-card')).toContainText('Auriculares de prueba');
 });
 
+test('abre directamente la categoría Moda y mantiene el filtro en el enlace', async ({ page }) => {
+  await page.goto('/?categoria=moda');
+  await expect(page.locator('#categoriesPills [data-cat="moda"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
+
+  await page.locator('#categoriesPills [data-cat="tecnologia"]').click();
+  await expect(page).toHaveURL(/categoria=tecnologia/);
+  await expect(page.locator('.product-card')).toContainText('Auriculares de prueba');
+  expect(page.sideEffects).toEqual([]);
+});
+
 test('añade un artículo, actualiza el total y abre el carrito', async ({ page }) => {
   await page.goto('/');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
