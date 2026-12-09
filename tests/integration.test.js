@@ -474,6 +474,18 @@ async function login(win, doc, email, password) {
     assert.strictEqual(normalized.inventoryVariants.length, 0);
   });
 
+  await check('el filtro público de Moda usa la etiqueta cuando una variante no tiene talla explícita', () => {
+    const sizes = win.fashionVariantSizes({
+      manualFashion: false,
+      inventoryVariants: [
+        { size: null, label: 'Talla única' },
+        { size: 'M', label: 'Mediana · azul' },
+        { size: '', label: 'Accesorio estándar' }
+      ]
+    });
+    assert.deepStrictEqual(Array.from(sizes), ['Talla única', 'M', 'Accesorio estándar']);
+  });
+
   const legacySchemaMock = createMock({ fashionSchemaMissing: true });
   const legacySchemaStore = await loadPage('public/index.html', legacySchemaMock);
   await check('el catálogo mantiene compatibilidad cuando la migración de moda no está aplicada', () => {
