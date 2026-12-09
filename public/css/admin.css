@@ -1225,10 +1225,23 @@ tr.is-inactive td {
 .fashion-admin-condition{display:block;margin-top:.2rem;color:var(--text-muted);font-size:.7rem}
 @media(max-width:1050px){.fashion-admin-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}.fashion-admin-toolbar input{grid-column:span 3}}
 @media(max-width:700px){
+ .fashion-workspace{position:relative;z-index:1;overflow:visible;padding:.8rem}
  .fashion-workspace-header{display:grid}.fashion-workspace-header .panel-actions{display:grid;grid-template-columns:1fr 1fr}
  .fashion-admin-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .fashion-admin-kpi{padding:.7rem}.fashion-admin-kpi strong{font-size:1.15rem}
- .fashion-admin-toolbar{grid-template-columns:1fr 1fr}.fashion-admin-toolbar input{grid-column:1/-1}
+ .fashion-admin-toolbar{position:relative;z-index:2;grid-template-columns:1fr 1fr}
+ .fashion-admin-toolbar input{grid-column:1/-1}
  .fashion-admin-toolbar button{grid-column:1/-1;min-height:42px}
- .fashion-admin-table{min-width:780px}
+ .fashion-admin-table-wrap{overflow:visible;border:0}
+ .fashion-admin-table{display:block;width:100%;min-width:0}
+ .fashion-admin-table thead{display:none}
+ .fashion-admin-table tbody{display:grid;gap:.7rem}
+ .fashion-admin-table tbody tr{display:grid;gap:0;overflow:hidden;border:1px solid var(--border-color);border-radius:var(--radius-md);background:var(--bg-card)}
+ .fashion-admin-table tbody td{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.65rem .8rem;border-bottom:1px solid var(--border-color);font-size:.82rem;text-align:right;overflow-wrap:anywhere}
+ .fashion-admin-table tbody td::before{content:attr(data-label);flex:0 0 auto;color:var(--text-dim);font-size:.68rem;font-weight:700;text-align:left;text-transform:uppercase}
+ .fashion-admin-table tbody td[data-label="Artículo"]{display:block;text-align:left}
+ .fashion-admin-table tbody td[data-label="Artículo"]::before{display:none}
+ .fashion-admin-table tbody td:last-child{border-bottom:0}
+ .fashion-admin-table .prod-table-info{align-items:flex-start}
+ .fashion-admin-table .action-btns{justify-content:flex-end}
 }
