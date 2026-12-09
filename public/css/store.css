@@ -10,24 +10,25 @@
   --bg-glass: rgba(16, 22, 34, 0.75);
   
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(99, 102, 241, 0.5);
+  --border-focus: rgba(20, 184, 166, 0.55);
   
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
   --text-dim: #7c8ba1;
 
-  --primary: #6366f1;
-  --primary-strong: #4f46e5;
-  --primary-text: #a5b4fc;
-  --primary-hover: #4338ca;
-  --primary-glow: rgba(99, 102, 241, 0.35);
+  --primary: #14b8a6;
+  --primary-strong: #0f9f9a;
+  --primary-text: #5eead4;
+  --primary-hover: #0f766e;
+  --primary-glow: rgba(20, 184, 166, 0.32);
+  --brand-coral: #ff6848;
 
   --accent-wa: #0f7a4d;
   --accent-wa-hover: #0b6a42;
   --accent-wa-glow: rgba(15, 122, 77, 0.35);
   
-  --badge-bg: rgba(99, 102, 241, 0.15);
-  --badge-text: #818cf8;
+  --badge-bg: rgba(20, 184, 166, 0.15);
+  --badge-text: #5eead4;
   
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -111,7 +112,7 @@ body {
   flex-direction: column;
   overflow-x: hidden;
   background-image: 
-    radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.12) 0%, transparent 35%),
+    radial-gradient(circle at 15% 10%, rgba(20, 184, 166, 0.12) 0%, transparent 35%),
     radial-gradient(circle at 85% 60%, rgba(16, 185, 129, 0.07) 0%, transparent 40%);
   background-attachment: fixed;
 }
@@ -146,7 +147,7 @@ body {
 }
 
 .logo-badge {
-  background: linear-gradient(135deg, var(--primary-strong), #7e22ce);
+  background: linear-gradient(135deg, var(--primary-strong), #0b5260);
   width: 38px;
   height: 38px;
   border-radius: var(--radius-md);
@@ -433,7 +434,7 @@ body {
 .product-card:hover {
   transform: translateY(-5px);
   background: var(--bg-card-hover);
-  border-color: rgba(99, 102, 241, 0.35);
+  border-color: rgba(20, 184, 166, 0.35);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1847,4 +1848,41 @@ select.checkout-input option {
 .variant-btn:focus-visible {
   outline: 2px solid var(--primary-text);
   outline-offset: 3px;
+}
+
+/* Identidad RamiroX Market */
+.logo-mark { display:block; width:44px; height:44px; flex:0 0 44px; object-fit:contain; }
+.logo-text h1 { letter-spacing:-.035em; }
+.banner-card {
+  background: radial-gradient(circle at 88% 12%, rgba(255,104,72,.18), transparent 30%), linear-gradient(125deg, rgba(15,159,154,.2), rgba(16,22,34,.96) 62%);
+  border-color:rgba(20,184,166,.3);
+}
+.banner-tag { background:rgba(20,184,166,.14); color:#5eead4; border-color:rgba(20,184,166,.28); }
+
+/* Portada pública de la sección Moda */
+.fashion-spotlight {
+  max-width:1280px; margin:1.2rem auto 0; padding:1.5rem 1.6rem;
+  width:calc(100% - 2.5rem); display:flex; align-items:center; gap:1.2rem;
+  overflow:hidden; border:1px solid rgba(255,104,72,.32); border-radius:var(--radius-lg);
+  background:radial-gradient(circle at 92% 15%, rgba(255,104,72,.22), transparent 27%), linear-gradient(115deg, rgba(15,159,154,.22), rgba(16,22,34,.96) 68%);
+}
+.fashion-spotlight-mark {
+  display:grid; place-items:center; width:76px; height:76px; flex:0 0 76px;
+  border-radius:22px 22px 22px 7px; color:#fff; font-size:1.45rem; font-weight:900;
+  letter-spacing:-.08em; background:linear-gradient(140deg,#0f9f9a 0 55%,#ff6848 56% 100%);
+  box-shadow:0 10px 30px rgba(0,0,0,.24);
+}
+.fashion-spotlight-copy { min-width:0; }
+.fashion-eyebrow { color:#5eead4; font-size:.7rem; font-weight:800; letter-spacing:.16em; }
+.fashion-spotlight h2 { margin:.2rem 0 .25rem; font-size:clamp(1.25rem,3vw,1.8rem); line-height:1.2; }
+.fashion-spotlight p { max-width:680px; color:var(--text-muted); font-size:.9rem; }
+.fashion-spotlight-tags { margin-top:.65rem; color:#fff; font-size:.78rem; font-weight:700; }
+.fashion-spotlight-tags span { color:var(--brand-coral); padding:0 .35rem; }
+.share-option { text-decoration:none; }
+.share-option:focus-visible { outline:2px solid var(--primary-text); outline-offset:3px; }
+@media (max-width:560px) {
+  .fashion-spotlight { width:calc(100% - 1.5rem); padding:1rem; gap:.8rem; align-items:flex-start; }
+  .fashion-spotlight-mark { width:58px; height:58px; flex-basis:58px; border-radius:17px 17px 17px 6px; font-size:1.15rem; }
+  .fashion-spotlight p { font-size:.82rem; }
+  .logo-mark { width:38px; height:38px; flex-basis:38px; }
 }

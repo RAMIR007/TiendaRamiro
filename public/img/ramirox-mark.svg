@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+<title id="title">RamiroX Market</title>
+<defs><linearGradient id="rx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset=".58" stop-color="#0f9f9a"/><stop offset=".59" stop-color="#ff6848"/><stop offset="1" stop-color="#ff6848"/></linearGradient></defs>
+<rect x="5" y="5" width="118" height="118" rx="29" fill="#0b1830"/>
+<path d="M30 91V36h28c18 0 27 8 27 23 0 11-6 18-16 21l20 11H67L49 77h-4v14H30zm15-27h12c8 0 12-2 12-7s-4-7-12-7H45v14z" fill="#fff"/>
+<path d="m76 36 15 0 9 14 9-14h15L108 64l16 27h-16L99 76l-9 15H74l17-27z" fill="url(#rx)"/>
+<path d="M19 99c18 14 61 13 91-7" fill="none" stroke="#14b8a6" stroke-width="4" stroke-linecap="round"/>
+</svg>

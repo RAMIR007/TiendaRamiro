@@ -251,6 +251,10 @@ function renderFashionFilters(products) {
   const fashionProducts = products.filter((product) => product.fashionType);
   const shouldShow = currentCategory === 'moda' || (currentCategory === 'all' && fashionProducts.length > 0);
   section.hidden = !shouldShow;
+  const spotlight = document.getElementById('fashionSpotlight');
+  if (spotlight) spotlight.hidden = !shouldShow;
+  const heading = document.getElementById('catalogHeading');
+  if (heading) heading.textContent = currentCategory === 'moda' ? 'Moda disponible' : 'Catálogo disponible';
   if (!shouldShow) return;
   fillFashionFilter(document.getElementById('fashionTypeFilter'), fashionProducts.map((product) => fashionTypeLabel(product.fashionType)), 'Todos');
   fillFashionFilter(document.getElementById('fashionBrandFilter'), fashionProducts.map((product) => product.brand), 'Todas');
@@ -661,6 +665,18 @@ function openProductShare(productId) {
   if (!overlay) return;
 
   if (title) title.textContent = product.name;
+  const productUrl = getProductShareUrl(product);
+  const encodedUrl = encodeURIComponent(productUrl);
+  const encodedMessage = encodeURIComponent(getProductShareMessage(product, productUrl));
+  const shareLinks = {
+    whatsapp: `https://wa.me/?text=${encodedMessage}`,
+    facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+    telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedMessage}`
+  };
+  Object.entries(shareLinks).forEach(([target, href]) => {
+    const link = overlay.querySelector(`[data-share-target="${target}"]`);
+    if (link) link.href = href;
+  });
   overlay.hidden = false;
   overlay.classList.add('active');
   overlay.setAttribute('aria-hidden', 'false');
@@ -862,10 +878,16 @@ function setupShareEvents() {
       return;
     }
 
-    const button = event.target.closest('[data-share-target]');
-    if (!button) return;
-    const target = button.getAttribute('data-share-target');
+    const control = event.target.closest('[data-share-target]');
+    if (!control) return;
+    const target = control.getAttribute('data-share-target');
     if (target === 'close') {
+      closeProductShare();
+      return;
+    }
+    if (control.tagName === 'A') {
+      // El navegador abre el destino desde el gesto original del usuario.
+      // Evita bloqueos de window.open en navegadores móviles.
       closeProductShare();
       return;
     }
