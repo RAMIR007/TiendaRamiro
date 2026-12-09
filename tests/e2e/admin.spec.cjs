@@ -190,6 +190,11 @@ test('el espacio de Moda filtra y abre el editor específico sin escribir en Sup
 
   await page.locator('#fashionAdminTypeFilter').selectOption('calzado');
   await expect(page.locator('#fashionAdminTableBody')).toContainText('No hay artículos que coincidan');
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
   await page.locator('#clearFashionAdminFilters').click();
   await page.locator('[data-action="create-fashion-product"]').click();
   await expect(page.locator('#formModal')).toBeVisible();
