@@ -7,7 +7,7 @@ const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 const product = {
   id: PRODUCT_ID,
   name: 'Producto de prueba del panel',
-  category: 'tecnologia',
+  category: 'moda',
   price_cents: 2800,
   stock: 4,
   supplier_available: false,
@@ -17,9 +17,9 @@ const product = {
   variants: [],
   active: true,
   created_at: '2026-12-01T10:00:00Z',
-  fashion_type: null,
-  brand: null,
-  condition: null,
+  fashion_type: 'ropa',
+  brand: 'Marca de prueba',
+  condition: 'Nuevo con etiquetas',
   inventory_policy: null,
   initial_stock_total: null,
   retired_at: null,
@@ -171,6 +171,47 @@ test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin es
 
   expect(blockedWrites).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+test('el espacio de Moda filtra y abre el editor específico sin escribir en Supabase', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.goto('/admin.html');
+  await expect(page.locator('#tabBtnFashion')).toBeVisible();
+  await page.locator('#tabBtnFashion').click();
+
+  await expect(page.locator('#fashionAdminKpiTotal')).toHaveText('1');
+  await expect(page.locator('#fashionAdminKpiActive')).toHaveText('1');
+  await expect(page.locator('#fashionAdminTableBody')).toContainText('Producto de prueba del panel');
+  await expect(page.locator('#fashionAdminTableBody')).toContainText('Marca de prueba');
+  await expect(page.locator('#fashionAdminTableBody')).toContainText('Nuevo con etiquetas');
+
+  await page.locator('#fashionAdminTypeFilter').selectOption('calzado');
+  await expect(page.locator('#fashionAdminTableBody')).toContainText('No hay artículos que coincidan');
+  const dimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    document: document.documentElement.scrollWidth
+  }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
+  await page.locator('#clearFashionAdminFilters').click();
+  await page.locator('[data-action="create-fashion-product"]').click();
+  await expect(page.locator('#formModal')).toBeVisible();
+  await expect(page.locator('#pCategory')).toHaveValue('moda');
+  await expect(page.locator('#fashionEditorSection')).toBeVisible();
+  await page.locator('[data-action="close-form-modal"]').click();
+
+  expect(blockedWrites).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('el espacio de Moda no aparece a perfiles que no son administradores', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'staff');
+  await page.goto('/admin.html');
+  await expect(page.locator('#adminLayout')).toBeVisible();
+  await expect(page.locator('#tabBtnFashion')).toBeHidden();
+  expect(blockedWrites).toEqual([]);
 });
 
 test('el panel administrativo no se muestra a perfiles pendientes', async ({ page }) => {
