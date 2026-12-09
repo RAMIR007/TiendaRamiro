@@ -310,7 +310,7 @@ async function loadCategories() {
 /* ------------------------------------------------------------------ */
 
 function switchAdminTab(tabKey) {
-  const tabs = ['products', 'orders', 'reports', 'audit'];
+  const tabs = ['products', 'fashion', 'orders', 'reports', 'audit'];
 
   tabs.forEach((tab) => {
     const capitalized = tab.charAt(0).toUpperCase() + tab.slice(1);
@@ -328,6 +328,7 @@ function switchAdminTab(tabKey) {
     if (panel) panel.hidden = !isActive;
   });
 
+  if (tabKey === 'fashion') renderFashionAdminWorkspace();
   if (tabKey === 'orders') renderOrdersHistory();
   if (tabKey === 'reports') renderReports();
   if (tabKey === 'audit') renderAuditLogs();
@@ -471,6 +472,7 @@ async function loadProducts() {
   renderSuppliersDatalist();
   renderFashionSchemaStatus();
   renderAdminTable();
+  renderFashionAdminWorkspace();
   renderAdminOverview();
 }
 
@@ -591,6 +593,117 @@ function renderAdminTable() {
             ` : ''}
           </div>
         </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+
+function fashionAdminProductSizes(product) {
+  if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length) {
+    return product.inventoryVariants.map((variant) => variant.size || variant.label).filter(Boolean);
+  }
+  return Array.isArray(product.variants) ? product.variants.filter(Boolean) : [];
+}
+
+function fillFashionAdminFilter(id, values, firstLabel) {
+  const select = document.getElementById(id);
+  if (!select) return;
+  const current = select.value || 'all';
+  const unique = Array.from(new Set(values.filter(Boolean)))
+    .sort((a, b) => String(a).localeCompare(String(b), 'es'));
+  select.innerHTML = `<option value="all">${escapeHtml(firstLabel)}</option>` +
+    unique.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+  select.value = unique.includes(current) ? current : 'all';
+}
+
+function renderFashionAdminWorkspace() {
+  const tbody = document.getElementById('fashionAdminTableBody');
+  if (!tbody || !isAdmin()) return;
+
+  const allFashion = productsCache.filter((product) =>
+    product.category === 'moda' || Boolean(product.fashionType) || product.manualFashion === true
+  );
+  const active = allFashion.filter((product) => product.active !== false && !product.retiredAt);
+  const low = active.filter((product) => !product.supplierAvailable && product.stock > 0 && product.stock <= 3);
+  const out = allFashion.filter((product) => !product.supplierAvailable && product.stock <= 0);
+  const setText = (id, value) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = String(value);
+  };
+  setText('fashionAdminKpiTotal', allFashion.length);
+  setText('fashionAdminKpiActive', active.length);
+  setText('fashionAdminKpiLow', low.length);
+  setText('fashionAdminKpiOut', out.length);
+
+  fillFashionAdminFilter('fashionAdminBrandFilter', allFashion.map((product) => product.brand), 'Todas las marcas');
+  fillFashionAdminFilter('fashionAdminSizeFilter', allFashion.flatMap(fashionAdminProductSizes), 'Todas las tallas/opciones');
+
+  if (productsError && productsCache.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="table-empty">${escapeHtml(productsError)}</td></tr>`;
+    setText('fashionAdminResults', 'No se pudo cargar el catálogo de moda.');
+    return;
+  }
+  if (allFashion.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="table-empty">Todavía no hay artículos de moda. Puedes crear el primero desde aquí.</td></tr>';
+    setText('fashionAdminResults', '0 artículos de moda');
+    return;
+  }
+
+  const query = (document.getElementById('fashionAdminSearch')?.value || '').trim().toLocaleLowerCase();
+  const type = document.getElementById('fashionAdminTypeFilter')?.value || 'all';
+  const brand = document.getElementById('fashionAdminBrandFilter')?.value || 'all';
+  const size = document.getElementById('fashionAdminSizeFilter')?.value || 'all';
+  const condition = document.getElementById('fashionAdminConditionFilter')?.value || 'all';
+  const status = document.getElementById('fashionAdminStatusFilter')?.value || 'all';
+
+  const visible = allFashion.filter((product) => {
+    const haystack = [product.name, product.brand].filter(Boolean).join(' ').toLocaleLowerCase();
+    if (query && !haystack.includes(query)) return false;
+    if (type === 'unclassified' && product.fashionType) return false;
+    if (['ropa', 'calzado', 'accesorio'].includes(type) && product.fashionType !== type) return false;
+    if (brand !== 'all' && product.brand !== brand) return false;
+    if (size !== 'all' && !fashionAdminProductSizes(product).includes(size)) return false;
+    if (condition === 'unconfirmed' && product.condition) return false;
+    if (condition !== 'all' && condition !== 'unconfirmed' && product.condition !== condition) return false;
+    const isActive = product.active !== false && !product.retiredAt;
+    const isLow = isActive && !product.supplierAvailable && product.stock > 0 && product.stock <= 3;
+    const isOut = !product.supplierAvailable && product.stock <= 0;
+    if (status === 'active' && !isActive) return false;
+    if (status === 'inactive' && isActive) return false;
+    if (status === 'low' && !isLow) return false;
+    if (status === 'out' && !isOut) return false;
+    return true;
+  });
+
+  setText('fashionAdminResults', `Mostrando ${visible.length} de ${allFashion.length} artículos de moda`);
+  if (visible.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="table-empty">No hay artículos que coincidan con estos filtros.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = visible.map((product) => {
+    const id = escapeHtml(product.id);
+    const name = escapeHtml(product.name || 'Artículo sin nombre');
+    const sizes = fashionAdminProductSizes(product);
+    const isActive = product.active !== false && !product.retiredAt;
+    const isOut = !product.supplierAvailable && product.stock <= 0;
+    const statusLabel = product.retiredAt ? 'Retirado' : (product.active === false ? 'Inactivo' : (isOut ? 'Agotado' : 'Publicado'));
+    const stockLabel = product.supplierAvailable ? 'Con proveedor' :
+      (product.manualFashion === true ? `${Number(product.stock) || 0} · compartido` : `${Number(product.stock) || 0} unidades`);
+    const typeLabel = ({ ropa: 'Ropa', calzado: 'Calzado', accesorio: 'Accesorios' })[product.fashionType] || 'Pendiente de clasificar';
+    const conditionLabel = product.condition || 'Sin condición';
+    const variantLabel = sizes.length ? sizes.map((item) => escapeHtml(item)).join(', ') : '—';
+    return `
+      <tr class="${isActive ? '' : 'is-inactive'}">
+        <td data-label="Artículo"><div class="prod-table-info"><img class="table-thumb" src="${escapeHtml(imageThumb(product))}" alt="" loading="lazy" decoding="async" width="48" height="48"><div><strong>${name}</strong><div class="table-id">${escapeHtml(getCategoryLabel(product.category))} · ${id.slice(0, 8)}</div></div></div></td>
+        <td data-label="Tipo">${escapeHtml(typeLabel)}</td>
+        <td data-label="Marca / condición"><strong>${escapeHtml(product.brand || 'Sin marca')}</strong><span class="fashion-admin-condition">${escapeHtml(conditionLabel)}</span></td>
+        <td data-label="Tallas / opciones">${variantLabel}</td>
+        <td data-label="Stock"><span class="stock-cell ${isOut ? 'out' : (Number(product.stock) > 0 && Number(product.stock) <= 3 ? 'low' : '')}">${escapeHtml(stockLabel)}</span></td>
+        <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+        <td data-label="Estado"><span class="state-pill">${escapeHtml(statusLabel)}</span></td>
+        <td data-label="Acciones"><div class="action-btns"><button type="button" class="btn-icon" data-action="edit-product" data-id="${id}" title="Editar artículo" aria-label="Editar ${name}"><span aria-hidden="true">✎</span></button></div></td>
       </tr>
     `;
   }).join('');
@@ -2366,6 +2479,17 @@ function setupAdminEvents() {
     syncCommissionPreview();
   });
   document.getElementById('reportsPeriod')?.addEventListener('change', renderReports);
+  ['fashionAdminTypeFilter','fashionAdminBrandFilter','fashionAdminSizeFilter','fashionAdminConditionFilter','fashionAdminStatusFilter'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', renderFashionAdminWorkspace);
+  });
+  document.getElementById('fashionAdminSearch')?.addEventListener('input', renderFashionAdminWorkspace);
+  document.getElementById('clearFashionAdminFilters')?.addEventListener('click', () => {
+    ['fashionAdminSearch'].forEach((id) => { const input = document.getElementById(id); if (input) input.value = ''; });
+    ['fashionAdminTypeFilter','fashionAdminBrandFilter','fashionAdminSizeFilter','fashionAdminConditionFilter','fashionAdminStatusFilter'].forEach((id) => {
+      const select = document.getElementById(id); if (select) select.value = 'all';
+    });
+    renderFashionAdminWorkspace();
+  });
   ['adminProductSearch','adminCategoryFilter','adminProductStatusFilter'].forEach((id) => {
     const element = document.getElementById(id);
     element?.addEventListener(id === 'adminProductSearch' ? 'input' : 'change', renderAdminTable);
@@ -2390,6 +2514,15 @@ function setupAdminEvents() {
       case 'create-product':
         openCreateModal();
         break;
+      case 'create-fashion-product': {
+        openCreateModal();
+        const category = document.getElementById('pCategory');
+        if (category) {
+          category.value = 'moda';
+          category.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        break;
+      }
       case 'refresh-admin':
         refreshAdminData();
         break;
