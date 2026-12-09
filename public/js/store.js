@@ -232,7 +232,7 @@ function fashionVariantSizes(product) {
     return Array.isArray(product.variants) ? product.variants : [];
   }
   if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length) {
-    return product.inventoryVariants.map((variant) => variant.size).filter(Boolean);
+    return product.inventoryVariants.map((variant) => variant?.size || variant?.label).filter(Boolean);
   }
   return product.variants || [];
 }
