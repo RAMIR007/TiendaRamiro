@@ -33,6 +33,9 @@ const STORE_CONFIG = {
   ],
 
   checkout: {
+    // Recogida solo se ofrece cuando existe un punto físico confirmado.
+    // La activación administrativa global requiere configuración persistente del servidor.
+    allowPickup: false,
     minNameLength: 3,
     minAddressLength: 5,
     minPhoneDigits: 8,
