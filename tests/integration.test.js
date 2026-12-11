@@ -714,6 +714,7 @@ async function login(win, doc, email, password) {
   });
 
   await check('genera el vale de recogida con sus campos y sin datos de mensajería', async () => {
+    win.eval('STORE_CONFIG.checkout.allowPickup = true');
     assert.strictEqual(win.addToCart('11111111-1111-4111-8111-111111111111'), true);
     const method = doc.getElementById('deliveryMethod');
     method.value = 'recogida';

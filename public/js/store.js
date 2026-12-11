@@ -641,10 +641,12 @@ function getProductShareUrl(product) {
 
 function getProductShareMessage(product, productUrl) {
   const description = String(product.description || '').trim();
+  // Colocar la URL como primer elemento ayuda a que WhatsApp detecte el enlace
+  // principal y genere la tarjeta Open Graph del producto.
   return [
+    productUrl,
     `🛍️ ${product.name}`,
-    description,
-    `Mira el producto en RamiroX Market: ${productUrl}`
+    description
   ].filter(Boolean).join('\n\n');
 }
 

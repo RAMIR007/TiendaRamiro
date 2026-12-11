@@ -86,6 +86,10 @@ test('comparte una ficha de moda por WhatsApp, Facebook y Telegram', async ({ pa
     const href = await link.getAttribute('href');
     expect(href).toContain(expectedHost);
     expect(decodeURIComponent(href)).toContain(`/share/${PRODUCT_ID}`);
+    if (target === 'whatsapp') {
+      const sharedText = new URL(href).searchParams.get('text');
+      expect(sharedText.split('\n')[0]).toContain(`/share/${PRODUCT_ID}`);
+    }
     await expect(link).toHaveAttribute('target', '_blank');
     await link.click();
     await expect(page.locator('#shareSheetOverlay')).toBeHidden();

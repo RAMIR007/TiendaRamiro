@@ -434,7 +434,15 @@ function refreshCheckoutFields() {
   const methodInput = document.getElementById('deliveryMethod');
   if (!methodInput) return;
 
-  const method = methodInput.value === 'recogida' ? 'recogida' : 'domicilio';
+  const pickupOption = methodInput.querySelector('option[value="recogida"]');
+  const pickupEnabled = STORE_CONFIG.checkout.allowPickup === true;
+  if (pickupOption) {
+    pickupOption.hidden = !pickupEnabled;
+    pickupOption.disabled = !pickupEnabled;
+  }
+  if (!pickupEnabled && methodInput.value === 'recogida') methodInput.value = 'domicilio';
+
+  const method = pickupEnabled && methodInput.value === 'recogida' ? 'recogida' : 'domicilio';
   document.querySelectorAll('[data-field]').forEach((el) => {
     el.hidden = method !== 'domicilio';
   });
@@ -461,7 +469,9 @@ function validateCheckout() {
   const name = nameInput ? nameInput.value.trim() : '';
   const phone = getDigits(phoneInput ? phoneInput.value : '');
   const phoneLandline = getDigits(landlineInput ? landlineInput.value : '');
-  const deliveryMethod = methodInput && methodInput.value === 'recogida' ? 'recogida' : 'domicilio';
+  const deliveryMethod = STORE_CONFIG.checkout.allowPickup === true && methodInput && methodInput.value === 'recogida'
+    ? 'recogida'
+    : 'domicilio';
   const municipality = municipalityInput ? municipalityInput.value.trim() : '';
   const address = addressInput ? addressInput.value.trim() : '';
   const reference = referenceInput ? referenceInput.value.trim() : '';

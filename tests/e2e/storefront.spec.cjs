@@ -290,7 +290,26 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
   expect(page.sideEffects).toEqual([]);
 });
 
-test('checkout de recogida usa el subtotal del servidor y omite mensajería', async ({ page }) => {
+test('la recogida permanece oculta y no puede seleccionarse cuando está desactivada', async ({ page }) => {
+  await page.goto('/');
+  const option = page.locator('#deliveryMethod option[value="recogida"]');
+  await expect(option).toBeDisabled();
+  await expect(option).toHaveAttribute('hidden', '');
+  await expect(page.locator('#deliveryMethod')).toHaveValue('domicilio');
+  await page.locator('#deliveryMethod').evaluate((select) => {
+    select.value = 'recogida';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#deliveryMethod')).toHaveValue('domicilio');
+  expect(page.sideEffects).toEqual([]);
+});
+
+test('checkout de recogida usa el subtotal del servidor y omite mensajería cuando el administrador lo habilita', async ({ page }) => {
+  await page.route('**/js/config.js', async (route) => {
+    const response = await route.fetch();
+    const source = (await response.text()).replace('allowPickup: false', 'allowPickup: true');
+    await route.fulfill({ response, body: source });
+  });
   let orderPayload = null;
   await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
     orderPayload = route.request().postDataJSON();

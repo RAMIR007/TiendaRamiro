@@ -59,6 +59,8 @@ function renderProductPage(product, requestUrl) {
   const safeTitle = escapeHtml(`${title} | RamiroX Market`);
   const safeDescription = escapeHtml(socialDescription);
   const safeImage = escapeHtml(image);
+  const imagePath = new URL(image).pathname.toLowerCase();
+  const imageType = /\.jpe?g$/.test(imagePath) ? "image/jpeg" : (/\.png$/.test(imagePath) ? "image/png" : (/\.webp$/.test(imagePath) ? "image/webp" : ""));
   const safeProductUrl = escapeHtml(productUrl);
   const safeShareUrl = escapeHtml(shareUrl);
   const availabilityUrl = inStock
@@ -95,6 +97,8 @@ function renderProductPage(product, requestUrl) {
 <meta property="og:description" content="${safeDescription}">
 <meta property="og:url" content="${safeShareUrl}">
 <meta property="og:image" content="${safeImage}">
+<meta property="og:image:secure_url" content="${safeImage}">
+${imageType ? `<meta property="og:image:type" content="${imageType}">` : ""}
 <meta property="og:image:alt" content="${escapeHtml(title)}">
 ${priceMarkup}
 <meta property="og:availability" content="${inStock ? "instock" : "oos"}">
@@ -103,8 +107,7 @@ ${priceMarkup}
 <meta name="twitter:description" content="${safeDescription}">
 <meta name="twitter:image" content="${safeImage}">
 <script type="application/ld+json">${jsonLd}</script>
-<meta http-equiv="refresh" content="0;url=${safeProductUrl}">
-<script>window.location.replace(${JSON.stringify(productUrl)});</script>
+<script>window.setTimeout(() => window.location.replace(${JSON.stringify(productUrl)}), 900);</script>
 </head>
 <body>
 <p>Abriendo <a href="${safeProductUrl}">${escapeHtml(title)}</a> en RamiroX Market…</p>
