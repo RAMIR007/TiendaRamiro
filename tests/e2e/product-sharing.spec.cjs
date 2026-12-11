@@ -88,7 +88,7 @@ test('comparte una ficha de moda por WhatsApp, Facebook y Telegram', async ({ pa
     expect(decodeURIComponent(href)).toContain(`/share/${PRODUCT_ID}`);
     if (target === 'whatsapp') {
       const sharedText = new URL(href).searchParams.get('text');
-      expect(sharedText.split('\\n')[0]).toContain(`/share/${PRODUCT_ID}`);
+      expect(sharedText.split('\n')[0]).toContain(`/share/${PRODUCT_ID}`);
     }
     await expect(link).toHaveAttribute('target', '_blank');
     await link.click();
