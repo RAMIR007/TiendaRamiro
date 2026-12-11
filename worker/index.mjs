@@ -60,7 +60,7 @@ function renderProductPage(product, requestUrl) {
   const safeDescription = escapeHtml(socialDescription);
   const safeImage = escapeHtml(image);
   const imagePath = new URL(image).pathname.toLowerCase();
-  const imageType = /\\.jpe?g$/.test(imagePath) ? "image/jpeg" : (/\\.png$/.test(imagePath) ? "image/png" : (/\\.webp$/.test(imagePath) ? "image/webp" : ""));
+  const imageType = /\.jpe?g$/.test(imagePath) ? "image/jpeg" : (/\.png$/.test(imagePath) ? "image/png" : (/\.webp$/.test(imagePath) ? "image/webp" : ""));
   const safeProductUrl = escapeHtml(productUrl);
   const safeShareUrl = escapeHtml(shareUrl);
   const availabilityUrl = inStock
