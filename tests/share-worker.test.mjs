@@ -53,7 +53,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     assert.match(html, /Silla &lt;script&gt;/);
     assert.match(html, /og:description/);
     assert.match(html, /og:image:secure_url/);
-    assert.match(html, /og:image:type" content="image\\/webp"/);
+    assert.ok(html.includes('og:image:type" content="image/webp"'));
     assert.doesNotMatch(html, /http-equiv="refresh"/);
     assert.match(html, /setTimeout/);
     assert.match(html, /Precio: \$25\.99 USD/);
