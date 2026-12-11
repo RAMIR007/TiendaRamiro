@@ -1152,16 +1152,14 @@ async function convertProductImageFile(file, options = {}) {
           const context = canvas.getContext("2d");
           if (!context) throw new Error("El navegador no pudo procesar la imagen.");
           context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          let dataUrl = canvas.toDataURL("image/webp", quality);
-          if (!dataUrl.startsWith("data:image/webp;")) {
-            dataUrl = canvas.toDataURL("image/jpeg", quality);
-          }
-          return dataUrl;
+          // JPEG es el formato de salida más interoperable para vistas previas sociales.
+          return canvas.toDataURL("image/jpeg", quality);
         };
         try {
-          let dataUrl = render(Number(options.maxSide) || 1600, Number(options.quality) || 0.84);
-          const maxChars = Number(options.maxChars) || 2800000;
-          if (dataUrl.length > maxChars) dataUrl = render(1200, 0.72);
+          let dataUrl = render(Math.min(Number(options.maxSide) || 1200, 1200), Number(options.quality) || 0.78);
+          // Base64 ocupa ~4/3 del archivo: 780k caracteres mantiene el binario por debajo de 600 KB.
+          const maxChars = Number(options.maxChars) || 780000;
+          if (dataUrl.length > maxChars) dataUrl = render(1000, 0.68);
           if (dataUrl.length > maxChars) {
             reject(new Error("La fotografía sigue siendo demasiado pesada. Usa una imagen más pequeña."));
             return;
