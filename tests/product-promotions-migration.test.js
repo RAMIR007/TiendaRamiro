@@ -8,7 +8,7 @@ const migrationPath = path.join(__dirname, '..', 'supabase/migrations/2026121415
 const sql = fs.readFileSync(migrationPath, 'utf8');
 
 const checks = [
-  ['la migración se identifica como propuesta no aplicada', /NO ejecutar en Supabase/i],
+  ['la migración se identifica como propuesta no aplicada', /NO aplicar en Supabase/i],
   ['la promoción general es singleton y tiene fechas de vigencia', /create table if not exists public\.store_promotions[\s\S]*id smallint primary key[\s\S]*starts_at timestamptz[\s\S]*ends_at timestamptz/i],
   ['el descuento general admite valores de 0 a 100', /store_promotions_discount_percent_check check \(discount_percent >= 0 and discount_percent <= 100\)/i],
   ['el descuento por producto permite modo independiente o acumulable', /discount_mode in \('independent', 'stack'\)/i],
