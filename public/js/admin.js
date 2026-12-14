@@ -1811,11 +1811,25 @@ async function handleSaveProduct(event) {
       supplier = supplierRaw || (existing ? existing.supplier : null);
     }
 
-    const discountEnabled = isAdmin() && document.getElementById('pDiscountEnabled').checked;
-    const discountPercent = Number(document.getElementById('pDiscountPercent').value) || 0;
-    const discountMode = document.getElementById('pDiscountMode').value === 'stack' ? 'stack' : 'independent';
-    const discountStartsAt = parseDateTimeLocalInput('pDiscountStartsAt');
-    const discountEndsAt = parseDateTimeLocalInput('pDiscountEndsAt');
+    const discountEnabled = isAdmin()
+      ? document.getElementById('pDiscountEnabled').checked
+      : existing?.discountEnabled === true;
+    const discountPercent = isAdmin()
+      ? (Number(document.getElementById('pDiscountPercent').value) || 0)
+      : (Number(existing?.discountPercent) || 0);
+    const discountMode = isAdmin()
+      ? (document.getElementById('pDiscountMode').value === 'stack' ? 'stack' : 'independent')
+      : (existing?.discountMode === 'stack' ? 'stack' : 'independent');
+    const discountStartsAt = isAdmin()
+      ? parseDateTimeLocalInput('pDiscountStartsAt')
+      : (existing?.discountStartsAt || null);
+    const discountEndsAt = isAdmin()
+      ? parseDateTimeLocalInput('pDiscountEndsAt')
+      : (existing?.discountEndsAt || null);
+    if (discountEnabled && !promotionsSchemaAvailable) {
+      showToast('Los descuentos necesitan que la migración de promociones esté aplicada y verificada en Supabase. No se guardó el producto.');
+      return;
+    }
     if (discountEnabled && (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100)) {
       reportProductValidationError('pDiscountPercent', 'El descuento individual debe estar entre 0.5 y 100%.');
       return;
@@ -2492,7 +2506,11 @@ async function loadStorePromotion() {
   } catch (error) {
     console.error('[store-promotion]', error);
     const status = document.getElementById('storePromotionStatus');
-    if (status) status.textContent = 'No se pudo cargar la promoción. No cambies ni guardes datos hasta actualizar el panel.';
+    if (status) status.textContent = 'La configuración de promociones aún no está disponible en Supabase. Aplica y verifica la migración antes de activar descuentos.';
+    ['storePromotionEnabled','storePromotionPercent','storePromotionStartsAt','storePromotionEndsAt','saveStorePromotionBtn'].forEach((id) => {
+      const field = document.getElementById(id);
+      if (field) field.disabled = true;
+    });
   }
 }
 
