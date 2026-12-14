@@ -37,6 +37,7 @@ const product = {
 
 async function installAdminMocks(page, role = 'admin') {
   const blockedWrites = [];
+  let allowPickup = false;
 
   await page.addInitScript((userId) => {
     sessionStorage.setItem('rx_sb_session', JSON.stringify({
@@ -76,6 +77,29 @@ async function installAdminMocks(page, role = 'admin') {
             role,
             referral_code: 'DEMO-ADMIN'
           }])
+        });
+        return;
+      }
+
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/store_settings') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{ id: 1, allow_pickup: allowPickup, updated_at: '2026-12-14T00:00:00Z' }])
+        });
+        return;
+      }
+
+      if (request.method() === 'PATCH' && url.pathname === '/rest/v1/store_settings') {
+        if (role !== 'admin') {
+          await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'permission denied' }) });
+          return;
+        }
+        allowPickup = request.postDataJSON().allow_pickup === true;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{ id: 1, allow_pickup: allowPickup, updated_at: new Date().toISOString() }])
         });
         return;
       }
@@ -206,11 +230,34 @@ test('el espacio de Moda filtra y abre el editor específico sin escribir en Sup
   expect(pageErrors).toEqual([]);
 });
 
+test('admin puede activar y desactivar la recogida desde Configuración de tienda', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnSettings').click();
+  await expect(page.locator('#storeAllowPickup')).not.toBeChecked();
+  await expect(page.locator('#storeSettingsStatus')).toContainText('únicamente con mensajería');
+
+  await page.locator('#storeAllowPickup').check();
+  await page.locator('#saveStoreSettingsBtn').click();
+  await expect(page.locator('#storeSettingsStatus')).toContainText('recogida ya está disponible');
+
+  await page.locator('#storeAllowPickup').uncheck();
+  await page.locator('#saveStoreSettingsBtn').click();
+  await expect(page.locator('#storeSettingsStatus')).toContainText('solo podrán elegir mensajería');
+
+  expect(blockedWrites).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 test('el espacio de Moda no aparece a perfiles que no son administradores', async ({ page }) => {
   const blockedWrites = await installAdminMocks(page, 'staff');
   await page.goto('/admin.html');
   await expect(page.locator('#adminLayout')).toBeVisible();
   await expect(page.locator('#tabBtnFashion')).toBeHidden();
+  await expect(page.locator('#tabBtnSettings')).toBeHidden();
   expect(blockedWrites).toEqual([]);
 });
 
