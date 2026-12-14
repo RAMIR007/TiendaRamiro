@@ -17,8 +17,9 @@ function installProductResponse(product, assertions = () => {}) {
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async (url, options) => {
-    calls += 1;
     const endpoint = new URL(String(url));
+    if (endpoint.pathname.endsWith("/store_promotions")) return Response.json([]);
+    calls += 1;
     assert.equal(endpoint.searchParams.get("id"), `eq.${productId}`);
     assert.equal(endpoint.searchParams.get("active"), "eq.true");
     assert.equal(options.headers.apikey, "public-test-key");
@@ -41,7 +42,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     inventory_policy: "replenishable",
     active: true
   }, (endpoint) => {
-    assert.equal(endpoint.searchParams.get("select"), "id,name,description,images,price_cents,stock,supplier_available,inventory_policy");
+    assert.equal(endpoint.searchParams.get("select"), "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   });
 
   try {
@@ -63,6 +64,41 @@ test("product preview contains safe Open Graph metadata, current price and avail
     assert.doesNotMatch(html, /stock=4|price_cents/);
   } finally {
     mock.restore();
+  }
+});
+
+test("product share preview applies a valid stacked promotion to the displayed price", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const endpoint = new URL(String(input));
+    if (endpoint.pathname.endsWith("/products")) {
+      return Response.json([{
+        id: productId, name: "Chaqueta", description: "Chaqueta de marca", images: [],
+        price_cents: 2000, stock: 3, active: true,
+        discount_enabled: true, discount_percent: 15, discount_mode: "stack",
+        discount_starts_at: null, discount_ends_at: null
+      }]);
+    }
+    if (endpoint.pathname.endsWith("/store_promotions")) {
+      return Response.json([{
+        enabled: true, discount_percent: 10,
+        starts_at: new Date(Date.now() - 60000).toISOString(),
+        ends_at: new Date(Date.now() + 3600000).toISOString()
+      }]);
+    }
+    throw new Error("Unexpected request: " + endpoint.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Antes: \$20\.00 USD/);
+    assert.match(html, /Precio: \$15\.00 USD/);
+    assert.match(html, /Descuento: 25%/);
+    assert.match(html, /product:original_price:amount/);
+    assert.match(html, /product:sale_price:amount/);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 
@@ -144,6 +180,7 @@ test("falls back to the legacy catalog while the fashion migration is not yet ap
   globalThis.fetch = async (url) => {
     calls += 1;
     const endpoint = new URL(String(url));
+    if (endpoint.pathname.endsWith("/store_promotions")) return Response.json([]);
     if (endpoint.searchParams.get("select").includes("inventory_policy")) {
       return new Response(JSON.stringify({ message: "column products.inventory_policy does not exist" }), { status: 400 });
     }
