@@ -16,6 +16,7 @@ let productLocalImages = [];
 let aiCandidateImages = [];
 let aiLastDraft = null;
 let productSaveInProgress = false;
+let storePromotionCache = null;
 let uncertainProductSave = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -102,7 +103,7 @@ function showAdminPanel() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([loadCategories(), loadProducts(), loadOrders(), loadAudit()]);
+  await Promise.allSettled([loadCategories(), loadProducts(), loadOrders(), loadAudit(), loadStorePromotion()]);
   adminLastUpdated = new Date();
   renderAdminOverview();
 }
@@ -311,7 +312,7 @@ async function loadCategories() {
 
 function switchAdminTab(tabKey) {
   if (tabKey === 'fashion' && !isAdmin()) return;
-  const tabs = ['products', 'fashion', 'orders', 'reports', 'audit'];
+  const tabs = ['products', 'fashion', 'promotions', 'orders', 'reports', 'audit'];
 
   tabs.forEach((tab) => {
     const capitalized = tab.charAt(0).toUpperCase() + tab.slice(1);
@@ -330,6 +331,7 @@ function switchAdminTab(tabKey) {
   });
 
   if (tabKey === 'fashion') renderFashionAdminWorkspace();
+  if (tabKey === 'promotions') loadStorePromotion();
   if (tabKey === 'orders') renderOrdersHistory();
   if (tabKey === 'reports') renderReports();
   if (tabKey === 'audit') renderAuditLogs();
@@ -1048,6 +1050,11 @@ function openCreateModal() {
   document.getElementById('pCost').value = '';
   document.getElementById('pCommission').value = '';
   document.getElementById('pCommissionType').value = 'percent';
+  document.getElementById('pDiscountEnabled').checked = false;
+  document.getElementById('pDiscountPercent').value = '0';
+  document.getElementById('pDiscountMode').value = 'independent';
+  document.getElementById('pDiscountStartsAt').value = '';
+  document.getElementById('pDiscountEndsAt').value = '';
   updateMarginPreview();
   openModal(document.getElementById('formModal'));
   } catch (error) {
@@ -1084,6 +1091,11 @@ function openEditModal(productId) {
   document.getElementById('pCategory').value = product.category;
   setProductSubmitLabel('Guardar cambios');
   document.getElementById('pPrice').value = product.price;
+  document.getElementById('pDiscountEnabled').checked = product.discountEnabled === true;
+  document.getElementById('pDiscountPercent').value = String(product.discountPercent || 0);
+  document.getElementById('pDiscountMode').value = product.discountMode === 'stack' ? 'stack' : 'independent';
+  document.getElementById('pDiscountStartsAt').value = toDateTimeLocalInput(product.discountStartsAt);
+  document.getElementById('pDiscountEndsAt').value = toDateTimeLocalInput(product.discountEndsAt);
   document.getElementById('pStock').value = product.stock;
   document.getElementById('pSupplierAvailable').checked = product.supplierAvailable;
   syncSupplierAvailabilityInput();
@@ -1799,9 +1811,28 @@ async function handleSaveProduct(event) {
       supplier = supplierRaw || (existing ? existing.supplier : null);
     }
 
+    const discountEnabled = isAdmin() && document.getElementById('pDiscountEnabled').checked;
+    const discountPercent = Number(document.getElementById('pDiscountPercent').value) || 0;
+    const discountMode = document.getElementById('pDiscountMode').value === 'stack' ? 'stack' : 'independent';
+    const discountStartsAt = parseDateTimeLocalInput('pDiscountStartsAt');
+    const discountEndsAt = parseDateTimeLocalInput('pDiscountEndsAt');
+    if (discountEnabled && (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100)) {
+      reportProductValidationError('pDiscountPercent', 'El descuento individual debe estar entre 0.5 y 100%.');
+      return;
+    }
+    if (discountStartsAt && discountEndsAt && Date.parse(discountEndsAt) <= Date.parse(discountStartsAt)) {
+      reportProductValidationError('pDiscountEndsAt', 'La fecha límite debe ser posterior al inicio.');
+      return;
+    }
+
     product = {
       name,
       category: validCategory,
+      discountEnabled,
+      discountPercent: discountEnabled ? discountPercent : 0,
+      discountMode,
+      discountStartsAt: discountEnabled ? discountStartsAt : null,
+      discountEndsAt: discountEnabled ? discountEndsAt : null,
       price,
       stock: finalStock,
       supplierAvailable,
@@ -2425,6 +2456,84 @@ function closeTopModal() {
   return false;
 }
 
+
+function toDateTimeLocalInput(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function parseDateTimeLocalInput(id) {
+  const value = document.getElementById(id)?.value || '';
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+async function loadStorePromotion() {
+  if (!isAdmin()) return;
+  try {
+    storePromotionCache = await fetchStorePromotionFromApi({ includeDisabled: true });
+    const promotion = storePromotionCache || {};
+    const enabled = document.getElementById('storePromotionEnabled');
+    const percent = document.getElementById('storePromotionPercent');
+    const starts = document.getElementById('storePromotionStartsAt');
+    const ends = document.getElementById('storePromotionEndsAt');
+    if (enabled) enabled.checked = promotion.enabled === true;
+    if (percent) percent.value = String(promotion.discountPercent || 0);
+    if (starts) starts.value = toDateTimeLocalInput(promotion.startsAt);
+    if (ends) ends.value = toDateTimeLocalInput(promotion.endsAt);
+    const status = document.getElementById('storePromotionStatus');
+    if (status) status.textContent = promotion.enabled
+      ? 'Promoción guardada. La vigencia se evalúa automáticamente al consultar el catálogo y al crear pedidos.'
+      : 'No hay una promoción general activa.';
+  } catch (error) {
+    console.error('[store-promotion]', error);
+    const status = document.getElementById('storePromotionStatus');
+    if (status) status.textContent = 'No se pudo cargar la promoción. No cambies ni guardes datos hasta actualizar el panel.';
+  }
+}
+
+async function handleSaveStorePromotion(event) {
+  event.preventDefault();
+  if (!requireAdmin('gestionar promociones')) return;
+  const enabled = document.getElementById('storePromotionEnabled').checked;
+  const discountPercent = Number(document.getElementById('storePromotionPercent').value);
+  const startsAt = parseDateTimeLocalInput('storePromotionStartsAt');
+  const endsAt = parseDateTimeLocalInput('storePromotionEndsAt');
+  if (enabled && (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100)) {
+    showToast('El descuento general debe estar entre 0.5 y 100%.');
+    return;
+  }
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+    showToast('La fecha límite debe ser posterior al inicio.');
+    return;
+  }
+  const button = document.getElementById('saveStorePromotionBtn');
+  if (button) { button.disabled = true; button.textContent = 'Guardando…'; }
+  try {
+    const promotion = { enabled, discountPercent: enabled ? discountPercent : 0, startsAt, endsAt };
+    await saveStorePromotionInApi(promotion);
+    storePromotionCache = promotion;
+    setActiveStorePromotion(promotion);
+    if (typeof refreshProductsFromServer === 'function') await refreshProductsFromServer({ silent: true });
+    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
+    const status = document.getElementById('storePromotionStatus');
+    if (status) status.textContent = enabled
+      ? 'Promoción guardada. Se aplicará dentro de su período de vigencia y caducará automáticamente.'
+      : 'Promoción desactivada.';
+    await logAudit(enabled ? `Activó una promoción general del ${discountPercent}%` : 'Desactivó la promoción general');
+    showToast('Promoción general guardada.');
+  } catch (error) {
+    console.error('[store-promotion-save]', error);
+    showToast(error.message || 'No se pudo guardar la promoción.');
+  } finally {
+    if (button) { button.disabled = false; button.textContent = 'Guardar promoción general'; }
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Eventos                                                             */
 /* ------------------------------------------------------------------ */
@@ -2433,6 +2542,7 @@ function setupAdminEvents() {
   document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
   const productForm = document.getElementById('productForm');
   productForm?.addEventListener('submit', handleSaveProduct);
+  document.getElementById('storePromotionForm')?.addEventListener('submit', handleSaveStorePromotion);
   productForm?.addEventListener('input', (event) => {
     if (event.target instanceof HTMLElement) event.target.removeAttribute('aria-invalid');
   });
