@@ -51,8 +51,8 @@ grant insert, update, delete on table public.store_promotions to authenticated;
 
 drop policy if exists store_promotions_public_read on public.store_promotions;
 create policy store_promotions_public_read
-  on public.store_promotions for select to anon, authenticated
-  using (enabled = true or private.is_admin());
+  on public.store_promotions for select to anon
+  using (enabled = true);
 
 drop policy if exists store_promotions_admin_all on public.store_promotions;
 create policy store_promotions_admin_all
