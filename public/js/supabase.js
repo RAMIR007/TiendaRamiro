@@ -897,6 +897,37 @@ async function saveStorePromotionInApi(promotion) {
   });
 }
 
+async function fetchStoreSettingsFromApi(options = {}) {
+  const requireAdminSession = options.requireAdmin === true;
+  const token = requireAdminSession ? await requireAccessToken() : null;
+  const rows = await supabaseRequest('/rest/v1/store_settings?select=id,allow_pickup,updated_at&id=eq.1&limit=1', { token });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return {
+    allowPickup: row?.allow_pickup === true,
+    updatedAt: row?.updated_at || null
+  };
+}
+
+async function saveStoreSettingsInApi(settings) {
+  const token = await requireAccessToken();
+  const rows = await supabaseRequest('/rest/v1/store_settings?id=eq.1', {
+    method: 'PATCH',
+    token,
+    body: {
+      allow_pickup: settings.allowPickup === true,
+      updated_at: new Date().toISOString()
+    },
+    prefer: 'return=representation'
+  });
+  if (!Array.isArray(rows) || rows.length !== 1) {
+    throw new SupabaseError('No se pudo guardar la configuración. Verifica que tu cuenta tenga permisos de administrador.', 403, rows);
+  }
+  return {
+    allowPickup: rows[0].allow_pickup === true,
+    updatedAt: rows[0].updated_at || null
+  };
+}
+
 async function createOrderInApi(order) {
   const data = await supabaseRequest('/rest/v1/rpc/create_order', {
     method: 'POST',
