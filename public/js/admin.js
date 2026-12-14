@@ -17,6 +17,7 @@ let aiCandidateImages = [];
 let aiLastDraft = null;
 let productSaveInProgress = false;
 let storePromotionCache = null;
+let storeSettingsCache = null;
 let uncertainProductSave = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -103,7 +104,7 @@ function showAdminPanel() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([loadCategories(), loadProducts(), loadOrders(), loadAudit(), loadStorePromotion()]);
+  await Promise.allSettled([loadCategories(), loadProducts(), loadOrders(), loadAudit(), loadStorePromotion(), loadStoreSettings()]);
   adminLastUpdated = new Date();
   renderAdminOverview();
 }
@@ -311,8 +312,8 @@ async function loadCategories() {
 /* ------------------------------------------------------------------ */
 
 function switchAdminTab(tabKey) {
-  if (tabKey === 'fashion' && !isAdmin()) return;
-  const tabs = ['products', 'fashion', 'promotions', 'orders', 'reports', 'audit'];
+  if (['fashion', 'promotions', 'settings'].includes(tabKey) && !isAdmin()) return;
+  const tabs = ['products', 'fashion', 'promotions', 'settings', 'orders', 'reports', 'audit'];
 
   tabs.forEach((tab) => {
     const capitalized = tab.charAt(0).toUpperCase() + tab.slice(1);
@@ -332,6 +333,7 @@ function switchAdminTab(tabKey) {
 
   if (tabKey === 'fashion') renderFashionAdminWorkspace();
   if (tabKey === 'promotions') loadStorePromotion();
+  if (tabKey === 'settings') loadStoreSettings();
   if (tabKey === 'orders') renderOrdersHistory();
   if (tabKey === 'reports') renderReports();
   if (tabKey === 'audit') renderAuditLogs();
@@ -2517,6 +2519,54 @@ async function loadStorePromotion() {
   }
 }
 
+async function loadStoreSettings() {
+  if (!isAdmin()) return;
+  const checkbox = document.getElementById('storeAllowPickup');
+  const status = document.getElementById('storeSettingsStatus');
+  const button = document.getElementById('saveStoreSettingsBtn');
+  try {
+    storeSettingsCache = await fetchStoreSettingsFromApi({ requireAdmin: true });
+    if (checkbox) checkbox.checked = storeSettingsCache.allowPickup === true;
+    if (status) status.textContent = storeSettingsCache.allowPickup
+      ? 'Recogida habilitada. Los clientes pueden elegirla al finalizar el pedido.'
+      : 'La tienda está configurada para operar únicamente con mensajería.';
+    if (checkbox) checkbox.disabled = false;
+    if (button) button.disabled = false;
+  } catch (error) {
+    console.error('[store-settings]', error);
+    if (status) status.textContent = 'No se pudo cargar la configuración. La recogida seguirá desactivada por seguridad.';
+    if (checkbox) { checkbox.checked = false; checkbox.disabled = true; }
+    if (button) button.disabled = true;
+  }
+}
+
+async function handleSaveStoreSettings(event) {
+  event.preventDefault();
+  if (!requireAdmin('configurar las opciones de entrega')) return;
+  const checkbox = document.getElementById('storeAllowPickup');
+  const button = document.getElementById('saveStoreSettingsBtn');
+  const status = document.getElementById('storeSettingsStatus');
+  const allowPickup = checkbox?.checked === true;
+  if (button) { button.disabled = true; button.textContent = 'Guardando…'; }
+  try {
+    storeSettingsCache = await saveStoreSettingsInApi({ allowPickup });
+    if (checkbox) checkbox.checked = storeSettingsCache.allowPickup === true;
+    if (status) status.textContent = storeSettingsCache.allowPickup
+      ? 'Configuración guardada. La recogida ya está disponible en el checkout.'
+      : 'Configuración guardada. Los clientes solo podrán elegir mensajería.';
+    await logAudit(allowPickup
+      ? 'Habilitó la recogida en punto físico para el checkout'
+      : 'Deshabilitó la recogida en punto físico; checkout solo con mensajería');
+    showToast(allowPickup ? 'Recogida habilitada.' : 'Recogida deshabilitada. La tienda ofrece mensajería.');
+  } catch (error) {
+    console.error('[store-settings-save]', error);
+    if (status) status.textContent = 'No se pudo guardar la configuración. Se mantiene el último valor confirmado.';
+    showToast(error.message || 'No se pudo guardar la configuración.');
+  } finally {
+    if (button) { button.disabled = false; button.textContent = 'Guardar configuración'; }
+  }
+}
+
 async function handleSaveStorePromotion(event) {
   event.preventDefault();
   if (!requireAdmin('gestionar promociones')) return;
@@ -2564,6 +2614,7 @@ function setupAdminEvents() {
   const productForm = document.getElementById('productForm');
   productForm?.addEventListener('submit', handleSaveProduct);
   document.getElementById('storePromotionForm')?.addEventListener('submit', handleSaveStorePromotion);
+  document.getElementById('storeSettingsForm')?.addEventListener('submit', handleSaveStoreSettings);
   productForm?.addEventListener('input', (event) => {
     if (event.target instanceof HTMLElement) event.target.removeAttribute('aria-invalid');
   });
