@@ -28,8 +28,10 @@ function getEffectiveDiscountPercent(product, now = Date.now()) {
 }
 
 function getEffectiveProductPrice(product, now = Date.now()) {
-  const base = Math.max(0, Number(product?.price) || 0);
-  return Math.round(base * (1 - getEffectiveDiscountPercent(product, now) / 100) * 100) / 100;
+  const baseCents = Math.max(0, Math.round((Number(product?.price) || 0) * 100));
+  const discountPercent = getEffectiveDiscountPercent(product, now);
+  const discountCents = Math.round(baseCents * discountPercent / 100);
+  return (baseCents - discountCents) / 100;
 }
 
 function setActiveStorePromotion(promotion) {
