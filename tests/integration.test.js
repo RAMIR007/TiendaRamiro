@@ -1235,8 +1235,13 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('tabBtnFashion').getAttribute('aria-selected'), 'true');
 
     dispatchKey('ArrowRight');
-    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnPromotions');
+    assert.strictEqual(adminDoc.getElementById('tabBtnPromotions').getAttribute('aria-selected'), 'true');
 
+    dispatchKey('ArrowRight');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+    dispatchKey('ArrowLeft');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnPromotions');
     dispatchKey('ArrowLeft');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnFashion');
     dispatchKey('ArrowLeft');
