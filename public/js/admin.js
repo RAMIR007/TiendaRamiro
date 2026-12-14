@@ -2199,7 +2199,10 @@ function renderOrdersHistory() {
 
     const itemsHtml = order.items.map((item) => `
       <li>
-        <span>${item.quantity}x ${escapeHtml(item.name)}${item.variant ? ` (${escapeHtml(item.variant)})` : ''}</span>
+        <span>
+          ${item.quantity}x ${escapeHtml(item.name)}${item.variant ? ` (${escapeHtml(item.variant)})` : ''}
+          ${item.discountPercent > 0 ? `<small class="table-muted">Antes: ${escapeHtml(formatCents(item.listUnitPriceCents * item.quantity))} · Rebaja: -${escapeHtml(item.discountPercent)}%</small>` : ''}
+        </span>
         <span>${escapeHtml(formatCents(item.unitPriceCents * item.quantity))}</span>
       </li>
     `).join('');
