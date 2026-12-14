@@ -242,8 +242,8 @@ test('admin puede activar y desactivar la recogida desde Configuración de tiend
 
   await page.goto('/admin.html');
   await page.locator('#tabBtnSettings').click();
-  await expect(page.locator('#storeAllowPickup')).not.toBeChecked();
   await expect(page.locator('#storeSettingsStatus')).toContainText('únicamente con mensajería');
+  await expect(page.locator('#storeAllowPickup')).not.toBeChecked();
 
   await page.locator('#storeAllowPickup').check();
   await page.locator('#saveStoreSettingsBtn').click();
