@@ -4,7 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const migrationPath = path.join(__dirname, '..', 'supabase/migrations/20261214150000_product_promotions.sql');
+const migrationDir = path.join(__dirname, '..', 'supabase/migrations');
+const migrationFile = fs.readdirSync(migrationDir).find((name) => name.endsWith('_product_promotions.sql'));
+if (!migrationFile) throw new Error('No se encontró la fuente de migración de promociones.');
+const migrationPath = path.join(migrationDir, migrationFile);
 const sql = fs.readFileSync(migrationPath, 'utf8');
 
 const checks = [
