@@ -105,6 +105,11 @@
         tabindex="-1" data-admin-only hidden>
         🏷️ Promociones
       </button>
+      <button type="button" id="tabBtnSettings" class="btn btn-secondary" role="tab"
+        aria-selected="false" aria-controls="tabContentSettings" data-action="switch-tab" data-tab="settings"
+        tabindex="-1" data-admin-only hidden>
+        ⚙️ Configuración de tienda
+      </button>
       <button type="button" id="tabBtnOrders" class="btn btn-secondary" role="tab"
         aria-selected="false" aria-controls="tabContentOrders" data-action="switch-tab" data-tab="orders" tabindex="-1">
         <span>💰 Pedidos y Ventas (<span id="ordersBadgeCount">0</span>)</span>
@@ -241,6 +246,26 @@
         </div>
         <p id="storePromotionStatus" class="admin-data-status" role="status" aria-live="polite"></p>
         <button type="submit" class="btn btn-primary" id="saveStorePromotionBtn">Guardar promoción general</button>
+      </form>
+    </section>
+
+    <!-- Configuración operativa de la tienda -->
+    <section id="tabContentSettings" class="products-table-card panel-pad" role="tabpanel"
+      aria-labelledby="tabBtnSettings" hidden data-admin-only>
+      <div class="panel-header">
+        <div>
+          <h2>Configuración de entrega</h2>
+          <span class="panel-subtitle">Controla qué modalidades puede elegir el cliente al finalizar su pedido.</span>
+        </div>
+      </div>
+      <form id="storeSettingsForm" class="promotion-form">
+        <label class="availability-toggle" for="storeAllowPickup">
+          <input type="checkbox" id="storeAllowPickup">
+          <span>Permitir recogida en un punto físico</span>
+        </label>
+        <p class="form-hint">Déjalo desactivado mientras la tienda opere únicamente con mensajería. Al activarlo, el cliente podrá elegir recogida en el checkout. Habilítalo solo cuando tengas un punto físico y condiciones de recogida confirmados.</p>
+        <p id="storeSettingsStatus" class="admin-data-status" role="status" aria-live="polite">Cargando configuración…</p>
+        <button type="submit" class="btn btn-primary" id="saveStoreSettingsBtn">Guardar configuración</button>
       </form>
     </section>
 
