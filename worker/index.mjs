@@ -179,12 +179,17 @@ async function getProduct(productId, env, origin) {
 
   if (!response.ok) {
     const details = await response.text();
-    const missingSchemaFields = response.status === 400
-      && /inventory_policy|discount_enabled|discount_percent|discount_mode|column .* does not exist|could not find the .* column/i.test(details);
-    if (!missingSchemaFields) throw new Error(`Catalog request failed: ${response.status}`);
+    const missingPromotionFields = response.status === 400
+      && /discount_enabled|discount_percent|discount_mode|discount_starts_at|discount_ends_at/i.test(details);
+    const missingFashionFields = response.status === 400
+      && /inventory_policy|column .* does not exist|could not find the .* column/i.test(details);
+    if (!missingPromotionFields && !missingFashionFields) throw new Error(`Catalog request failed: ${response.status}`);
 
-    // Backward-compatible mode until the separately approved Supabase migration is applied.
-    endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,active");
+    // Preserve the existing fashion inventory contract when only promotions are not yet migrated.
+    const fallbackFields = missingPromotionFields && !/inventory_policy/.test(details)
+      ? "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,active"
+      : "id,name,description,images,price_cents,stock,supplier_available,active";
+    endpoint.searchParams.set("select", fallbackFields);
     response = await fetch(endpoint.toString(), requestOptions);
     if (!response.ok) throw new Error(`Legacy catalog request failed: ${response.status}`);
   }
