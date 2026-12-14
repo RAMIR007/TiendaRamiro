@@ -194,7 +194,7 @@ test("falls back to the legacy catalog while the fashion migration is not yet ap
     const html = await response.text();
     assert.equal(response.status, 200);
     assert.match(html, /Legacy shared product/);
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
