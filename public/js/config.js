@@ -33,8 +33,8 @@ const STORE_CONFIG = {
   ],
 
   checkout: {
-    // Recogida solo se ofrece cuando existe un punto físico confirmado.
-    // La activación administrativa global requiere configuración persistente del servidor.
+    // Fallback seguro. El valor efectivo se carga desde public.store_settings.
+    // Si no se puede verificar el ajuste remoto, la recogida permanece desactivada.
     allowPickup: false,
     minNameLength: 3,
     minAddressLength: 5,
