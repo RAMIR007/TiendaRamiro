@@ -45,14 +45,32 @@ function renderProductPage(product, requestUrl) {
   const shareUrl = new URL(`/share/${encodeURIComponent(product.id)}`, url.origin).toString();
   const title = cleanText(product.name, 120) || "Producto";
   const description = cleanText(cleanProductDescription(product.description), 160);
-  const price = formatPrice(product.price_cents);
+  const listPrice = formatPrice(product.price_cents);
+  const now = Date.now();
+  const globalPromotion = product.store_promotion || null;
+  const globalActive = globalPromotion?.enabled === true
+    && (!globalPromotion.starts_at || Date.parse(globalPromotion.starts_at) <= now)
+    && (!globalPromotion.ends_at || Date.parse(globalPromotion.ends_at) > now);
+  const globalPercent = globalActive ? Math.max(0, Math.min(100, Number(globalPromotion.discount_percent) || 0)) : 0;
+  const productActive = product.discount_enabled === true
+    && Number(product.discount_percent) > 0
+    && (!product.discount_starts_at || Date.parse(product.discount_starts_at) <= now)
+    && (!product.discount_ends_at || Date.parse(product.discount_ends_at) > now);
+  const individualPercent = productActive ? Math.max(0, Math.min(100, Number(product.discount_percent) || 0)) : 0;
+  const discountPercent = productActive
+    ? (product.discount_mode === "stack" ? Math.min(100, globalPercent + individualPercent) : individualPercent)
+    : globalPercent;
+  const finalPriceCents = Math.max(0, Math.round(Number(product.price_cents) * (1 - discountPercent / 100)));
+  const price = formatPrice(finalPriceCents);
   const inStock = Number(product.stock) > 0 || product.supplier_available === true;
   const availability = Number(product.stock) > 0
     ? "Disponible"
     : (product.supplier_available === true ? "Disponible con proveedor" : "Agotado");
   const socialDescription = [
     description,
-    price ? `Precio: $${price} USD` : "",
+    discountPercent > 0 && listPrice ? `Antes: ${listPrice} USD` : "",
+    price ? `Precio: ${price} USD` : "",
+    discountPercent > 0 ? `Descuento: ${discountPercent}%` : "",
     availability
   ].filter(Boolean).join(" · ") || `Descubre ${title} en RamiroX Market.`;
   const image = getPublicImage(product.images, url.origin);
@@ -67,7 +85,7 @@ function renderProductPage(product, requestUrl) {
     ? "https://schema.org/InStock"
     : "https://schema.org/OutOfStock";
   const priceMarkup = price
-    ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="USD">`
+    ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="USD">${discountPercent > 0 && listPrice ? `<meta property="product:original_price:amount" content="${listPrice}"><meta property="product:sale_price:amount" content="${price}">` : ""}`
     : "";
   const jsonLd = JSON.stringify({
     "@context": "https://schema.org",
@@ -150,7 +168,7 @@ async function getProduct(productId, env, origin) {
   const endpoint = new URL(`${baseUrl}/rest/v1/products`);
   endpoint.searchParams.set("id", `eq.${productId}`);
   endpoint.searchParams.set("active", "eq.true");
-  endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,inventory_policy");
+  endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   endpoint.searchParams.set("limit", "1");
 
   const requestOptions = {
@@ -161,9 +179,9 @@ async function getProduct(productId, env, origin) {
 
   if (!response.ok) {
     const details = await response.text();
-    const missingFashionFields = response.status === 400
-      && /inventory_policy|column .* does not exist|could not find the .* column/i.test(details);
-    if (!missingFashionFields) throw new Error(`Catalog request failed: ${response.status}`);
+    const missingSchemaFields = response.status === 400
+      && /inventory_policy|discount_enabled|discount_percent|discount_mode|column .* does not exist|could not find the .* column/i.test(details);
+    if (!missingSchemaFields) throw new Error(`Catalog request failed: ${response.status}`);
 
     // Backward-compatible mode until the separately approved Supabase migration is applied.
     endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,active");
@@ -175,6 +193,20 @@ async function getProduct(productId, env, origin) {
   if (!Array.isArray(rows) || rows.length !== 1) return null;
   const product = rows[0];
   if (product.inventory_policy === "unique_lot" && Number(product.stock) <= 0) return null;
+
+  try {
+    const promotionUrl = new URL(`${baseUrl}/rest/v1/store_promotions`);
+    promotionUrl.searchParams.set("select", "enabled,discount_percent,starts_at,ends_at");
+    promotionUrl.searchParams.set("id", "eq.1");
+    promotionUrl.searchParams.set("limit", "1");
+    const promotionResponse = await fetch(promotionUrl.toString(), requestOptions);
+    if (promotionResponse.ok) {
+      const promotions = await promotionResponse.json();
+      product.store_promotion = Array.isArray(promotions) ? promotions[0] || null : null;
+    }
+  } catch (error) {
+    // Las promociones son opcionales para la compatibilidad del enlace compartido.
+  }
   return product;
 }
 
