@@ -56,6 +56,15 @@ async function installSafeNetworkMocks(page) {
         return;
       }
 
+      if (request.method() === 'GET' && url.pathname === '/rest/v1/store_settings') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{ id: 1, allow_pickup: false, updated_at: '2026-12-14T00:00:00Z' }])
+        });
+        return;
+      }
+
       if (request.method() === 'GET' && url.pathname === '/rest/v1/categories') {
         await route.fulfill({
           status: 200,
@@ -305,10 +314,12 @@ test('la recogida permanece oculta y no puede seleccionarse cuando está desacti
 });
 
 test('checkout de recogida usa el subtotal del servidor y omite mensajería cuando el administrador lo habilita', async ({ page }) => {
-  await page.route('**/js/config.js', async (route) => {
-    const response = await route.fetch();
-    const source = (await response.text()).replace('allowPickup: false', 'allowPickup: true');
-    await route.fulfill({ response, body: source });
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/store_settings**`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 1, allow_pickup: true, updated_at: '2026-12-14T00:00:00Z' }])
+    });
   });
   let orderPayload = null;
   await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
@@ -342,6 +353,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
   await page.locator('#clientPhone').fill('5355555555');
+  await expect(page.locator('#deliveryMethod option[value="recogida"]')).toBeEnabled();
   await page.locator('#deliveryMethod').selectOption('recogida');
   await page.locator('#clientTimeRange').selectOption('Mañana (9:00 — 12:00)');
 

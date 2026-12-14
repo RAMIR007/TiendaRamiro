@@ -115,6 +115,7 @@ function createMock(mockOptions = {}) {
     aiResponse: { draft: { name: 'Producto IA', categoryKey: 'tecnologia', brand: 'Marca confirmada', description: 'Descripción verificada', badge: null, fashionType: null, condition: null, variants: [], confidence: 0.9, fieldEvidence: [{ field: 'name', basis: 'label', confidence: 'high', note: 'Leído en la etiqueta' }], recommendedPhotoOrder: [0] }, sources: [{ url: 'https://manufacturer.example/product', title: 'Fabricante' }], usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 }, model: 'deepseek-flash' },
     orders: clone(ORDERS),
     storePromotion: { id: 1, enabled: false, discount_percent: 0, starts_at: null, ends_at: null, updated_at: new Date().toISOString() },
+    storeSettings: { id: 1, allow_pickup: false, updated_at: new Date().toISOString() },
     audit: clone(AUDIT),
     profiles: Object.fromEntries(Object.values(USERS).map((user) => [
       user.id,
@@ -240,6 +241,16 @@ function createMock(mockOptions = {}) {
       if (userId !== USERS['admin@test.com'].id) return respond({ message: 'permission denied' }, 403);
       state.storePromotion = { ...state.storePromotion, ...body };
       return respond([]);
+    }
+
+    if (route === '/rest/v1/store_settings' && method === 'GET') {
+      return respond([clone(state.storeSettings)]);
+    }
+
+    if (route === '/rest/v1/store_settings' && method === 'PATCH') {
+      if (userId !== USERS['admin@test.com'].id) return respond({ message: 'permission denied' }, 403);
+      state.storeSettings = { ...state.storeSettings, ...body };
+      return respond([clone(state.storeSettings)]);
     }
 
     if (route === '/rest/v1/categories' && method === 'GET') {
@@ -726,6 +737,7 @@ async function login(win, doc, email, password) {
   });
 
   await check('genera el vale de recogida con sus campos y sin datos de mensajería', async () => {
+    storeMock.state.storeSettings.allow_pickup = true;
     win.eval('STORE_CONFIG.checkout.allowPickup = true');
     assert.strictEqual(win.addToCart('11111111-1111-4111-8111-111111111111'), true);
     const method = doc.getElementById('deliveryMethod');
@@ -757,6 +769,8 @@ async function login(win, doc, email, password) {
     assert.ok(!voucher.includes('Dirección:'));
     assert.ok(!voucher.includes('Precio de mensajería'));
     assert.ok(voucher.includes('Total de recogida (confirmado por el servidor): $28 USD'));
+    storeMock.state.storeSettings.allow_pickup = false;
+    win.eval('STORE_CONFIG.checkout.allowPickup = false');
   });
 
   await check('escapa un producto malicioso que llega de la API', async () => {
@@ -1239,7 +1253,13 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('tabBtnPromotions').getAttribute('aria-selected'), 'true');
 
     dispatchKey('ArrowRight');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnSettings');
+    assert.strictEqual(adminDoc.getElementById('tabBtnSettings').getAttribute('aria-selected'), 'true');
+
+    dispatchKey('ArrowRight');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+    dispatchKey('ArrowLeft');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnSettings');
     dispatchKey('ArrowLeft');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnPromotions');
     dispatchKey('ArrowLeft');
@@ -1252,6 +1272,25 @@ async function login(win, doc, email, password) {
 
     dispatchKey('Home');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnProducts');
+  });
+
+  await check('el administrador puede habilitar y deshabilitar la recogida desde Configuración de tienda', async () => {
+    assert.ok(adminDoc.getElementById('tabBtnSettings'));
+    adminWin.switchAdminTab('settings');
+    await tick(40);
+    const checkbox = adminDoc.getElementById('storeAllowPickup');
+    assert.ok(checkbox);
+    assert.strictEqual(checkbox.checked, false);
+    checkbox.checked = true;
+    submit(adminDoc.getElementById('storeSettingsForm'));
+    await tick(60);
+    assert.strictEqual(adminMock.state.storeSettings.allow_pickup, true);
+    assert.match(adminDoc.getElementById('storeSettingsStatus').textContent, /recogida ya está disponible/i);
+    checkbox.checked = false;
+    submit(adminDoc.getElementById('storeSettingsForm'));
+    await tick(60);
+    assert.strictEqual(adminMock.state.storeSettings.allow_pickup, false);
+    assert.match(adminDoc.getElementById('storeSettingsStatus').textContent, /solo podrán elegir mensajería/i);
   });
 
   await check('el espacio de trabajo Moda reutiliza el catálogo y permite revisar sus artículos', () => {
