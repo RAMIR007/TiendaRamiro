@@ -325,12 +325,7 @@ function productToRow(product) {
     description: product.description || '',
     images: product.images || [],
     variants: product.variants || [],
-    active: product.active !== false,
-    discount_enabled: product.discountEnabled === true,
-    discount_percent: Math.max(0, Math.min(100, Number(product.discountPercent) || 0)),
-    discount_mode: product.discountMode === 'stack' ? 'stack' : 'independent',
-    discount_starts_at: product.discountStartsAt || null,
-    discount_ends_at: product.discountEndsAt || null
+    active: product.active !== false
   };
 
   if (promotionsSchemaAvailable) {
