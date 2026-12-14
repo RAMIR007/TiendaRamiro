@@ -15,6 +15,7 @@ let currentModalQty = 1;
 let modalLastFocused = null;
 let catalogState = 'loading';
 let catalogError = '';
+let promotionBoundaryTimer = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   applyStoreConfig();
@@ -41,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function refreshStorePromotion() {
   try {
     setActiveStorePromotion(await fetchStorePromotionFromApi());
+    schedulePromotionBoundaryRefresh();
     renderCatalog();
     if (currentModalProduct) openProductModal(currentModalProduct.id);
     if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
@@ -48,6 +50,33 @@ async function refreshStorePromotion() {
     console.warn('[promotion] No se pudo actualizar la promoción general.', error);
     setActiveStorePromotion(null);
   }
+}
+
+function schedulePromotionBoundaryRefresh() {
+  if (promotionBoundaryTimer) clearTimeout(promotionBoundaryTimer);
+  promotionBoundaryTimer = null;
+  const now = Date.now();
+  const boundaries = [];
+  const addBoundary = (value) => {
+    const time = value ? Date.parse(value) : NaN;
+    if (Number.isFinite(time) && time > now) boundaries.push(time);
+  };
+  addBoundary(activeStorePromotion?.startsAt);
+  addBoundary(activeStorePromotion?.endsAt);
+  getCachedProducts().forEach((product) => {
+    if (product.discountEnabled) {
+      addBoundary(product.discountStartsAt);
+      addBoundary(product.discountEndsAt);
+    }
+  });
+  if (!boundaries.length) return;
+  const delay = Math.max(50, Math.min(2147483000, Math.min(...boundaries) - now + 100));
+  promotionBoundaryTimer = setTimeout(() => {
+    renderCatalog();
+    if (currentModalProduct) openProductModal(currentModalProduct.id);
+    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
+    schedulePromotionBoundaryRefresh();
+  }, delay);
 }
 
 async function refreshProductsFromServer(options = {}) {
@@ -63,6 +92,7 @@ async function refreshProductsFromServer(options = {}) {
   try {
     const products = await fetchProductsFromApi();
     setCachedProducts(products);
+    schedulePromotionBoundaryRefresh();
     catalogState = 'ready';
     catalogError = '';
 
