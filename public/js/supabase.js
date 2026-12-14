@@ -468,7 +468,7 @@ async function deleteProductImagesInApi(paths) {
 function isMissingPromotionSchemaError(error) {
   if (!error || ![400, 404].includes(Number(error.status))) return false;
   const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
-  return /discount_enabled|discount_percent|discount_mode|discount_starts_at|discount_ends_at|store_promotions|relation .* does not exist|column .* does not exist/.test(details)
+  return /discount_enabled|discount_percent|discount_mode|discount_starts_at|discount_ends_at|store_promotions/.test(details)
     && !/permission denied|not allowed|insufficient privilege/.test(details);
 }
 
