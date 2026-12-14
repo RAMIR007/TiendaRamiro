@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 
-const migrationPath = path.join(__dirname, '..', 'supabase/migrations/20261214150000_product_promotions.sql');
+const migrationPath = path.join(__dirname, '..', 'supabase/migrations/20261214162641_product_promotions.sql');
 const sql = fs.readFileSync(migrationPath, 'utf8');
 
 const checks = [
