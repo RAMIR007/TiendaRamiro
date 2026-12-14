@@ -1250,7 +1250,13 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('tabBtnPromotions').getAttribute('aria-selected'), 'true');
 
     dispatchKey('ArrowRight');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnSettings');
+    assert.strictEqual(adminDoc.getElementById('tabBtnSettings').getAttribute('aria-selected'), 'true');
+
+    dispatchKey('ArrowRight');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+    dispatchKey('ArrowLeft');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnSettings');
     dispatchKey('ArrowLeft');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnPromotions');
     dispatchKey('ArrowLeft');
@@ -1263,6 +1269,25 @@ async function login(win, doc, email, password) {
 
     dispatchKey('Home');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnProducts');
+  });
+
+  await check('el administrador puede habilitar y deshabilitar la recogida desde Configuración de tienda', async () => {
+    assert.ok(adminDoc.getElementById('tabBtnSettings'));
+    adminWin.switchAdminTab('settings');
+    await tick(40);
+    const checkbox = adminDoc.getElementById('storeAllowPickup');
+    assert.ok(checkbox);
+    assert.strictEqual(checkbox.checked, false);
+    checkbox.checked = true;
+    submit(adminDoc.getElementById('storeSettingsForm'));
+    await tick(60);
+    assert.strictEqual(adminMock.state.storeSettings.allow_pickup, true);
+    assert.match(adminDoc.getElementById('storeSettingsStatus').textContent, /recogida ya está disponible/i);
+    checkbox.checked = false;
+    submit(adminDoc.getElementById('storeSettingsForm'));
+    await tick(60);
+    assert.strictEqual(adminMock.state.storeSettings.allow_pickup, false);
+    assert.match(adminDoc.getElementById('storeSettingsStatus').textContent, /solo podrán elegir mensajería/i);
   });
 
   await check('el espacio de trabajo Moda reutiliza el catálogo y permite revisar sus artículos', () => {
