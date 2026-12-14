@@ -57,7 +57,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     assert.ok(html.includes('og:image:type" content="image/webp"'));
     assert.doesNotMatch(html, /http-equiv="refresh"/);
     assert.match(html, /setTimeout/);
-    assert.match(html, /Precio: \$25\.99 USD/);
+    assert.match(html, /Precio: 25\.99 USD/);
     assert.match(html, /Disponible/);
     assert.match(html, /https:\/\/cdn\.example\/silla\.webp/);
     assert.match(html, /\?product=123e4567-e89b-12d3-a456-426614174000/);
@@ -92,8 +92,8 @@ test("product share preview applies a valid stacked promotion to the displayed p
     const response = await worker.fetch(new Request(requestUrl), makeEnv());
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(html, /Antes: \$20\.00 USD/);
-    assert.match(html, /Precio: \$15\.00 USD/);
+    assert.match(html, /Antes: 20\.00 USD/);
+    assert.match(html, /Precio: 15\.00 USD/);
     assert.match(html, /Descuento: 25%/);
     assert.match(html, /product:original_price:amount/);
     assert.match(html, /product:sale_price:amount/);
