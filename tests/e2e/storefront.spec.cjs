@@ -353,6 +353,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
   await page.locator('#clientPhone').fill('5355555555');
+  await expect(page.locator('#deliveryMethod option[value="recogida"]')).toBeEnabled();
   await page.locator('#deliveryMethod').selectOption('recogida');
   await page.locator('#clientTimeRange').selectOption('Mañana (9:00 — 12:00)');
 
