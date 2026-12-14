@@ -769,6 +769,8 @@ async function login(win, doc, email, password) {
     assert.ok(!voucher.includes('Dirección:'));
     assert.ok(!voucher.includes('Precio de mensajería'));
     assert.ok(voucher.includes('Total de recogida (confirmado por el servidor): $28 USD'));
+    storeMock.state.storeSettings.allow_pickup = false;
+    win.eval('STORE_CONFIG.checkout.allowPickup = false');
   });
 
   await check('escapa un producto malicioso que llega de la API', async () => {
