@@ -14,6 +14,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/fashion-inventory*'
+      - 'tests/store-settings*'
       - 'tests/fixtures/**'
       - '.github/workflows/fashion-inventory-postgres.yml'
 
