@@ -841,10 +841,27 @@ function mapOrderRow(row) {
 
 async function fetchOrdersFromApi(limit = 100) {
   const token = await requireAccessToken();
-  const rows = await supabaseRequest(
-    `/rest/v1/orders?select=${SUPABASE_ORDER_SELECT}&order=created_at.desc&limit=${Number(limit) || 100}`,
-    { token }
-  );
+  let rows;
+  try {
+    rows = await supabaseRequest(
+      `/rest/v1/orders?select=${SUPABASE_ORDER_SELECT}&order=created_at.desc&limit=${Number(limit) || 100}`,
+      { token }
+    );
+  } catch (error) {
+    const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+    if (!/list_unit_price_cents|discount_percent|discount_cents|column .* does not exist/.test(details)
+      || /permission denied|not allowed/.test(details)) throw error;
+    const legacySelect = [
+      'id,created_at,status,client_name,client_phone,client_address,client_notes',
+      'total_cents,commission_cents,order_code,delivery_method,payment_method,seller_id,seller_code',
+      'seller:profiles(name,referral_code)',
+      'order_items(id,name,variant,unit_price_cents,quantity,cost_cents,commission_percent,commission_cents,supplier)'
+    ].join(',');
+    rows = await supabaseRequest(
+      `/rest/v1/orders?select=${legacySelect}&order=created_at.desc&limit=${Number(limit) || 100}`,
+      { token }
+    );
+  }
 
   return (Array.isArray(rows) ? rows : []).map(mapOrderRow);
 }
