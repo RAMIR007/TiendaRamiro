@@ -17,6 +17,7 @@ const checks = [
   ['la lectura pública no permite escritura', /store_settings_public_read[\s\S]*for select to anon, authenticated[\s\S]*using \(true\)/i],
   ['la política de escritura exige administrador', /store_settings_admin_update[\s\S]*for update to authenticated[\s\S]*using \(private\.is_admin\(\)\)[\s\S]*with check \(private\.is_admin\(\)\)/i],
   ['la función de trigger usa search_path fijo y no SECURITY DEFINER', /create or replace function private\.enforce_pickup_availability\(\)[\s\S]*language plpgsql[\s\S]*set search_path = pg_catalog[\s\S]*as \$function\$/i.test(sql) && !/create or replace function private\.enforce_pickup_availability\(\)[\s\S]*security definer/i.test(sql)],
+  ['el servidor bloquea la fila de configuración para evitar carreras con el cambio del ajuste', /from public\\.store_settings[\\s\\S]*where id = 1[\\s\\S]*for share/i],
   ['el servidor rechaza recogida cuando el ajuste está apagado', /new\.delivery_method = 'recogida'[\s\S]*from public\.store_settings[\s\S]*if not coalesce\(v_allow_pickup, false\)[\s\S]*raise exception/i],
   ['el trigger protege INSERT y cambios de delivery_method', /before insert or update of delivery_method[\s\S]*on public\.orders[\s\S]*execute function private\.enforce_pickup_availability\(\)/i],
   ['la función del trigger no es ejecutable por roles públicos', /revoke all on function private\.enforce_pickup_availability\(\) from public, anon, authenticated/i],
