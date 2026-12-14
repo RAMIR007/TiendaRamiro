@@ -100,6 +100,11 @@
         tabindex="-1" data-admin-only hidden>
         👕 Gestión de Moda
       </button>
+      <button type="button" id="tabBtnPromotions" class="btn btn-secondary" role="tab"
+        aria-selected="false" aria-controls="tabContentPromotions" data-action="switch-tab" data-tab="promotions"
+        tabindex="-1" data-admin-only hidden>
+        🏷️ Promociones
+      </button>
       <button type="button" id="tabBtnOrders" class="btn btn-secondary" role="tab"
         aria-selected="false" aria-controls="tabContentOrders" data-action="switch-tab" data-tab="orders" tabindex="-1">
         <span>💰 Pedidos y Ventas (<span id="ordersBadgeCount">0</span>)</span>
@@ -203,6 +208,40 @@
           <tbody id="fashionAdminTableBody"><tr><td colspan="8" class="table-empty">Cargando artículos de moda…</td></tr></tbody>
         </table>
       </div>
+    </section>
+
+    <!-- Promociones globales -->
+    <section id="tabContentPromotions" class="products-table-card panel-pad" role="tabpanel"
+      aria-labelledby="tabBtnPromotions" hidden data-admin-only>
+      <div class="panel-header">
+        <div>
+          <h2>Promociones de RamiroX Market</h2>
+          <span class="panel-subtitle">Configura una rebaja general con vigencia automática. Los precios originales no se modifican.</span>
+        </div>
+      </div>
+      <form id="storePromotionForm" class="promotion-form">
+        <label class="availability-toggle" for="storePromotionEnabled">
+          <input type="checkbox" id="storePromotionEnabled">
+          <span>Activar promoción general</span>
+        </label>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="storePromotionPercent">Descuento general (%)</label>
+            <input type="number" id="storePromotionPercent" class="form-control" min="0" max="100" step="0.5" value="0" required>
+          </div>
+          <div class="form-group">
+            <label for="storePromotionStartsAt">Comienza (opcional)</label>
+            <input type="datetime-local" id="storePromotionStartsAt" class="form-control">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="storePromotionEndsAt">Fecha y hora límite (opcional)</label>
+          <input type="datetime-local" id="storePromotionEndsAt" class="form-control">
+          <small class="form-hint">Al superar esta fecha, la promoción deja de aplicarse automáticamente. No necesita una tarea programada.</small>
+        </div>
+        <p id="storePromotionStatus" class="admin-data-status" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn btn-primary" id="saveStorePromotionBtn">Guardar promoción general</button>
+      </form>
     </section>
 
     <!-- Pestaña 2: Historial de Ventas y Pedidos -->
@@ -320,8 +359,40 @@
           </div>
         </section>
 
+        <section class="form-section" data-admin-only hidden>
+          <h3 class="form-section-title">3. Descuento individual</h3>
+          <label class="availability-toggle" for="pDiscountEnabled">
+            <input type="checkbox" id="pDiscountEnabled">
+            <span>Activar rebaja personalizada para este producto</span>
+          </label>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="pDiscountPercent">Descuento individual (%)</label>
+              <input type="number" id="pDiscountPercent" class="form-control" min="0" max="100" step="0.5" value="0">
+            </div>
+            <div class="form-group">
+              <label for="pDiscountMode">Relación con la rebaja general</label>
+              <select id="pDiscountMode" class="form-control">
+                <option value="independent">Independiente: sustituye la general</option>
+                <option value="stack">Acumulable: suma ambos porcentajes</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="pDiscountStartsAt">Comienza (opcional)</label>
+              <input type="datetime-local" id="pDiscountStartsAt" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="pDiscountEndsAt">Fecha límite (opcional)</label>
+              <input type="datetime-local" id="pDiscountEndsAt" class="form-control">
+            </div>
+          </div>
+          <small class="form-hint">La rebaja individual puede ser independiente o acumularse con la general. El servidor limita el descuento combinado al 100%.</small>
+        </section>
+
         <section class="form-section">
-          <h3 class="form-section-title">3. Fotografías</h3>
+          <h3 class="form-section-title">4. Fotografías</h3>
           <div class="form-group">
             <label for="productImageInput">Añadir fotografías desde el dispositivo</label>
             <input type="file" id="productImageInput" class="form-control" accept="image/*" multiple>
