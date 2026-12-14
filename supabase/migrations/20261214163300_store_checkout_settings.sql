@@ -42,7 +42,8 @@ begin
     select allow_pickup
       into v_allow_pickup
     from public.store_settings
-    where id = 1;
+    where id = 1
+    for share;
 
     if not coalesce(v_allow_pickup, false) then
       raise exception 'La recogida no está disponible actualmente';
