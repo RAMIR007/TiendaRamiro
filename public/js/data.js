@@ -7,6 +7,36 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const MANUAL_FASHION_METADATA_PATTERN = /\n?\n?<!--rx-manual-fashion:v1:([\s\S]*?)(?:-->)?\s*$/;
 const FASHION_TYPES = ['ropa', 'calzado', 'accesorio'];
 const FASHION_CONDITIONS = ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'];
+let activeStorePromotion = null;
+
+function isPromotionInWindow(promotion, now = Date.now()) {
+  if (!promotion || promotion.enabled !== true) return false;
+  const starts = promotion.startsAt ? Date.parse(promotion.startsAt) : NaN;
+  const ends = promotion.endsAt ? Date.parse(promotion.endsAt) : NaN;
+  return (!Number.isFinite(starts) || starts <= now) && (!Number.isFinite(ends) || ends > now);
+}
+
+function getEffectiveDiscountPercent(product, now = Date.now()) {
+  const globalPercent = isPromotionInWindow(activeStorePromotion, now)
+    ? Math.max(0, Math.min(100, Number(activeStorePromotion.discountPercent) || 0)) : 0;
+  const productActive = product?.discountEnabled === true && Number(product.discountPercent) > 0
+    && (!product.discountStartsAt || Date.parse(product.discountStartsAt) <= now)
+    && (!product.discountEndsAt || Date.parse(product.discountEndsAt) > now);
+  if (!productActive) return globalPercent;
+  const individual = Math.max(0, Math.min(100, Number(product.discountPercent) || 0));
+  return product.discountMode === 'stack' ? Math.min(100, globalPercent + individual) : individual;
+}
+
+function getEffectiveProductPrice(product, now = Date.now()) {
+  const baseCents = Math.max(0, Math.round((Number(product?.price) || 0) * 100));
+  const discountPercent = getEffectiveDiscountPercent(product, now);
+  const discountCents = Math.round(baseCents * discountPercent / 100);
+  return (baseCents - discountCents) / 100;
+}
+
+function setActiveStorePromotion(promotion) {
+  activeStorePromotion = promotion && typeof promotion === 'object' ? promotion : null;
+}
 
 function decodeManualFashionText(base64) {
   const bytes = atob(base64);
@@ -143,6 +173,11 @@ function normalizeProduct(raw) {
     name,
     category,
     price: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) / 100 : 0,
+    discountEnabled: raw.discount_enabled === true || raw.discountEnabled === true,
+    discountPercent: Math.max(0, Math.min(100, Number(raw.discount_percent ?? raw.discountPercent) || 0)),
+    discountMode: (raw.discount_mode ?? raw.discountMode) === 'stack' ? 'stack' : 'independent',
+    discountStartsAt: typeof (raw.discount_starts_at ?? raw.discountStartsAt) === 'string' ? (raw.discount_starts_at ?? raw.discountStartsAt) : null,
+    discountEndsAt: typeof (raw.discount_ends_at ?? raw.discountEndsAt) === 'string' ? (raw.discount_ends_at ?? raw.discountEndsAt) : null,
     stock: Number.isFinite(stock) && stock >= 0 ? Math.floor(stock) : 0,
     supplierAvailable,
     badge,

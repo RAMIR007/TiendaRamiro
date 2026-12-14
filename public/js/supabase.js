@@ -3,17 +3,19 @@
 // Requiere: js/config.js, js/utils.js y js/data.js cargados antes de usar sus funciones.
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
-const SUPABASE_PRODUCT_SELECT = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
+const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
+const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,label,size,size_system,color,stock,active)';
 const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
 let fashionSchemaAvailable = false;
+let promotionsSchemaAvailable = false;
 const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
   'id,created_at,status,client_name,client_phone,client_address,client_notes',
   'total_cents,commission_cents,order_code,delivery_method,payment_method,seller_id,seller_code',
   'seller:profiles(name,referral_code)',
-  'order_items(id,name,variant,unit_price_cents,quantity,cost_cents,commission_percent,commission_cents,supplier)'
+  'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,cost_cents,commission_percent,commission_cents,supplier)'
 ].join(',');
 
 class SupabaseError extends Error {
@@ -281,6 +283,11 @@ function mapProductRow(row, includeCosts) {
     name: row.name,
     category: row.category,
     price: (Number(row.price_cents) || 0) / 100,
+    discount_enabled: row.discount_enabled,
+    discount_percent: row.discount_percent,
+    discount_mode: row.discount_mode,
+    discount_starts_at: row.discount_starts_at,
+    discount_ends_at: row.discount_ends_at,
     stock: Number(row.stock) || 0,
     supplier_available: row.supplier_available === true,
     badge: row.badge,
@@ -320,6 +327,14 @@ function productToRow(product) {
     variants: product.variants || [],
     active: product.active !== false
   };
+
+  if (promotionsSchemaAvailable) {
+    row.discount_enabled = product.discountEnabled === true;
+    row.discount_percent = Math.max(0, Math.min(100, Number(product.discountPercent) || 0));
+    row.discount_mode = product.discountMode === 'stack' ? 'stack' : 'independent';
+    row.discount_starts_at = product.discountStartsAt || null;
+    row.discount_ends_at = product.discountEndsAt || null;
+  }
 
   if (fashionSchemaAvailable && product.manualFashion !== true) {
     row.fashion_type = product.fashionType || null;
@@ -450,6 +465,13 @@ async function deleteProductImagesInApi(paths) {
   });
 }
 
+function isMissingPromotionSchemaError(error) {
+  if (!error || ![400, 404].includes(Number(error.status))) return false;
+  const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+  return /discount_enabled|discount_percent|discount_mode|discount_starts_at|discount_ends_at|store_promotions/.test(details)
+    && !/permission denied|not allowed|insufficient privilege/.test(details);
+}
+
 function isMissingFashionSchemaError(error) {
   if (!error || ![400, 404].includes(Number(error.status))) return false;
   const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
@@ -465,6 +487,9 @@ async function fetchProductsFromApi(options = {}) {
   const baseSelect = includeCosts
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
+  const legacyBaseSelect = includeCosts
+    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
+    : SUPABASE_PRODUCT_SELECT_LEGACY;
   const fashionFields = includeInactive ? SUPABASE_FASHION_ADMIN_FIELDS : SUPABASE_FASHION_PUBLIC_FIELDS;
   const extendedSelect = `${baseSelect},${fashionFields}`;
   let rows;
@@ -475,13 +500,25 @@ async function fetchProductsFromApi(options = {}) {
       { token, timeoutMs: 8000 }
     );
     fashionSchemaAvailable = true;
+    promotionsSchemaAvailable = true;
   } catch (error) {
-    if (!isMissingFashionSchemaError(error)) throw error;
-    fashionSchemaAvailable = false;
-    rows = await supabaseRequest(
-      `/rest/v1/products?select=${baseSelect}&order=created_at.desc${filter}`,
-      { token, timeoutMs: 8000 }
-    );
+    if (isMissingPromotionSchemaError(error)) {
+      promotionsSchemaAvailable = false;
+      rows = await supabaseRequest(
+        `/rest/v1/products?select=${legacyBaseSelect},${fashionFields}&order=created_at.desc${filter}`,
+        { token, timeoutMs: 8000 }
+      );
+      fashionSchemaAvailable = true;
+    } else if (isMissingFashionSchemaError(error)) {
+      fashionSchemaAvailable = false;
+      promotionsSchemaAvailable = true;
+      rows = await supabaseRequest(
+        `/rest/v1/products?select=${includeCosts ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}` : SUPABASE_PRODUCT_SELECT}&order=created_at.desc${filter}`,
+        { token, timeoutMs: 8000 }
+      );
+    } else {
+      throw error;
+    }
   }
 
   return (Array.isArray(rows) ? rows : [])
@@ -788,6 +825,9 @@ function mapOrderRow(row) {
       name: item.name,
       variant: item.variant || null,
       unitPriceCents: Number(item.unit_price_cents) || 0,
+      listUnitPriceCents: Number(item.list_unit_price_cents ?? item.unit_price_cents) || 0,
+      discountPercent: Number(item.discount_percent) || 0,
+      discountCents: Number(item.discount_cents) || 0,
       quantity: Number(item.quantity) || 0,
       costCents: Number(item.cost_cents) || 0,
       commissionPercent: Number(item.commission_percent) || 0,
@@ -801,12 +841,60 @@ function mapOrderRow(row) {
 
 async function fetchOrdersFromApi(limit = 100) {
   const token = await requireAccessToken();
-  const rows = await supabaseRequest(
-    `/rest/v1/orders?select=${SUPABASE_ORDER_SELECT}&order=created_at.desc&limit=${Number(limit) || 100}`,
-    { token }
-  );
+  let rows;
+  try {
+    rows = await supabaseRequest(
+      `/rest/v1/orders?select=${SUPABASE_ORDER_SELECT}&order=created_at.desc&limit=${Number(limit) || 100}`,
+      { token }
+    );
+  } catch (error) {
+    const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+    if (!/list_unit_price_cents|discount_percent|discount_cents|column .* does not exist/.test(details)
+      || /permission denied|not allowed/.test(details)) throw error;
+    const legacySelect = [
+      'id,created_at,status,client_name,client_phone,client_address,client_notes',
+      'total_cents,commission_cents,order_code,delivery_method,payment_method,seller_id,seller_code',
+      'seller:profiles(name,referral_code)',
+      'order_items(id,name,variant,unit_price_cents,quantity,cost_cents,commission_percent,commission_cents,supplier)'
+    ].join(',');
+    rows = await supabaseRequest(
+      `/rest/v1/orders?select=${legacySelect}&order=created_at.desc&limit=${Number(limit) || 100}`,
+      { token }
+    );
+  }
 
   return (Array.isArray(rows) ? rows : []).map(mapOrderRow);
+}
+
+async function fetchStorePromotionFromApi(options = {}) {
+  const includeDisabled = options.includeDisabled === true;
+  const token = includeDisabled ? await requireAccessToken() : null;
+  const rows = await supabaseRequest('/rest/v1/store_promotions?select=id,enabled,discount_percent,starts_at,ends_at,updated_at&id=eq.1&limit=1', { token });
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) return null;
+  return {
+    enabled: row.enabled === true,
+    discountPercent: Number(row.discount_percent) || 0,
+    startsAt: row.starts_at || null,
+    endsAt: row.ends_at || null,
+    updatedAt: row.updated_at || null
+  };
+}
+
+async function saveStorePromotionInApi(promotion) {
+  const token = await requireAccessToken();
+  await supabaseRequest('/rest/v1/store_promotions?id=eq.1', {
+    method: 'PATCH',
+    token,
+    body: {
+      enabled: promotion.enabled === true,
+      discount_percent: Math.max(0, Math.min(100, Number(promotion.discountPercent) || 0)),
+      starts_at: promotion.startsAt || null,
+      ends_at: promotion.endsAt || null,
+      updated_at: new Date().toISOString()
+    },
+    prefer: 'return=minimal'
+  });
 }
 
 async function createOrderInApi(order) {

@@ -15,6 +15,7 @@ let currentModalQty = 1;
 let modalLastFocused = null;
 let catalogState = 'loading';
 let catalogError = '';
+let promotionBoundaryTimer = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   applyStoreConfig();
@@ -30,12 +31,53 @@ document.addEventListener('DOMContentLoaded', () => {
   catalogState = getCachedProducts().length > 0 ? 'ready' : 'loading';
   renderCatalog();
   refreshCategoriesFromServer();
+  refreshStorePromotion();
   refreshProductsFromServer();
 });
 
 /* ------------------------------------------------------------------ */
 /* Sincronización con Supabase                                         */
 /* ------------------------------------------------------------------ */
+
+async function refreshStorePromotion() {
+  try {
+    setActiveStorePromotion(await fetchStorePromotionFromApi());
+    schedulePromotionBoundaryRefresh();
+    renderCatalog();
+    if (currentModalProduct) openProductModal(currentModalProduct.id);
+    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
+  } catch (error) {
+    console.warn('[promotion] No se pudo actualizar la promoción general.', error);
+    setActiveStorePromotion(null);
+  }
+}
+
+function schedulePromotionBoundaryRefresh() {
+  if (promotionBoundaryTimer) clearTimeout(promotionBoundaryTimer);
+  promotionBoundaryTimer = null;
+  const now = Date.now();
+  const boundaries = [];
+  const addBoundary = (value) => {
+    const time = value ? Date.parse(value) : NaN;
+    if (Number.isFinite(time) && time > now) boundaries.push(time);
+  };
+  addBoundary(activeStorePromotion?.startsAt);
+  addBoundary(activeStorePromotion?.endsAt);
+  getCachedProducts().forEach((product) => {
+    if (product.discountEnabled) {
+      addBoundary(product.discountStartsAt);
+      addBoundary(product.discountEndsAt);
+    }
+  });
+  if (!boundaries.length) return;
+  const delay = Math.max(50, Math.min(2147483000, Math.min(...boundaries) - now + 100));
+  promotionBoundaryTimer = setTimeout(() => {
+    renderCatalog();
+    if (currentModalProduct) openProductModal(currentModalProduct.id);
+    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
+    schedulePromotionBoundaryRefresh();
+  }, delay);
+}
 
 async function refreshProductsFromServer(options = {}) {
   const silent = Boolean(options.silent);
@@ -50,6 +92,7 @@ async function refreshProductsFromServer(options = {}) {
   try {
     const products = await fetchProductsFromApi();
     setCachedProducts(products);
+    schedulePromotionBoundaryRefresh();
     catalogState = 'ready';
     catalogError = '';
 
@@ -192,7 +235,7 @@ function renderProductCard(product) {
         </h3>
         <p class="product-desc-snippet">${escapeHtml(product.description)}</p>
         <div class="product-bottom-row">
-          <div class="product-price">${escapeHtml(formatMoney(product.price))}</div>
+          <div class="product-price">${getEffectiveDiscountPercent(product) > 0 ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(getEffectiveDiscountPercent(product))}%</span>` : escapeHtml(formatMoney(product.price))}</div>
           <div class="product-actions">
             <button type="button" class="btn-share-quick" data-share="${escapeHtml(product.id)}"
               aria-label="Compartir ${escapeHtml(product.name)}" title="Compartir producto">
@@ -534,7 +577,10 @@ function openProductModal(productId) {
 
   document.getElementById('modalCat').textContent = getCategoryLabel(product.category);
   document.getElementById('modalTitle').textContent = product.name;
-  document.getElementById('modalPrice').textContent = formatMoney(product.price);
+  const modalDiscount = getEffectiveDiscountPercent(product);
+  document.getElementById('modalPrice').innerHTML = modalDiscount > 0
+    ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(modalDiscount)}%</span>`
+    : escapeHtml(formatMoney(product.price));
   document.getElementById('modalDesc').textContent = product.description;
   document.getElementById('modalQty').textContent = '1';
   const fashionMeta = document.getElementById('modalFashionMeta');
