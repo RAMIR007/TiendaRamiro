@@ -3,10 +3,12 @@
 // Requiere: js/config.js, js/utils.js y js/data.js cargados antes de usar sus funciones.
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
-const SUPABASE_PRODUCT_SELECT = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at';
+const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
+const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,label,size,size_system,color,stock,active)';
 const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
 let fashionSchemaAvailable = false;
+let promotionsSchemaAvailable = false;
 const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
@@ -331,6 +333,14 @@ function productToRow(product) {
     discount_ends_at: product.discountEndsAt || null
   };
 
+  if (promotionsSchemaAvailable) {
+    row.discount_enabled = product.discountEnabled === true;
+    row.discount_percent = Math.max(0, Math.min(100, Number(product.discountPercent) || 0));
+    row.discount_mode = product.discountMode === 'stack' ? 'stack' : 'independent';
+    row.discount_starts_at = product.discountStartsAt || null;
+    row.discount_ends_at = product.discountEndsAt || null;
+  }
+
   if (fashionSchemaAvailable && product.manualFashion !== true) {
     row.fashion_type = product.fashionType || null;
     row.brand = product.brand || null;
@@ -460,6 +470,13 @@ async function deleteProductImagesInApi(paths) {
   });
 }
 
+function isMissingPromotionSchemaError(error) {
+  if (!error || ![400, 404].includes(Number(error.status))) return false;
+  const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+  return /discount_enabled|discount_percent|discount_mode|discount_starts_at|discount_ends_at|store_promotions|relation .* does not exist|column .* does not exist/.test(details)
+    && !/permission denied|not allowed|insufficient privilege/.test(details);
+}
+
 function isMissingFashionSchemaError(error) {
   if (!error || ![400, 404].includes(Number(error.status))) return false;
   const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
@@ -475,6 +492,9 @@ async function fetchProductsFromApi(options = {}) {
   const baseSelect = includeCosts
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
+  const legacyBaseSelect = includeCosts
+    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
+    : SUPABASE_PRODUCT_SELECT_LEGACY;
   const fashionFields = includeInactive ? SUPABASE_FASHION_ADMIN_FIELDS : SUPABASE_FASHION_PUBLIC_FIELDS;
   const extendedSelect = `${baseSelect},${fashionFields}`;
   let rows;
@@ -485,13 +505,25 @@ async function fetchProductsFromApi(options = {}) {
       { token, timeoutMs: 8000 }
     );
     fashionSchemaAvailable = true;
+    promotionsSchemaAvailable = true;
   } catch (error) {
-    if (!isMissingFashionSchemaError(error)) throw error;
-    fashionSchemaAvailable = false;
-    rows = await supabaseRequest(
-      `/rest/v1/products?select=${baseSelect}&order=created_at.desc${filter}`,
-      { token, timeoutMs: 8000 }
-    );
+    if (isMissingPromotionSchemaError(error)) {
+      promotionsSchemaAvailable = false;
+      rows = await supabaseRequest(
+        `/rest/v1/products?select=${legacyBaseSelect},${fashionFields}&order=created_at.desc${filter}`,
+        { token, timeoutMs: 8000 }
+      );
+      fashionSchemaAvailable = true;
+    } else if (isMissingFashionSchemaError(error)) {
+      fashionSchemaAvailable = false;
+      promotionsSchemaAvailable = true;
+      rows = await supabaseRequest(
+        `/rest/v1/products?select=${includeCosts ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}` : SUPABASE_PRODUCT_SELECT}&order=created_at.desc${filter}`,
+        { token, timeoutMs: 8000 }
+      );
+    } else {
+      throw error;
+    }
   }
 
   return (Array.isArray(rows) ? rows : [])
