@@ -66,7 +66,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql
 
       - name: Apply store checkout settings migration to disposable PostgreSQL 17
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214170000_store_checkout_settings.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214163300_store_checkout_settings.sql
 
       - name: Verify inventory lifecycle, checkout and security contracts
         run: psql -v ON_ERROR_STOP=1 -f tests/fashion-inventory-lifecycle.integration.sql
