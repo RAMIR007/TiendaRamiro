@@ -30,12 +30,25 @@ document.addEventListener('DOMContentLoaded', () => {
   catalogState = getCachedProducts().length > 0 ? 'ready' : 'loading';
   renderCatalog();
   refreshCategoriesFromServer();
+  refreshStorePromotion();
   refreshProductsFromServer();
 });
 
 /* ------------------------------------------------------------------ */
 /* Sincronización con Supabase                                         */
 /* ------------------------------------------------------------------ */
+
+async function refreshStorePromotion() {
+  try {
+    setActiveStorePromotion(await fetchStorePromotionFromApi());
+    renderCatalog();
+    if (currentModalProduct) openProductModal(currentModalProduct.id);
+    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
+  } catch (error) {
+    console.warn('[promotion] No se pudo actualizar la promoción general.', error);
+    setActiveStorePromotion(null);
+  }
+}
 
 async function refreshProductsFromServer(options = {}) {
   const silent = Boolean(options.silent);
@@ -192,7 +205,7 @@ function renderProductCard(product) {
         </h3>
         <p class="product-desc-snippet">${escapeHtml(product.description)}</p>
         <div class="product-bottom-row">
-          <div class="product-price">${escapeHtml(formatMoney(product.price))}</div>
+          <div class="product-price">${getEffectiveDiscountPercent(product) > 0 ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(getEffectiveDiscountPercent(product))}%</span>` : escapeHtml(formatMoney(product.price))}</div>
           <div class="product-actions">
             <button type="button" class="btn-share-quick" data-share="${escapeHtml(product.id)}"
               aria-label="Compartir ${escapeHtml(product.name)}" title="Compartir producto">
@@ -534,7 +547,10 @@ function openProductModal(productId) {
 
   document.getElementById('modalCat').textContent = getCategoryLabel(product.category);
   document.getElementById('modalTitle').textContent = product.name;
-  document.getElementById('modalPrice').textContent = formatMoney(product.price);
+  const modalDiscount = getEffectiveDiscountPercent(product);
+  document.getElementById('modalPrice').innerHTML = modalDiscount > 0
+    ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(modalDiscount)}%</span>`
+    : escapeHtml(formatMoney(product.price));
   document.getElementById('modalDesc').textContent = product.description;
   document.getElementById('modalQty').textContent = '1';
   const fashionMeta = document.getElementById('modalFashionMeta');
