@@ -666,6 +666,10 @@ async function checkoutWhatsApp() {
     return;
   }
 
+  // Revalidar el ajuste del servidor justo antes de registrar el pedido.
+  // Si la recogida fue desactivada desde el panel, el checkout vuelve a mensajería.
+  if (typeof refreshStoreSettings === 'function') await refreshStoreSettings();
+
   const data = validateCheckout();
   if (!data.ok) {
     if (data.firstInvalid) data.firstInvalid.focus();
