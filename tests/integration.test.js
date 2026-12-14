@@ -115,6 +115,7 @@ function createMock(mockOptions = {}) {
     aiResponse: { draft: { name: 'Producto IA', categoryKey: 'tecnologia', brand: 'Marca confirmada', description: 'Descripción verificada', badge: null, fashionType: null, condition: null, variants: [], confidence: 0.9, fieldEvidence: [{ field: 'name', basis: 'label', confidence: 'high', note: 'Leído en la etiqueta' }], recommendedPhotoOrder: [0] }, sources: [{ url: 'https://manufacturer.example/product', title: 'Fabricante' }], usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 }, model: 'deepseek-flash' },
     orders: clone(ORDERS),
     storePromotion: { id: 1, enabled: false, discount_percent: 0, starts_at: null, ends_at: null, updated_at: new Date().toISOString() },
+    storeSettings: { id: 1, allow_pickup: false, updated_at: new Date().toISOString() },
     audit: clone(AUDIT),
     profiles: Object.fromEntries(Object.values(USERS).map((user) => [
       user.id,
@@ -240,6 +241,16 @@ function createMock(mockOptions = {}) {
       if (userId !== USERS['admin@test.com'].id) return respond({ message: 'permission denied' }, 403);
       state.storePromotion = { ...state.storePromotion, ...body };
       return respond([]);
+    }
+
+    if (route === '/rest/v1/store_settings' && method === 'GET') {
+      return respond([clone(state.storeSettings)]);
+    }
+
+    if (route === '/rest/v1/store_settings' && method === 'PATCH') {
+      if (userId !== USERS['admin@test.com'].id) return respond({ message: 'permission denied' }, 403);
+      state.storeSettings = { ...state.storeSettings, ...body };
+      return respond([clone(state.storeSettings)]);
     }
 
     if (route === '/rest/v1/categories' && method === 'GET') {
