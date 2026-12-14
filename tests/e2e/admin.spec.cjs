@@ -130,6 +130,11 @@ async function installAdminMocks(page, role = 'admin') {
         return;
       }
 
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/audit_logs') {
+        await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
+        return;
+      }
+
       if (request.method() === 'GET' && url.pathname === '/rest/v1/audit_logs') {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
         return;
