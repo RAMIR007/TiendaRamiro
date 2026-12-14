@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
   catalogState = getCachedProducts().length > 0 ? 'ready' : 'loading';
   renderCatalog();
   refreshCategoriesFromServer();
+  refreshStoreSettings();
   refreshStorePromotion();
   refreshProductsFromServer();
 });
@@ -38,6 +39,18 @@ document.addEventListener('DOMContentLoaded', () => {
 /* ------------------------------------------------------------------ */
 /* Sincronización con Supabase                                         */
 /* ------------------------------------------------------------------ */
+
+async function refreshStoreSettings() {
+  try {
+    const settings = await fetchStoreSettingsFromApi();
+    STORE_CONFIG.checkout.allowPickup = settings.allowPickup === true;
+  } catch (error) {
+    // Fallar cerrado: si no se puede verificar el ajuste, no ofrecer recogida.
+    STORE_CONFIG.checkout.allowPickup = false;
+    console.warn('[store-settings] No se pudo verificar la disponibilidad de recogida.', error);
+  }
+  if (typeof refreshCheckoutFields === 'function') refreshCheckoutFields();
+}
 
 async function refreshStorePromotion() {
   try {
