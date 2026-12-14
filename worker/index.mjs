@@ -60,7 +60,9 @@ function renderProductPage(product, requestUrl) {
   const discountPercent = productActive
     ? (product.discount_mode === "stack" ? Math.min(100, globalPercent + individualPercent) : individualPercent)
     : globalPercent;
-  const finalPriceCents = Math.max(0, Math.round(Number(product.price_cents) * (1 - discountPercent / 100)));
+  const listPriceCents = Math.max(0, Number(product.price_cents) || 0);
+  const discountCents = Math.round(listPriceCents * discountPercent / 100);
+  const finalPriceCents = Math.max(0, listPriceCents - discountCents);
   const price = formatPrice(finalPriceCents);
   const inStock = Number(product.stock) > 0 || product.supplier_available === true;
   const availability = Number(product.stock) > 0
