@@ -110,8 +110,10 @@ Observed after both migrations were applied:
 
 The exact PR check reports:
 
-> This git branch is not associated with any Supabase Branch.
+ > Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings.
 
-No Supabase preview branch was created. The complete local migration filename/version list was compared with the remote migration history and reconciled to the same 15 versions. Read-only catalog inspection verified the resulting tables, columns, policies, function security settings, grants and trigger. This is a migration-source reconciliation only, not a Supabase Preview success and not a new migration execution.
+No Supabase preview branch was created because preview-branch creation is disabled for this project. The complete local migration filename/version list was compared with the remote migration history and reconciled to the same 15 versions. Read-only catalog inspection verified the resulting tables, columns, policies, function security settings, grants and trigger. This is a migration-source reconciliation only, not a Supabase Preview success and not a new migration execution.
+
+The static promotion-migration test now locates the source by the stable `_product_promotions.sql` suffix, so it remains valid when the timestamp prefix is reconciled.
 
 The PR body carries `<!-- READ_ONLY_REMOTE_MIGRATION_RECOVERY_VERIFIED -->` so the protected preflight can evaluate its documented, narrow source-recovery exception.
