@@ -170,7 +170,7 @@ async function getProduct(productId, env, origin) {
   const endpoint = new URL(`${baseUrl}/rest/v1/products`);
   endpoint.searchParams.set("id", `eq.${productId}`);
   endpoint.searchParams.set("active", "eq.true");
-  endpoint.searchParams.set("select", "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+  endpoint.searchParams.set("select", "id,name,category,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   endpoint.searchParams.set("limit", "1");
 
   const requestOptions = {
@@ -189,8 +189,8 @@ async function getProduct(productId, env, origin) {
 
     // Preserve the existing fashion inventory contract when only promotions are not yet migrated.
     const fallbackFields = missingPromotionFields && !/inventory_policy/.test(details)
-      ? "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,active"
-      : "id,name,description,images,price_cents,stock,supplier_available,active";
+      ? "id,name,category,description,images,price_cents,stock,supplier_available,inventory_policy,active"
+      : "id,name,category,description,images,price_cents,stock,supplier_available,active";
     endpoint.searchParams.set("select", fallbackFields);
     response = await fetch(endpoint.toString(), requestOptions);
     if (!response.ok) throw new Error(`Legacy catalog request failed: ${response.status}`);
@@ -204,7 +204,7 @@ async function getProduct(productId, env, origin) {
   try {
     const promotionUrl = new URL(`${baseUrl}/rest/v1/store_promotions`);
     promotionUrl.searchParams.set("select", "enabled,discount_percent,starts_at,ends_at");
-    promotionUrl.searchParams.set("id", "eq.1");
+    promotionUrl.searchParams.set("id", product.category === "moda" ? "eq.2" : "eq.1");
     promotionUrl.searchParams.set("limit", "1");
     const promotionResponse = await fetch(promotionUrl.toString(), requestOptions);
     if (promotionResponse.ok) {
@@ -410,10 +410,10 @@ function validateAIDraft(draft, categoryKeys) {
     const result = text(value, max);
     return result || null;
   };
-  const allowedFashion = ["ropa", "calzado", "accesorio"];
   const allowedConditions = ["Nuevo con etiquetas", "Nuevo", "Como nuevo"];
   const categoryKey = text(draft.categoryKey, 40);
-  const fashionType = allowedFashion.includes(draft.fashionType) ? draft.fashionType : null;
+  const rawFashionType = text(draft.fashionType, 40).normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase("es");
+  const fashionType = /^[\p{L}\p{N}][\p{L}\p{N} -]{1,39}$/u.test(rawFashionType) ? rawFashionType : null;
   const condition = allowedConditions.includes(draft.condition) ? draft.condition : null;
   const variants = Array.isArray(draft.variants)
     ? draft.variants.filter((item) => typeof item === "string").map((item) => cleanText(item, 80)).filter(Boolean).slice(0, 20)
@@ -591,7 +591,7 @@ async function handleAdminAIProduct(request, env, url) {
       brand: { type: ["string", "null"] },
       description: { type: "string" },
       badge: { type: ["string", "null"] },
-      fashionType: { type: ["string", "null"], enum: ["ropa", "calzado", "accesorio", null] },
+      fashionType: { type: ["string", "null"] },
       condition: { type: ["string", "null"], enum: ["Nuevo con etiquetas", "Nuevo", "Como nuevo", null] },
       variants: { type: "array", items: { type: "string" } },
       confidence: { type: "number" },

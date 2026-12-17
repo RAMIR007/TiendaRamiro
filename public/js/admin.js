@@ -17,6 +17,7 @@ let aiCandidateImages = [];
 let aiLastDraft = null;
 let productSaveInProgress = false;
 let storePromotionCache = null;
+let fashionPromotionCache = null;
 let storeSettingsCache = null;
 let uncertainProductSave = null;
 
@@ -622,6 +623,19 @@ function fillFashionAdminFilter(id, values, firstLabel) {
   select.value = unique.includes(current) ? current : 'all';
 }
 
+function fillFashionAdminTypeFilter(values) {
+  const select = document.getElementById('fashionAdminTypeFilter');
+  if (!select) return;
+  const current = select.value || 'all';
+  const unique = Array.from(new Set(values.map(normalizeFashionType).filter(Boolean)))
+    .sort((left, right) => left.localeCompare(right, 'es'));
+  select.innerHTML = '<option value="all">Todos los tipos</option>' +
+    unique.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(formatFashionTypeLabel(type))}</option>`).join('') +
+    '<option value="unclassified">Sin clasificar</option>';
+  const selected = current === 'unclassified' ? current : normalizeFashionType(current);
+  select.value = current === 'unclassified' || unique.includes(selected) ? current : 'all';
+}
+
 function renderFashionAdminWorkspace() {
   const tbody = document.getElementById('fashionAdminTableBody');
   if (!tbody || !isAdmin()) return;
@@ -641,6 +655,7 @@ function renderFashionAdminWorkspace() {
   setText('fashionAdminKpiLow', low.length);
   setText('fashionAdminKpiOut', out.length);
 
+  fillFashionAdminTypeFilter(allFashion.map((product) => product.fashionType));
   fillFashionAdminFilter('fashionAdminBrandFilter', allFashion.map((product) => product.brand), 'Todas las marcas');
   fillFashionAdminFilter('fashionAdminSizeFilter', allFashion.flatMap(fashionAdminProductSizes), 'Todas las tallas/opciones');
 
@@ -666,7 +681,7 @@ function renderFashionAdminWorkspace() {
     const haystack = [product.name, product.brand].filter(Boolean).join(' ').toLocaleLowerCase();
     if (query && !haystack.includes(query)) return false;
     if (type === 'unclassified' && product.fashionType) return false;
-    if (['ropa', 'calzado', 'accesorio'].includes(type) && product.fashionType !== type) return false;
+    if (type !== 'all' && type !== 'unclassified' && normalizeFashionType(product.fashionType) !== normalizeFashionType(type)) return false;
     if (brand !== 'all' && product.brand !== brand) return false;
     if (size !== 'all' && !fashionAdminProductSizes(product).includes(size)) return false;
     if (condition === 'unconfirmed' && product.condition) return false;
@@ -696,7 +711,7 @@ function renderFashionAdminWorkspace() {
     const statusLabel = product.retiredAt ? 'Retirado' : (product.active === false ? 'Inactivo' : (isOut ? 'Agotado' : 'Publicado'));
     const stockLabel = product.supplierAvailable ? 'Con proveedor' :
       (product.manualFashion === true ? `${Number(product.stock) || 0} · compartido` : `${Number(product.stock) || 0} unidades`);
-    const typeLabel = ({ ropa: 'Ropa', calzado: 'Calzado', accesorio: 'Accesorios' })[product.fashionType] || 'Pendiente de clasificar';
+    const typeLabel = product.fashionType ? formatFashionTypeLabel(product.fashionType) : 'Pendiente de clasificar';
     const conditionLabel = product.condition || 'Sin condición';
     const variantLabel = sizes.length ? sizes.map((item) => escapeHtml(item)).join(', ') : '—';
     return `
@@ -838,7 +853,7 @@ function renderFashionSchemaStatus() {
 
 function updateFashionInventoryTotals() {
   if (document.getElementById('pFashionMode')?.value !== 'advanced') return;
-  const fashionType = document.getElementById('pFashionType')?.value || '';
+  const fashionType = normalizeFashionType(document.getElementById('pFashionType')?.value || '');
   if (!fashionType) return;
   const existing = currentEditingProduct();
   const published = Boolean(existing && existing.inventoryPolicy);
@@ -1593,7 +1608,7 @@ async function handleSaveProduct(event) {
     const category = document.getElementById('pCategory').value;
     const priceRaw = document.getElementById('pPrice').value.trim();
     const stockRaw = document.getElementById('pStock').value.trim();
-    const fashionType = document.getElementById('pFashionType')?.value || '';
+    const fashionType = normalizeFashionType(document.getElementById('pFashionType')?.value || '');
     const fashionMode = document.getElementById('pFashionMode')?.value
       || (existing && (existing.inventoryPolicy || existing.inventoryVariants?.length) ? 'advanced' : 'manual');
     const isFashionCategory = category === 'moda';
@@ -1633,10 +1648,6 @@ async function handleSaveProduct(event) {
     }
     if (isFashionCategory && !fashionType) {
       reportProductValidationError('pFashionType', 'Selecciona si el producto es ropa, calzado o accesorio.');
-      return;
-    }
-    if (isFashionCategory && !['ropa', 'calzado', 'accesorio'].includes(fashionType)) {
-      reportProductValidationError('pFashionType', 'Selecciona un tipo de artículo de moda válido.');
       return;
     }
     if (existing?.manualFashion && !manualFashion) {
@@ -2493,30 +2504,39 @@ function parseDateTimeLocalInput(id) {
 
 async function loadStorePromotion() {
   if (!isAdmin()) return;
-  try {
-    storePromotionCache = await fetchStorePromotionFromApi({ includeDisabled: true });
-    const promotion = storePromotionCache || {};
-    const enabled = document.getElementById('storePromotionEnabled');
-    const percent = document.getElementById('storePromotionPercent');
-    const starts = document.getElementById('storePromotionStartsAt');
-    const ends = document.getElementById('storePromotionEndsAt');
-    if (enabled) enabled.checked = promotion.enabled === true;
-    if (percent) percent.value = String(promotion.discountPercent || 0);
-    if (starts) starts.value = toDateTimeLocalInput(promotion.startsAt);
-    if (ends) ends.value = toDateTimeLocalInput(promotion.endsAt);
-    const status = document.getElementById('storePromotionStatus');
-    if (status) status.textContent = promotion.enabled
-      ? 'Promoción guardada. La vigencia se evalúa automáticamente al consultar el catálogo y al crear pedidos.'
-      : 'No hay una promoción general activa.';
-  } catch (error) {
-    console.error('[store-promotion]', error);
-    const status = document.getElementById('storePromotionStatus');
-    if (status) status.textContent = 'La configuración de promociones aún no está disponible en Supabase. Aplica y verifica la migración antes de activar descuentos.';
-    ['storePromotionEnabled','storePromotionPercent','storePromotionStartsAt','storePromotionEndsAt','saveStorePromotionBtn'].forEach((id) => {
-      const field = document.getElementById(id);
-      if (field) field.disabled = true;
-    });
-  }
+  const configs = [
+    { scope: 'store', prefix: 'storePromotion', setter: setActiveStorePromotion },
+    { scope: 'fashion', prefix: 'fashionPromotion', setter: setActiveFashionPromotion }
+  ];
+  await Promise.all(configs.map(async ({ scope, prefix, setter }) => {
+    try {
+      const promotion = await fetchStorePromotionFromApi({ includeDisabled: true, scope }) || {};
+      if (scope === 'store') storePromotionCache = promotion;
+      else fashionPromotionCache = promotion;
+      setter(promotion);
+      const enabled = document.getElementById(`${prefix}Enabled`);
+      const percent = document.getElementById(`${prefix}Percent`);
+      const starts = document.getElementById(`${prefix}StartsAt`);
+      const ends = document.getElementById(`${prefix}EndsAt`);
+      if (enabled) enabled.checked = promotion.enabled === true;
+      if (percent) percent.value = String(promotion.discountPercent || 0);
+      if (starts) starts.value = toDateTimeLocalInput(promotion.startsAt);
+      if (ends) ends.value = toDateTimeLocalInput(promotion.endsAt);
+      const status = document.getElementById(`${prefix}Status`);
+      if (status) status.textContent = promotion.enabled
+        ? 'Promoción guardada. La vigencia se evalúa automáticamente en catálogo y pedidos.'
+        : `Promoción de ${scope === 'store' ? 'Tecnología y Hogar' : 'Moda'} desactivada.`;
+    } catch (error) {
+      console.error(`[${scope}-promotion]`, error);
+      setter(null);
+      const status = document.getElementById(`${prefix}Status`);
+      if (status) status.textContent = 'Configuración no disponible. La promoción queda deshabilitada hasta aplicar y verificar la migración.';
+      [`${prefix}Enabled`,`${prefix}Percent`,`${prefix}StartsAt`,`${prefix}EndsAt`,scope === 'store' ? 'saveStorePromotionBtn' : 'saveFashionPromotionBtn'].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.disabled = true;
+      });
+    }
+  }));
 }
 
 async function loadStoreSettings() {
@@ -2567,41 +2587,49 @@ async function handleSaveStoreSettings(event) {
   }
 }
 
-async function handleSaveStorePromotion(event) {
+async function handleSaveStorePromotion(event, scope = 'store') {
   event.preventDefault();
   if (!requireAdmin('gestionar promociones')) return;
-  const enabled = document.getElementById('storePromotionEnabled').checked;
-  const discountPercent = Number(document.getElementById('storePromotionPercent').value);
-  const startsAt = parseDateTimeLocalInput('storePromotionStartsAt');
-  const endsAt = parseDateTimeLocalInput('storePromotionEndsAt');
+  const prefix = scope === 'fashion' ? 'fashionPromotion' : 'storePromotion';
+  const buttonId = scope === 'fashion' ? 'saveFashionPromotionBtn' : 'saveStorePromotionBtn';
+  const button = document.getElementById(buttonId);
+  const enabled = document.getElementById(`${prefix}Enabled`).checked;
+  const discountPercent = Number(document.getElementById(`${prefix}Percent`).value);
+  const startsAt = parseDateTimeLocalInput(`${prefix}StartsAt`);
+  const endsAt = parseDateTimeLocalInput(`${prefix}EndsAt`);
+  const label = scope === 'fashion' ? 'Moda' : 'Tecnología y Hogar';
   if (enabled && (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100)) {
-    showToast('El descuento general debe estar entre 0.5 y 100%.');
+    showToast(`El descuento de ${label} debe estar entre 0.5 y 100%.`);
     return;
   }
   if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
     showToast('La fecha límite debe ser posterior al inicio.');
     return;
   }
-  const button = document.getElementById('saveStorePromotionBtn');
   if (button) { button.disabled = true; button.textContent = 'Guardando…'; }
   try {
     const promotion = { enabled, discountPercent: enabled ? discountPercent : 0, startsAt, endsAt };
-    await saveStorePromotionInApi(promotion);
-    storePromotionCache = promotion;
-    setActiveStorePromotion(promotion);
+    await saveStorePromotionInApi(promotion, scope);
+    if (scope === 'fashion') {
+      fashionPromotionCache = promotion;
+      setActiveFashionPromotion(promotion);
+    } else {
+      storePromotionCache = promotion;
+      setActiveStorePromotion(promotion);
+    }
     if (typeof refreshProductsFromServer === 'function') await refreshProductsFromServer({ silent: true });
     if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
-    const status = document.getElementById('storePromotionStatus');
+    const status = document.getElementById(`${prefix}Status`);
     if (status) status.textContent = enabled
-      ? 'Promoción guardada. Se aplicará dentro de su período de vigencia y caducará automáticamente.'
-      : 'Promoción desactivada.';
-    await logAudit(enabled ? `Activó una promoción general del ${discountPercent}%` : 'Desactivó la promoción general');
-    showToast('Promoción general guardada.');
+      ? `Promoción de ${label} guardada y su vigencia se aplicará automáticamente.`
+      : `Promoción de ${label} desactivada.`;
+    await logAudit(enabled ? `Activó una promoción de ${label} del ${discountPercent}%` : `Desactivó la promoción de ${label}`);
+    showToast(`Promoción de ${label} guardada.`);
   } catch (error) {
-    console.error('[store-promotion-save]', error);
+    console.error(`[${scope}-promotion-save]`, error);
     showToast(error.message || 'No se pudo guardar la promoción.');
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'Guardar promoción general'; }
+    if (button) { button.disabled = false; button.textContent = scope === 'fashion' ? 'Guardar promoción de Moda' : 'Guardar promoción general'; }
   }
 }
 
@@ -2613,7 +2641,8 @@ function setupAdminEvents() {
   document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
   const productForm = document.getElementById('productForm');
   productForm?.addEventListener('submit', handleSaveProduct);
-  document.getElementById('storePromotionForm')?.addEventListener('submit', handleSaveStorePromotion);
+  document.getElementById('storePromotionForm')?.addEventListener('submit', (event) => handleSaveStorePromotion(event, 'store'));
+  document.getElementById('fashionPromotionForm')?.addEventListener('submit', (event) => handleSaveStorePromotion(event, 'fashion'));
   document.getElementById('storeSettingsForm')?.addEventListener('submit', handleSaveStoreSettings);
   productForm?.addEventListener('input', (event) => {
     if (event.target instanceof HTMLElement) event.target.removeAttribute('aria-invalid');

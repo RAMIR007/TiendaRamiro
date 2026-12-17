@@ -26,6 +26,8 @@ const api = new Function(
     toCents, roundMoney, formatMoney, formatCents,
     storeRead, storeWrite, storeRemove,
     normalizeProduct, normalizeProducts, containsFashionInventoryData,
+    normalizeFashionType, formatFashionTypeLabel,
+    setActiveStorePromotion, setActiveFashionPromotion, getEffectiveDiscountPercent, getEffectiveProductPrice,
     getCachedProducts, setCachedProducts, clearCachedProducts,
     STORAGE_KEYS, PRODUCT_PLACEHOLDER_IMAGE, UUID_PATTERN
   };`
@@ -126,6 +128,24 @@ check('storeWrite informa fallo de cuota', () => {
   localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
   assert.strictEqual(api.storeWrite('test_quota', 'x'), false);
   localStorage.setItem = original;
+});
+
+console.log('\nClasificación de Moda y promociones');
+check('normaliza tipos personalizados y conserva acentos', () => {
+  assert.strictEqual(api.normalizeFashionType('  CHAQUETA   deportiva '), 'chaqueta deportiva');
+  assert.strictEqual(api.normalizeFashionType('Ropa'), 'ropa');
+  assert.strictEqual(api.normalizeFashionType(''), null);
+  assert.strictEqual(api.normalizeFashionType('<script>'), null);
+  assert.strictEqual(api.formatFashionTypeLabel('chaqueta deportiva'), 'Chaqueta Deportiva');
+});
+check('las promociones globales se separan por sección', () => {
+  api.setActiveStorePromotion({ enabled: true, discountPercent: 10 });
+  api.setActiveFashionPromotion({ enabled: true, discountPercent: 25 });
+  assert.strictEqual(api.getEffectiveDiscountPercent({ category: 'tecnologia' }), 10);
+  assert.strictEqual(api.getEffectiveDiscountPercent({ category: 'moda' }), 25);
+  assert.strictEqual(api.getEffectiveProductPrice({ category: 'moda', price: 100 }), 75);
+  api.setActiveStorePromotion(null);
+  api.setActiveFashionPromotion(null);
 });
 
 console.log('\nProductos');

@@ -220,8 +220,8 @@
       aria-labelledby="tabBtnPromotions" hidden data-admin-only>
       <div class="panel-header">
         <div>
-          <h2>Promociones de RamiroX Market</h2>
-          <span class="panel-subtitle">Configura una rebaja general con vigencia automática. Los precios originales no se modifican.</span>
+          <h2>Promociones por sección</h2>
+          <span class="panel-subtitle">Configura descuentos independientes para Tecnología y Hogar, y para Moda. Los precios originales no se modifican.</span>
         </div>
       </div>
       <form id="storePromotionForm" class="promotion-form">
@@ -246,6 +246,30 @@
         </div>
         <p id="storePromotionStatus" class="admin-data-status" role="status" aria-live="polite"></p>
         <button type="submit" class="btn btn-primary" id="saveStorePromotionBtn">Guardar promoción general</button>
+      </form>
+      <form id="fashionPromotionForm" class="promotion-form">
+        <h3>Promoción de Moda</h3>
+        <label class="availability-toggle" for="fashionPromotionEnabled">
+          <input type="checkbox" id="fashionPromotionEnabled">
+          <span>Activar promoción de Moda</span>
+        </label>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="fashionPromotionPercent">Descuento de Moda (%)</label>
+            <input type="number" id="fashionPromotionPercent" class="form-control" min="0" max="100" step="0.5" value="0" required>
+          </div>
+          <div class="form-group">
+            <label for="fashionPromotionStartsAt">Comienza (opcional)</label>
+            <input type="datetime-local" id="fashionPromotionStartsAt" class="form-control">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="fashionPromotionEndsAt">Fecha y hora límite (opcional)</label>
+          <input type="datetime-local" id="fashionPromotionEndsAt" class="form-control">
+          <small class="form-hint">Al superar esta fecha, la promoción deja de aplicarse automáticamente.</small>
+        </div>
+        <p id="fashionPromotionStatus" class="admin-data-status" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn btn-primary" id="saveFashionPromotionBtn">Guardar promoción de Moda</button>
       </form>
     </section>
 
@@ -479,12 +503,13 @@
             </div>
             <div class="form-group">
               <label for="pFashionType">Tipo de artículo *</label>
-              <select id="pFashionType" class="form-control">
-                <option value="">Selecciona el tipo</option>
-                <option value="ropa">Ropa</option>
-                <option value="calzado">Calzado</option>
-                <option value="accesorio">Accesorio</option>
-              </select>
+              <input type="text" id="pFashionType" class="form-control" list="fashionTypeOptions" maxlength="40"
+                placeholder="Ej.: Ropa, calzado, chaqueta deportiva" autocomplete="off">
+              <datalist id="fashionTypeOptions">
+                <option value="ropa"></option>
+                <option value="calzado"></option>
+                <option value="accesorio"></option>
+              </datalist>
             </div>
           </div>
           <div id="fashionSpecificFields">

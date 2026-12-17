@@ -14,6 +14,14 @@ alter table public.products
 
 do $constraints$
 begin
+  if not exists (select 1 from pg_constraint where conname = 'products_fashion_type_custom_check') then
+    alter table public.products drop constraint if exists products_fashion_type_check;
+    alter table public.products add constraint products_fashion_type_custom_check
+      check (
+        fashion_type is null
+        or fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'
+      );
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'products_discount_percent_check') then
     alter table public.products add constraint products_discount_percent_check
       check (discount_percent >= 0 and discount_percent <= 100);
@@ -30,7 +38,7 @@ end;
 $constraints$;
 
 create table if not exists public.store_promotions (
-  id smallint primary key default 1 check (id = 1),
+  id smallint primary key default 1 check (id in (1, 2)),
   enabled boolean not null default false,
   discount_percent numeric(5,2) not null default 0,
   starts_at timestamptz,
@@ -40,8 +48,13 @@ create table if not exists public.store_promotions (
   constraint store_promotions_window_check check (starts_at is null or ends_at is null or ends_at > starts_at)
 );
 
+-- id=1 mantiene Tecnología/Hogar; id=2 queda reservado para Moda.
+alter table public.store_promotions drop constraint if exists store_promotions_id_check;
+alter table public.store_promotions
+  add constraint store_promotions_id_check check (id in (1, 2));
+
 insert into public.store_promotions (id, enabled, discount_percent)
-values (1, false, 0)
+values (1, false, 0), (2, false, 0)
 on conflict (id) do nothing;
 
 alter table public.store_promotions enable row level security;
@@ -110,6 +123,7 @@ declare
   v_total integer := 0;
   v_discount_total integer := 0;
   v_global_discount_percent numeric(5,2) := 0;
+  v_fashion_discount_percent numeric(5,2) := 0;
   v_product_discount_percent numeric(5,2) := 0;
   v_applied_discount_percent numeric(5,2) := 0;
   v_list_unit_price_cents integer := 0;
@@ -142,7 +156,19 @@ begin
   from public.store_promotions
   where id = 1;
 
+  select case
+    when enabled
+      and (starts_at is null or starts_at <= now())
+      and (ends_at is null or ends_at > now())
+    then discount_percent
+    else 0
+  end
+  into v_fashion_discount_percent
+  from public.store_promotions
+  where id = 2;
+
   v_global_discount_percent := coalesce(v_global_discount_percent, 0);
+  v_fashion_discount_percent := coalesce(v_fashion_discount_percent, 0);
 
   if p_client_name is null or length(trim(p_client_name)) < 3 then
     raise exception 'El nombre del cliente es obligatorio';
@@ -215,7 +241,10 @@ begin
 
     v_list_unit_price_cents := v_product.price_cents;
     v_product_discount_percent := 0;
-    v_applied_discount_percent := v_global_discount_percent;
+    v_applied_discount_percent := case
+      when v_product.category = 'moda' then v_fashion_discount_percent
+      else v_global_discount_percent
+    end;
 
     if v_product.discount_enabled
       and v_product.discount_percent > 0
@@ -224,7 +253,7 @@ begin
     then
       v_product_discount_percent := v_product.discount_percent;
       if v_product.discount_mode = 'stack' then
-        v_applied_discount_percent := least(100, v_global_discount_percent + v_product_discount_percent);
+        v_applied_discount_percent := least(100, v_applied_discount_percent + v_product_discount_percent);
       else
         v_applied_discount_percent := v_product_discount_percent;
       end if;
@@ -391,7 +420,9 @@ revoke all on function private.create_order(text, text, text, text, text, text, 
 grant execute on function private.create_order(text, text, text, text, text, text, jsonb) to anon, authenticated;
 
 comment on table public.store_promotions is
-  'Promoción general única de RamiroX Market. La vigencia se calcula en tiempo real; no requiere cron.';
+  'Promociones globales por sección: id=1 para Tecnología/Hogar e id=2 para Moda. La vigencia se calcula en tiempo real.';
+comment on column public.products.fashion_type is
+  'Tipo de artículo de Moda normalizado; admite categorías personalizadas de 2 a 40 caracteres.';
 comment on column public.products.discount_mode is
   'independent sustituye la promoción general; stack suma porcentajes con límite del 100%.';
 comment on column public.order_items.list_unit_price_cents is

@@ -868,8 +868,10 @@ async function fetchOrdersFromApi(limit = 100) {
 
 async function fetchStorePromotionFromApi(options = {}) {
   const includeDisabled = options.includeDisabled === true;
+  const scope = options.scope === 'fashion' ? 'fashion' : 'store';
+  const promotionId = scope === 'fashion' ? 2 : 1;
   const token = includeDisabled ? await requireAccessToken() : null;
-  const rows = await supabaseRequest('/rest/v1/store_promotions?select=id,enabled,discount_percent,starts_at,ends_at,updated_at&id=eq.1&limit=1', { token });
+  const rows = await supabaseRequest(`/rest/v1/store_promotions?select=id,enabled,discount_percent,starts_at,ends_at,updated_at&id=eq.${promotionId}&limit=1`, { token });
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return null;
   return {
@@ -881,9 +883,10 @@ async function fetchStorePromotionFromApi(options = {}) {
   };
 }
 
-async function saveStorePromotionInApi(promotion) {
+async function saveStorePromotionInApi(promotion, scope = 'store') {
   const token = await requireAccessToken();
-  await supabaseRequest('/rest/v1/store_promotions?id=eq.1', {
+  const promotionId = scope === 'fashion' ? 2 : 1;
+  await supabaseRequest(`/rest/v1/store_promotions?id=eq.${promotionId}`, {
     method: 'PATCH',
     token,
     body: {
