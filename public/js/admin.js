@@ -1479,11 +1479,60 @@ function renderProductImagePreview() {
 
 function reportProductValidationError(fieldId, message) {
   const field = document.getElementById(fieldId);
+  const status = document.getElementById('productSaveStatus');
   if (field) {
     field.setAttribute('aria-invalid', 'true');
     field.focus();
+    field.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+  if (status) {
+    status.hidden = false;
+    status.dataset.state = 'error';
+    status.textContent = `No se pudo guardar el producto. Revisa este dato: ${message}`;
   }
   showToast(message);
+}
+
+function collectProductFormRequirementErrors() {
+  const form = document.getElementById('productForm');
+  if (!form) return { errors: [], firstInvalid: null };
+  const errors = [];
+  let firstInvalid = null;
+  const visible = (field) => !field.disabled && field.getClientRects().length > 0;
+  const labelFor = (field) => {
+    const label = form.querySelector(`label[for="${field.id}"]`);
+    return (label?.textContent || field.id).replace(/\s*\*\s*$/, '').trim();
+  };
+
+  for (const field of form.querySelectorAll('[required]')) {
+    if (!visible(field) || field.validity.valid) continue;
+    firstInvalid ||= field;
+    errors.push(field.validity.valueMissing
+      ? `${labelFor(field)}: este campo es obligatorio.`
+      : `${labelFor(field)}: ${field.validationMessage}`);
+  }
+
+  const category = document.getElementById('pCategory')?.value;
+  if (category === 'moda') {
+    const fashionType = document.getElementById('pFashionType');
+    const condition = document.getElementById('pCondition');
+    const mode = document.getElementById('pFashionMode')?.value || 'manual';
+    if (!fashionType?.value.trim()) {
+      firstInvalid ||= fashionType;
+      errors.push('Tipo de artículo: selecciona o escribe ropa, calzado o accesorio.');
+    }
+    if (!condition?.value) {
+      firstInvalid ||= condition;
+      errors.push('Condición: selecciona Nuevo con etiquetas, Nuevo o Como nuevo.');
+    }
+    if (mode === 'advanced' && !document.getElementById('pInventoryPolicy')?.value) {
+      const policy = document.getElementById('pInventoryPolicy');
+      firstInvalid ||= policy;
+      errors.push('Política de inventario: selecciona Lote único o Reponible.');
+    }
+  }
+
+  return { errors: [...new Set(errors)], firstInvalid };
 }
 
 function productSaveStageLabel(stage) {
@@ -1566,9 +1615,40 @@ async function handleSaveProduct(event) {
     persistentSaveMessage = message;
     if (saveStatus) {
       saveStatus.hidden = !message;
+      saveStatus.dataset.state = message ? 'error' : '';
       saveStatus.textContent = message;
     }
   };
+  const reportProductSaveIssue = (message, fieldId) => {
+    const text = String(message || 'No se pudo guardar el producto. Revisa los datos e inténtalo de nuevo.');
+    if (fieldId) {
+      const field = document.getElementById(fieldId);
+      if (field) {
+        field.setAttribute('aria-invalid', 'true');
+        field.focus();
+        field.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      }
+    }
+    setPersistentSaveMessage(`No se pudo guardar el producto. ${text}`);
+    reportProductSaveIssue(text);
+  };
+  const productForm = document.getElementById('productForm');
+  if (productForm && !productForm.dataset.validationFeedbackBound) {
+    const clearFieldError = (event) => {
+      if (event.target?.matches?.('input, select, textarea')) {
+        event.target.removeAttribute('aria-invalid');
+        if (saveStatus && saveStatus.dataset.state === 'error') {
+          saveStatus.hidden = true;
+          saveStatus.textContent = '';
+          saveStatus.dataset.state = '';
+          persistentSaveMessage = '';
+        }
+      }
+    };
+    productForm.addEventListener('input', clearFieldError);
+    productForm.addEventListener('change', clearFieldError);
+    productForm.dataset.validationFeedbackBound = 'true';
+  }
   if (saveStatus) {
     saveStatus.hidden = false;
     saveStatus.textContent = 'Guardando producto…';
@@ -1584,24 +1664,31 @@ async function handleSaveProduct(event) {
   let baselineIds = new Set(productsCache.map((item) => item.id));
 
   try {
+    const requiredCheck = collectProductFormRequirementErrors();
+    if (requiredCheck.errors.length) {
+      const message = `Faltan datos o hay valores inválidos:\n• ${requiredCheck.errors.join('\n• ')}\nCompleta o corrige estos campos y vuelve a publicar.`;
+      setPersistentSaveMessage(message);
+      if (requiredCheck.firstInvalid) {
+        requiredCheck.firstInvalid.setAttribute('aria-invalid', 'true');
+        requiredCheck.firstInvalid.focus();
+        requiredCheck.firstInvalid.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      }
+      showToast('Revisa los campos indicados antes de publicar.'); return;
+    }
     const id = document.getElementById('productId').value.trim();
     knownProductId = id;
     existing = id ? productsCache.find((item) => item.id === id) || null : null;
     if (id && !existing) {
-      showToast('No se pudo confirmar este producto en el catálogo. Actualiza la lista y verifica el registro antes de guardar de nuevo.');
-      return;
+      reportProductSaveIssue('No se pudo confirmar este producto en el catálogo. Actualiza la lista y verifica el registro antes de guardar de nuevo.'); return;
     }
     if (uncertainProductSave && !id) {
-      showToast('Hay un guardado anterior sin confirmar. Actualiza el catálogo y comprueba manualmente antes de intentar otra alta.');
-      return;
+      reportProductSaveIssue('Hay un guardado anterior sin confirmar. Actualiza el catálogo y comprueba manualmente antes de intentar otra alta.'); return;
     }
     if (!existing && !isAdmin()) {
-      showToast('Tu rol no permite crear productos');
-      return;
+      reportProductSaveIssue('Tu rol no permite crear productos'); return;
     }
     if (!existing && productsError) {
-      showToast('No se puede confirmar el catálogo actual. Actualiza la lista antes de crear un producto.');
-      return;
+      reportProductSaveIssue('No se puede confirmar el catálogo actual. Actualiza la lista antes de crear un producto.'); return;
     }
 
     const name = document.getElementById('pName').value.trim();
@@ -1628,43 +1715,39 @@ async function handleSaveProduct(event) {
     });
 
     if (!name) {
-      reportProductValidationError('pName', 'El nombre del producto es obligatorio.');
+      reportProductSaveIssue('El nombre del producto es obligatorio.', 'pName');
       return;
     }
 
     if (!priceRaw || !Number.isFinite(price) || price < 0) {
-      reportProductValidationError('pPrice', 'El precio debe ser un número mayor o igual a 0.');
+      reportProductSaveIssue('El precio debe ser un número mayor o igual a 0.', 'pPrice');
       return;
     }
 
     if (!supplierAvailable && stockRaw !== '' && (!Number.isInteger(stock) || stock < 0)) {
-      reportProductValidationError('pStock', 'El stock debe ser un número entero mayor o igual a 0.');
+      reportProductSaveIssue('El stock debe ser un número entero mayor o igual a 0.', 'pStock');
       return;
     }
 
     if (fashionType && !isFashionCategory) {
-      reportProductValidationError('pCategory', 'Selecciona la categoría Moda para publicar un artículo de ropa, calzado o accesorios.');
+      reportProductSaveIssue('Selecciona la categoría Moda para publicar un artículo de ropa, calzado o accesorios.', 'pCategory');
       return;
     }
     if (isFashionCategory && !fashionType) {
-      reportProductValidationError('pFashionType', 'Selecciona si el producto es ropa, calzado o accesorio.');
+      reportProductSaveIssue('Selecciona si el producto es ropa, calzado o accesorio.', 'pFashionType');
       return;
     }
     if (existing?.manualFashion && !manualFashion) {
-      showToast('Este producto usa publicación manual de moda. Mantén ese modo para conservar su clasificación.');
-      return;
+      reportProductSaveIssue('Este producto usa publicación manual de moda. Mantén ese modo para conservar su clasificación.'); return;
     }
     if (existing && existing.inventoryPolicy && !advancedFashion) {
-      showToast('Este artículo ya usa inventario avanzado y no puede perder su clasificación.');
-      return;
+      reportProductSaveIssue('Este artículo ya usa inventario avanzado y no puede perder su clasificación.'); return;
     }
     if (advancedFashion && !fashionSchemaAvailable) {
-      showToast('El inventario avanzado por talla/color aún no está disponible. Puedes cambiar al modo manual con stock compartido.');
-      return;
+      reportProductSaveIssue('El inventario avanzado por talla/color aún no está disponible. Puedes cambiar al modo manual con stock compartido.'); return;
     }
     if (advancedFashion && existing && !isAdmin() && !existing.inventoryPolicy) {
-      showToast('Solo un administrador puede publicar un artículo con inventario avanzado.');
-      return;
+      reportProductSaveIssue('Solo un administrador puede publicar un artículo con inventario avanzado.'); return;
     }
 
     const providedImages = document.getElementById('pImages').value
@@ -1684,8 +1767,7 @@ async function handleSaveProduct(event) {
     if (manualFashion) {
       const optionKeys = enteredOptions.map((option) => option.toLocaleLowerCase());
       if (new Set(optionKeys).size !== optionKeys.length) {
-        showToast('No repitas la misma talla u opción.');
-        return;
+        reportProductSaveIssue('No repitas la misma talla u opción.'); return;
       }
     }
 
@@ -1704,12 +1786,11 @@ async function handleSaveProduct(event) {
       fashionCondition = document.getElementById('pCondition').value;
       fashionBrand = document.getElementById('pBrand').value.trim() || null;
       if (!['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(fashionCondition)) {
-        reportProductValidationError('pCondition', 'Selecciona la condición del artículo.');
+        reportProductSaveIssue('Selecciona la condición del artículo.', 'pCondition');
         return;
       }
       if (existing && !existing.manualFashion) {
-        showToast('Para convertir un producto existente a moda manual, crea una ficha nueva y revisa el catálogo antes de eliminar la anterior.');
-        return;
+        reportProductSaveIssue('Para convertir un producto existente a moda manual, crea una ficha nueva y revisa el catálogo antes de eliminar la anterior.'); return;
       }
     }
 
@@ -1719,8 +1800,8 @@ async function handleSaveProduct(event) {
       const selectedPolicy = document.getElementById('pInventoryPolicy').value;
       const published = Boolean(existing && existing.inventoryPolicy);
       inventoryPolicy = published ? existing.inventoryPolicy : selectedPolicy;
-      if (!['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(fashionCondition)) { reportProductValidationError('pCondition', 'Selecciona la condición del artículo.'); return; }
-      if (!inventoryPolicy) { showToast('Selecciona la política de inventario.'); return; }
+      if (!['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'].includes(fashionCondition)) { reportProductSaveIssue('Selecciona la condición del artículo.', 'pCondition'); return; }
+      if (!inventoryPolicy) { reportProductSaveIssue('Selecciona la política de inventario.'); return; }
 
       inventoryVariants = fashionVariantDrafts.map((variant) => ({
         id: variant.id || null, sku: variant.sku || null, label: String(variant.label || '').trim(),
@@ -1729,26 +1810,26 @@ async function handleSaveProduct(event) {
         initialStock: Math.floor(Number(variant.initialStock) || 0), stock: Math.floor(Number(variant.stock) || 0)
       }));
       if (inventoryVariants.some((variant) => !variant.label || !Number.isInteger(variant.initialStock) || variant.initialStock <= 0 || !Number.isInteger(variant.stock) || variant.stock < 0)) {
-        showToast('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
+        reportProductSaveIssue('Cada variante necesita una etiqueta y stock inicial positivo; el stock actual no puede ser negativo.'); return;
       }
       if (!published && inventoryVariants.some((variant) => variant.stock !== variant.initialStock)) {
-        showToast('Antes de publicar, el stock actual de cada variante debe coincidir con su cantidad inicial.'); return;
+        reportProductSaveIssue('Antes de publicar, el stock actual de cada variante debe coincidir con su cantidad inicial.'); return;
       }
       const labels = inventoryVariants.map((variant) => variant.label.toLocaleLowerCase());
-      if (new Set(labels).size !== labels.length) { showToast('No puede haber dos variantes con la misma etiqueta.'); return; }
+      if (new Set(labels).size !== labels.length) { reportProductSaveIssue('No puede haber dos variantes con la misma etiqueta.'); return; }
       if (published && (inventoryVariants.length !== (existing.inventoryVariants || []).length
         || inventoryVariants.some((variant) => !existing.inventoryVariants.some((saved) => saved.id === variant.id)))) {
-        showToast('No se pueden añadir ni eliminar variantes después de publicar el artículo.'); return;
+        reportProductSaveIssue('No se pueden añadir ni eliminar variantes después de publicar el artículo.'); return;
       }
       if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.some((variant) => {
         const saved = existing.inventoryVariants.find((item) => item.id === variant.id);
         return saved && variant.stock > saved.stock;
       })) {
-        showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+        reportProductSaveIssue('Un lote único no admite reposición ni aumento manual de stock.'); return;
       }
 
       if (existing && existing.variants.length > 0 && inventoryVariants.length === 0) {
-        showToast('Este producto tiene opciones de texto. Crea una variante de inventario por cada talla/color antes de convertirlo a moda.'); return;
+        reportProductSaveIssue('Este producto tiene opciones de texto. Crea una variante de inventario por cada talla/color antes de convertirlo a moda.'); return;
       }
       if (inventoryVariants.length > 0) {
         variants = [];
@@ -1758,22 +1839,21 @@ async function handleSaveProduct(event) {
         initialStockTotal = published ? existing.initialStockTotal : finalStock;
       }
       if (existing && !published && initialStockTotal !== existing.stock) {
-        showToast('La suma inicial de las variantes debe coincidir con el stock actual del producto antes de convertirlo a moda. Revisa el inventario antes de publicar.');
-        return;
+        reportProductSaveIssue('La suma inicial de las variantes debe coincidir con el stock actual del producto antes de convertirlo a moda. Revisa el inventario antes de publicar.'); return;
       }
       if (inventoryPolicy === 'unique_lot' && !published && (initialStockTotal < 1 || initialStockTotal > 2)) {
-        showToast('Un lote único debe comenzar con 1 o 2 unidades.'); return;
+        reportProductSaveIssue('Un lote único debe comenzar con 1 o 2 unidades.'); return;
       }
       if (inventoryPolicy === 'replenishable' && !published && initialStockTotal <= 2) {
-        showToast('Un artículo reponible debe comenzar con más de 2 unidades.'); return;
+        reportProductSaveIssue('Un artículo reponible debe comenzar con más de 2 unidades.'); return;
       }
       if (published && inventoryPolicy === 'unique_lot' && inventoryVariants.length === 0 && finalStock > existing.stock) {
-        showToast('Un lote único no admite reposición ni aumento manual de stock.'); return;
+        reportProductSaveIssue('Un lote único no admite reposición ni aumento manual de stock.'); return;
       }
     }
 
     if (existing && existing.inventoryPolicy && !advancedFashion) return;
-    if (advancedFashion && supplierAvailable) { showToast('La moda no utiliza disponibilidad de proveedor.'); return; }
+    if (advancedFashion && supplierAvailable) { reportProductSaveIssue('La moda no utiliza disponibilidad de proveedor.'); return; }
 
     let cost = null;
     let commissionPercent = 0;
@@ -1798,8 +1878,7 @@ async function handleSaveProduct(event) {
         : Number(costRaw);
 
       if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
-        showToast('El costo del proveedor debe ser un número mayor o igual a 0');
-        return;
+        reportProductSaveIssue('El costo del proveedor debe ser un número mayor o igual a 0'); return;
       }
 
       let commissionValue = commissionRaw === ''
@@ -1809,13 +1888,11 @@ async function handleSaveProduct(event) {
         : Number(commissionRaw);
 
       if (!Number.isFinite(commissionValue) || commissionValue < 0) {
-        showToast('La comisión debe ser un número mayor o igual a 0');
-        return;
+        reportProductSaveIssue('La comisión debe ser un número mayor o igual a 0'); return;
       }
 
       if (commissionType === 'percent' && commissionValue > 100) {
-        showToast('La comisión porcentual debe estar entre 0 y 100');
-        return;
+        reportProductSaveIssue('La comisión porcentual debe estar entre 0 y 100'); return;
       }
 
       commissionPercent = commissionType === 'amount' ? 0 : commissionValue;
@@ -1840,15 +1917,14 @@ async function handleSaveProduct(event) {
       ? parseDateTimeLocalInput('pDiscountEndsAt')
       : (existing?.discountEndsAt || null);
     if (discountEnabled && !promotionsSchemaAvailable) {
-      showToast('Los descuentos necesitan que la migración de promociones esté aplicada y verificada en Supabase. No se guardó el producto.');
-      return;
+      reportProductSaveIssue('Los descuentos necesitan que la migración de promociones esté aplicada y verificada en Supabase. No se guardó el producto.'); return;
     }
     if (discountEnabled && (!Number.isFinite(discountPercent) || discountPercent <= 0 || discountPercent > 100)) {
-      reportProductValidationError('pDiscountPercent', 'El descuento individual debe estar entre 0.5 y 100%.');
+      reportProductSaveIssue('El descuento individual debe estar entre 0.5 y 100%.', 'pDiscountPercent');
       return;
     }
     if (discountStartsAt && discountEndsAt && Date.parse(discountEndsAt) <= Date.parse(discountStartsAt)) {
-      reportProductValidationError('pDiscountEndsAt', 'La fecha límite debe ser posterior al inicio.');
+      reportProductSaveIssue('La fecha límite debe ser posterior al inicio.', 'pDiscountEndsAt');
       return;
     }
 
