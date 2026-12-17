@@ -301,3 +301,24 @@ test('el panel y el formulario no provocan desbordamiento horizontal en móvil',
   expect(dimensions.dialogRight).toBeLessThanOrEqual(dimensions.viewport + 1);
   expect(blockedWrites).toEqual([]);
 });
+
+
+test('el formulario explica todos los campos obligatorios que faltan antes de guardar', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+  const pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  await page.goto('/admin.html');
+  await page.locator('[data-action="create-product"]').click();
+  await page.locator('#productForm button[type="submit"]').click();
+
+  const status = page.locator('#productSaveStatus');
+  await expect(status).toBeVisible();
+  await expect(status).toContainText('Faltan datos o hay valores inválidos');
+  await expect(status).toContainText('Nombre del producto');
+  await expect(status).toContainText('Precio en USD');
+  await expect(page.locator('#pName')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#pPrice')).toHaveAttribute('aria-invalid', 'true');
+  expect(blockedWrites).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
