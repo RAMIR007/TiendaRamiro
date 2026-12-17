@@ -65,9 +65,11 @@ begin
     )
   );
 
-  select total_cents, discount_cents into v_total, v_discount
+  select total_cents into v_total
   from public.orders where id = (v_order ->> 'order_id')::uuid;
-  select count(*) into v_lines from public.order_items where order_id = (v_order ->> 'order_id')::uuid;
+  select coalesce(sum(discount_cents * quantity), 0), count(*)
+    into v_discount, v_lines
+  from public.order_items where order_id = (v_order ->> 'order_id')::uuid;
 
   if v_total <> 32500 or v_discount <> 7500 or v_lines <> 4 then
     raise exception 'Unexpected order totals: total %, discount %, lines %', v_total, v_discount, v_lines;
