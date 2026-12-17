@@ -217,7 +217,13 @@ test('el espacio de Moda filtra y abre el editor específico sin escribir en Sup
   await expect(page.locator('#fashionAdminTableBody')).toContainText('Marca de prueba');
   await expect(page.locator('#fashionAdminTableBody')).toContainText('Nuevo con etiquetas');
 
-  await page.locator('#fashionAdminTypeFilter').selectOption('calzado');
+  const typeFilter = page.locator('#fashionAdminTypeFilter');
+  await expect(typeFilter.locator('option[value="ropa"]')).toHaveCount(1);
+  await typeFilter.selectOption('ropa');
+  await expect(page.locator('#fashionAdminTableBody')).toContainText('Producto de prueba del panel');
+
+  await expect(typeFilter.locator('option[value="unclassified"]')).toHaveCount(1);
+  await typeFilter.selectOption('unclassified');
   await expect(page.locator('#fashionAdminTableBody')).toContainText('No hay artículos que coincidan');
   const dimensions = await page.evaluate(() => ({
     viewport: window.innerWidth,
