@@ -42,7 +42,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     inventory_policy: "replenishable",
     active: true
   }, (endpoint) => {
-    assert.equal(endpoint.searchParams.get("select"), "id,name,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+    assert.equal(endpoint.searchParams.get("select"), "id,name,category,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   });
 
   try {
@@ -73,13 +73,14 @@ test("product share preview applies a valid stacked promotion to the displayed p
     const endpoint = new URL(String(input));
     if (endpoint.pathname.endsWith("/products")) {
       return Response.json([{
-        id: productId, name: "Chaqueta", description: "Chaqueta de marca", images: [],
+        id: productId, name: "Chaqueta", category: "moda", description: "Chaqueta de marca", images: [],
         price_cents: 2000, stock: 3, active: true,
         discount_enabled: true, discount_percent: 15, discount_mode: "stack",
         discount_starts_at: null, discount_ends_at: null
       }]);
     }
     if (endpoint.pathname.endsWith("/store_promotions")) {
+      assert.equal(endpoint.searchParams.get("id"), "eq.2");
       return Response.json([{
         enabled: true, discount_percent: 10,
         starts_at: new Date(Date.now() - 60000).toISOString(),
