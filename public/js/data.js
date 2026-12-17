@@ -8,6 +8,21 @@ const MANUAL_FASHION_METADATA_PATTERN = /\n?\n?<!--rx-manual-fashion:v1:([\s\S]*
 const FASHION_TYPES = ['ropa', 'calzado', 'accesorio'];
 const FASHION_CONDITIONS = ['Nuevo con etiquetas', 'Nuevo', 'Como nuevo'];
 let activeStorePromotion = null;
+let activeFashionPromotion = null;
+
+function normalizeFashionType(value) {
+  const type = String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es');
+  return /^[\p{L}\p{N}][\p{L}\p{N} -]{1,39}$/u.test(type) ? type : null;
+}
+
+function formatFashionTypeLabel(value) {
+  const type = normalizeFashionType(value);
+  if (!type) return '';
+  if (type === 'ropa') return 'Ropa';
+  if (type === 'calzado') return 'Calzado';
+  if (type === 'accesorio') return 'Accesorios';
+  return type.split(' ').map((word) => word.charAt(0).toLocaleUpperCase('es') + word.slice(1)).join(' ');
+}
 
 function isPromotionInWindow(promotion, now = Date.now()) {
   if (!promotion || promotion.enabled !== true) return false;
@@ -17,8 +32,9 @@ function isPromotionInWindow(promotion, now = Date.now()) {
 }
 
 function getEffectiveDiscountPercent(product, now = Date.now()) {
-  const globalPercent = isPromotionInWindow(activeStorePromotion, now)
-    ? Math.max(0, Math.min(100, Number(activeStorePromotion.discountPercent) || 0)) : 0;
+  const promotion = String(product?.category || '').toLowerCase() === 'moda' ? activeFashionPromotion : activeStorePromotion;
+  const globalPercent = isPromotionInWindow(promotion, now)
+    ? Math.max(0, Math.min(100, Number(promotion.discountPercent) || 0)) : 0;
   const productActive = product?.discountEnabled === true && Number(product.discountPercent) > 0
     && (!product.discountStartsAt || Date.parse(product.discountStartsAt) <= now)
     && (!product.discountEndsAt || Date.parse(product.discountEndsAt) > now);
@@ -36,6 +52,10 @@ function getEffectiveProductPrice(product, now = Date.now()) {
 
 function setActiveStorePromotion(promotion) {
   activeStorePromotion = promotion && typeof promotion === 'object' ? promotion : null;
+}
+
+function setActiveFashionPromotion(promotion) {
+  activeFashionPromotion = promotion && typeof promotion === 'object' ? promotion : null;
 }
 
 function decodeManualFashionText(base64) {
@@ -60,7 +80,7 @@ function parseManualFashionDescription(value) {
 
   try {
     const metadata = JSON.parse(decodeManualFashionText(match[1]));
-    if (!metadata || !FASHION_TYPES.includes(metadata.fashionType)
+    if (!metadata || !normalizeFashionType(metadata.fashionType)
       || !FASHION_CONDITIONS.includes(metadata.condition)
       || (metadata.brand !== null && typeof metadata.brand !== 'string')) {
       console.warn('[product-description] Invalid manual fashion metadata marker.');
@@ -70,7 +90,7 @@ function parseManualFashionDescription(value) {
     return {
       description: text.slice(0, match.index).trim(),
       metadata: {
-        fashionType: metadata.fashionType,
+        fashionType: normalizeFashionType(metadata.fashionType),
         brand: typeof metadata.brand === 'string' && metadata.brand.trim() ? metadata.brand.trim() : null,
         condition: metadata.condition
       }
@@ -84,14 +104,14 @@ function parseManualFashionDescription(value) {
 function encodeManualFashionDescription(description, metadata) {
   const parsed = parseManualFashionDescription(description);
   const text = parsed.description;
-  if (!metadata || !FASHION_TYPES.includes(metadata.fashionType)
+  if (!metadata || !normalizeFashionType(metadata.fashionType)
     || !FASHION_CONDITIONS.includes(metadata.condition)
     || (metadata.brand !== null && typeof metadata.brand !== 'string')) {
     return text;
   }
 
   const payload = {
-    fashionType: metadata.fashionType,
+    fashionType: normalizeFashionType(metadata.fashionType),
     brand: typeof metadata.brand === 'string' && metadata.brand.trim() ? metadata.brand.trim() : null,
     condition: metadata.condition
   };
@@ -184,7 +204,7 @@ function normalizeProduct(raw) {
     description: parsedDescription.description,
     images: images.length > 0 ? images : [PRODUCT_PLACEHOLDER_IMAGE],
     variants,
-    fashionType: ['ropa', 'calzado', 'accesorio'].includes(fashionType) ? fashionType : null,
+    fashionType: normalizeFashionType(fashionType),
     brand: typeof brand === 'string' && brand.trim() ? brand.trim() : null,
     condition: FASHION_CONDITIONS.includes(condition) ? condition : null,
     manualFashion,
