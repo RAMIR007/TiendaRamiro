@@ -14,7 +14,7 @@ const checks = [
   ['se reservan id=1 para tienda e id=2 para Moda', migration.includes('values (1, false, 0), (2, false, 0)')],
   ['se mantienen las políticas RLS existentes y no se crea otra tabla', migration.includes('store_promotions_public_read') && migration.includes('store_promotions_admin_all') && !migration.includes('fashion_promotions')],
   ['la RPC aplica la promoción según categoría en backend', migration.includes('v_fashion_discount_percent') && migration.includes("when v_product.category = 'moda' then v_fashion_discount_percent")],
-  ['se conserva el modo individual acumulable', migration.includes("v_applied_discount_percent := least(100, v_global_discount_percent + v_product_discount_percent)")],
+  ['se conserva el modo individual acumulable', migration.includes("v_applied_discount_percent := least(100, v_applied_discount_percent + v_product_discount_percent)")],
   ['se permite tipo personalizado con longitud y caracteres acotados', migration.includes('products_fashion_type_custom_check') && migration.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'")],
   ['el catálogo normaliza tipos personalizados', data.includes('function normalizeFashionType') && data.includes('fashionType: normalizeFashionType(fashionType)')],
   ['la API consulta la fila de promoción según sección', api.includes("scope === 'fashion' ? 2 : 1")],
