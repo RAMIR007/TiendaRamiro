@@ -20,7 +20,7 @@ const checks = [
   ['la escritura de promociones queda restringida a administradores', /store_promotions_admin_all[\s\S]*private\.is_admin\(\)/i],
   ['el pedido captura precio de lista y descuento por línea', /list_unit_price_cents integer[\s\S]*discount_percent numeric[\s\S]*discount_cents integer/i],
   ['el servidor obtiene la promoción general según vigencia', sql.includes('starts_at is null or starts_at <= now()') && sql.includes('ends_at is null or ends_at > now()') && sql.includes('from public.store_promotions')],
-  ['el modo acumulable suma porcentajes con límite del 100%', /discount_mode = 'stack'[\s\S]*least\(100, v_global_discount_percent \+ v_product_discount_percent\)/i],
+  ['el modo acumulable suma porcentajes con límite del 100%', /discount_mode = 'stack'[\s\S]*least\(100, v_applied_discount_percent \+ v_product_discount_percent\)/i],
   ['el modo independiente sustituye el descuento general', /else[\s\S]*v_applied_discount_percent := v_product_discount_percent/i],
   ['el precio neto se calcula en el servidor desde price_cents', /v_discount_cents := round\(v_list_unit_price_cents \* v_applied_discount_percent \/ 100\)[\s\S]*v_final_unit_price_cents := greatest\(0, v_list_unit_price_cents - v_discount_cents\)/i],
   ['la RPC ignora precios o descuentos aportados por el navegador', /v_list_unit_price_cents := v_product\.price_cents/i],
