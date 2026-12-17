@@ -623,6 +623,19 @@ function fillFashionAdminFilter(id, values, firstLabel) {
   select.value = unique.includes(current) ? current : 'all';
 }
 
+function fillFashionAdminTypeFilter(values) {
+  const select = document.getElementById('fashionAdminTypeFilter');
+  if (!select) return;
+  const current = select.value || 'all';
+  const unique = Array.from(new Set(values.map(normalizeFashionType).filter(Boolean)))
+    .sort((left, right) => left.localeCompare(right, 'es'));
+  select.innerHTML = '<option value="all">Todos los tipos</option>' +
+    unique.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(formatFashionTypeLabel(type))}</option>`).join('') +
+    '<option value="unclassified">Sin clasificar</option>';
+  const selected = current === 'unclassified' ? current : normalizeFashionType(current);
+  select.value = current === 'unclassified' || unique.includes(selected) ? current : 'all';
+}
+
 function renderFashionAdminWorkspace() {
   const tbody = document.getElementById('fashionAdminTableBody');
   if (!tbody || !isAdmin()) return;
@@ -642,6 +655,7 @@ function renderFashionAdminWorkspace() {
   setText('fashionAdminKpiLow', low.length);
   setText('fashionAdminKpiOut', out.length);
 
+  fillFashionAdminTypeFilter(allFashion.map((product) => product.fashionType));
   fillFashionAdminFilter('fashionAdminBrandFilter', allFashion.map((product) => product.brand), 'Todas las marcas');
   fillFashionAdminFilter('fashionAdminSizeFilter', allFashion.flatMap(fashionAdminProductSizes), 'Todas las tallas/opciones');
 
