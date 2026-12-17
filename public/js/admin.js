@@ -1497,6 +1497,7 @@ function collectProductFormRequirementErrors() {
   const form = document.getElementById('productForm');
   if (!form) return { errors: [], firstInvalid: null };
   const errors = [];
+  const invalidFields = [];
   let firstInvalid = null;
   const visible = (field) => !field.disabled && field.getClientRects().length > 0;
   const labelFor = (field) => {
@@ -1507,6 +1508,7 @@ function collectProductFormRequirementErrors() {
   for (const field of form.querySelectorAll('[required]')) {
     if (!visible(field) || field.validity.valid) continue;
     firstInvalid ||= field;
+    invalidFields.push(field);
     errors.push(field.validity.valueMissing
       ? `${labelFor(field)}: este campo es obligatorio.`
       : `${labelFor(field)}: ${field.validationMessage}`);
@@ -1519,20 +1521,23 @@ function collectProductFormRequirementErrors() {
     const mode = document.getElementById('pFashionMode')?.value || 'manual';
     if (!fashionType?.value.trim()) {
       firstInvalid ||= fashionType;
+      if (fashionType) invalidFields.push(fashionType);
       errors.push('Tipo de artículo: selecciona o escribe ropa, calzado o accesorio.');
     }
     if (!condition?.value) {
       firstInvalid ||= condition;
+      if (condition) invalidFields.push(condition);
       errors.push('Condición: selecciona Nuevo con etiquetas, Nuevo o Como nuevo.');
     }
     if (mode === 'advanced' && !document.getElementById('pInventoryPolicy')?.value) {
       const policy = document.getElementById('pInventoryPolicy');
       firstInvalid ||= policy;
+      if (policy) invalidFields.push(policy);
       errors.push('Política de inventario: selecciona Lote único o Reponible.');
     }
   }
 
-  return { errors: [...new Set(errors)], firstInvalid };
+  return { errors: [...new Set(errors)], firstInvalid, invalidFields };
 }
 
 function productSaveStageLabel(stage) {
@@ -1630,7 +1635,7 @@ async function handleSaveProduct(event) {
       }
     }
     setPersistentSaveMessage(`No se pudo guardar el producto. ${text}`);
-    reportProductSaveIssue(text);
+    showToast(text);
   };
   const productForm = document.getElementById('productForm');
   if (productForm && !productForm.dataset.validationFeedbackBound) {
@@ -1668,8 +1673,10 @@ async function handleSaveProduct(event) {
     if (requiredCheck.errors.length) {
       const message = `Faltan datos o hay valores inválidos:\n• ${requiredCheck.errors.join('\n• ')}\nCompleta o corrige estos campos y vuelve a publicar.`;
       setPersistentSaveMessage(message);
+      for (const field of requiredCheck.invalidFields) {
+        field.setAttribute('aria-invalid', 'true');
+      }
       if (requiredCheck.firstInvalid) {
-        requiredCheck.firstInvalid.setAttribute('aria-invalid', 'true');
         requiredCheck.firstInvalid.focus();
         requiredCheck.firstInvalid.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       }
