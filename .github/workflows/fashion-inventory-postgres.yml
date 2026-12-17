@@ -65,6 +65,9 @@ jobs:
       - name: Apply proposed migration to disposable PostgreSQL 17
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql
 
+      - name: Apply product promotions migration to disposable PostgreSQL 17
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214162641_product_promotions.sql
+
       - name: Apply store checkout settings migration to disposable PostgreSQL 17
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164022_store_checkout_settings.sql
 
