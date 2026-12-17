@@ -76,3 +76,6 @@ jobs:
 
       - name: Verify pickup availability, trigger and RLS contracts
         run: psql -v ON_ERROR_STOP=1 -f tests/store-settings.integration.sql
+
+      - name: Verify scoped promotions and custom fashion types
+        run: psql -v ON_ERROR_STOP=1 -f tests/fashion-scoped-promotions.integration.sql
