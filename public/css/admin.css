@@ -1188,6 +1188,18 @@ tr.is-inactive td {
   font-size: .84rem;
   line-height: 1.5;
 }
+#productForm .product-save-status {
+  white-space: pre-line;
+}
+#productForm .product-save-status[data-state="error"] {
+  border-color: rgba(248,113,113,.55);
+  border-left-color: #f87171;
+  background: rgba(127,29,29,.22);
+}
+#productForm [aria-invalid="true"] {
+  border-color: #f87171 !important;
+  box-shadow: 0 0 0 1px rgba(248,113,113,.28);
+}
 #productForm .product-save-status[hidden] {
   display: none;
 }
