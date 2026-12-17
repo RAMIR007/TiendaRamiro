@@ -53,16 +53,18 @@ async function refreshStoreSettings() {
 }
 
 async function refreshStorePromotion() {
-  try {
-    setActiveStorePromotion(await fetchStorePromotionFromApi());
-    schedulePromotionBoundaryRefresh();
-    renderCatalog();
-    if (currentModalProduct) openProductModal(currentModalProduct.id);
-    if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
-  } catch (error) {
-    console.warn('[promotion] No se pudo actualizar la promoción general.', error);
-    setActiveStorePromotion(null);
-  }
+  const [storeResult, fashionResult] = await Promise.allSettled([
+    fetchStorePromotionFromApi({ scope: 'store' }),
+    fetchStorePromotionFromApi({ scope: 'fashion' })
+  ]);
+  setActiveStorePromotion(storeResult.status === 'fulfilled' ? storeResult.value : null);
+  setActiveFashionPromotion(fashionResult.status === 'fulfilled' ? fashionResult.value : null);
+  if (storeResult.status === 'rejected') console.warn('[promotion] No se pudo actualizar la promoción general.', storeResult.reason);
+  if (fashionResult.status === 'rejected') console.warn('[promotion] No se pudo actualizar la promoción de Moda.', fashionResult.reason);
+  schedulePromotionBoundaryRefresh();
+  renderCatalog();
+  if (currentModalProduct) openProductModal(currentModalProduct.id);
+  if (typeof syncCartWithCatalog === 'function') syncCartWithCatalog();
 }
 
 function schedulePromotionBoundaryRefresh() {
@@ -76,6 +78,8 @@ function schedulePromotionBoundaryRefresh() {
   };
   addBoundary(activeStorePromotion?.startsAt);
   addBoundary(activeStorePromotion?.endsAt);
+  addBoundary(activeFashionPromotion?.startsAt);
+  addBoundary(activeFashionPromotion?.endsAt);
   getCachedProducts().forEach((product) => {
     if (product.discountEnabled) {
       addBoundary(product.discountStartsAt);
@@ -280,7 +284,7 @@ function renderCatalogStatus(html) {
 }
 
 function fashionTypeLabel(type) {
-  return ({ ropa: 'Ropa', calzado: 'Calzado', accesorio: 'Accesorios' })[type] || type || '';
+  return formatFashionTypeLabel(type);
 }
 
 function fashionVariantSizes(product) {
