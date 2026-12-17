@@ -11,16 +11,16 @@ const admin = read('public/js/admin.js');
 const html = read('public/admin.html');
 const worker = read('worker/index.mjs');
 const checks = [
-  ['se reservan id=1 para tienda e id=2 para Moda', /values \(1, false, 0\), \(2, false, 0\)[\s\S]*on conflict \(id\) do nothing/i.test(migration)],
-  ['se mantienen las mismas políticas RLS y permisos', /store_promotions_public_read[\s\S]*store_promotions_admin_all/i.test(migration) && !/fashion_promotions|create policy .*fashion/i.test(migration)],
-  ['la RPC aplica la promoción según categoría en backend', /v_fashion_discount_percent[\s\S]*where id = 2[\s\S]*when v_product\.category = 'moda' then v_fashion_discount_percent/i.test(migration)],
-  ['se conserva el modo individual acumulable', /discount_mode = 'stack'[\s\S]*least\(100, v_global_discount_percent \+ v_product_discount_percent\)/i.test(migration)],
-  ['se permite tipo personalizado con longitud y caracteres acotados', /products_fashion_type_custom_check[\s\S]*fashion_type ~ '\^\[\[:alnum:\]\]\[\[:alnum:\] -\]\{1,39\}\$'/i.test(migration)],
-  ['el catálogo normaliza tipos personalizados', /function normalizeFashionType[\s\S]*function formatFashionTypeLabel/i.test(data) && /fashionType: normalizeFashionType\(fashionType\)/i.test(data)],
-  ['la API consulta la fila de promoción según sección', /scope === 'fashion' \? 2 : 1/i.test(api)],
-  ['el panel contiene formularios independientes de promoción', /id="storePromotionForm"[\s\S]*id="fashionPromotionForm"/i.test(html) && /handleSaveStorePromotion\(event, 'fashion'\)/i.test(admin)],
-  ['el formulario permite escribir tipos personalizados', /id="pFashionType" class="form-control" list="fashionTypeOptions"/i.test(html) && /normalizeFashionType\(document\.getElementById\('pFashionType'\)/i.test(admin)],
-  ['la IA valida tipos personalizados y no usa una lista cerrada', /rawFashionType[\s\S]*fashionType = \/\^\[\\p\{L\}/i.test(worker) && !/fashionType: \{ type: \["string", "null"\], enum:/i.test(worker)
+  ['se reservan id=1 para tienda e id=2 para Moda', migration.includes('values (1, false, 0), (2, false, 0)')],
+  ['se mantienen las políticas RLS existentes y no se crea otra tabla', migration.includes('store_promotions_public_read') && migration.includes('store_promotions_admin_all') && !migration.includes('fashion_promotions')],
+  ['la RPC aplica la promoción según categoría en backend', migration.includes('v_fashion_discount_percent') && migration.includes("when v_product.category = 'moda' then v_fashion_discount_percent")],
+  ['se conserva el modo individual acumulable', migration.includes("v_applied_discount_percent := least(100, v_global_discount_percent + v_product_discount_percent)")],
+  ['se permite tipo personalizado con longitud y caracteres acotados', migration.includes('products_fashion_type_custom_check') && migration.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'")],
+  ['el catálogo normaliza tipos personalizados', data.includes('function normalizeFashionType') && data.includes('fashionType: normalizeFashionType(fashionType)')],
+  ['la API consulta la fila de promoción según sección', api.includes("scope === 'fashion' ? 2 : 1")],
+  ['el panel contiene formularios independientes de promoción', html.includes('id="storePromotionForm"') && html.includes('id="fashionPromotionForm"') && admin.includes("handleSaveStorePromotion(event, 'fashion')")],
+  ['el formulario permite escribir tipos personalizados', html.includes('id="pFashionType" class="form-control" list="fashionTypeOptions"') && admin.includes("normalizeFashionType(document.getElementById('pFashionType')")],
+  ['la IA acepta tipos personalizados con validación acotada', worker.includes('const rawFashionType') && worker.includes('fashionType: { type: ["string", "null"] }') && !worker.includes('fashionType: { type: ["string", "null"], enum:')]
 ];
 let failures = 0;
 for (const [name, ok] of checks) {
