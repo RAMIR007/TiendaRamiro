@@ -253,7 +253,7 @@ begin
     then
       v_product_discount_percent := v_product.discount_percent;
       if v_product.discount_mode = 'stack' then
-        v_applied_discount_percent := least(100, v_global_discount_percent + v_product_discount_percent);
+        v_applied_discount_percent := least(100, v_applied_discount_percent + v_product_discount_percent);
       else
         v_applied_discount_percent := v_product_discount_percent;
       end if;
