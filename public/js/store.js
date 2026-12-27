@@ -1,7 +1,7 @@
 // js/store.js — Catálogo, búsqueda, filtros y modal de producto.
 // La fuente es Supabase; localStorage solo acelera la primera pintura.
 
-let currentCategory = new URLSearchParams(window.location.search).get('categoria') || 'all';
+let currentCategory = new URLSearchParams(window.location.search).get('categoria') || 'moda';
 let searchQuery = '';
 let selectedVariant = null;
 let selectedVariantId = null;
@@ -162,12 +162,15 @@ function renderCategories() {
   const container = document.getElementById('categoriesPills');
   if (!container) return;
 
-  const options = [{ key: 'all', label: 'Todos los productos' }].concat(
-    STORE_CONFIG.categories.map((category) => ({
-      key: category.key,
-      label: `${category.emoji} ${category.label}`
-    }))
-  );
+  const orderedCategories = [...STORE_CONFIG.categories].sort((left, right) => {
+    if (left.key === 'moda') return -1;
+    if (right.key === 'moda') return 1;
+    return String(left.label).localeCompare(String(right.label), 'es');
+  });
+  const options = orderedCategories.map((category) => ({
+    key: category.key,
+    label: `${category.emoji} ${category.label}`
+  })).concat([{ key: 'all', label: 'Todo el catálogo' }]);
 
   if (!options.some((option) => option.key === currentCategory)) {
     currentCategory = 'all';
