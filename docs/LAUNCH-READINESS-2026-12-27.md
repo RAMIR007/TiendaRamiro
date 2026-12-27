@@ -28,12 +28,13 @@ Proyecto confirmado por la URL pública del frontend: `zpttucawhdmhgqeuzaup` (Ra
 Consulta agregada de solo lectura:
 
 - 22 productos registrados y 22 activos.
-- 12 productos activos pertenecen a `moda`.
-- Los 12 productos de Moda tienen stock positivo e imágenes.
-- Los 12 conservan metadatos de moda en el marcador reversible `rx-manual-fashion:v1` dentro de la descripción.
+- 12 productos activos pertenecen a `moda` y otros 2 están clasificados en `zapatos-de-mujer`; los 14 son artículos de moda/calzado.
+- Los 14 tienen stock positivo e imágenes.
+- Los 12 productos de la categoría `moda` conservan metadatos en el marcador reversible `rx-manual-fashion:v1`.
+- Los 2 zapatos están en la categoría separada `zapatos-de-mujer`, sin metadatos estructurados de moda; la marca y la talla aparecen en el nombre de cada producto.
 - Hay 0 filas en `public.product_variants`.
 
-**Implicación:** el catálogo de Moda ya tiene artículos publicados y opciones heredadas, pero las tallas/colores de esos artículos no tienen inventario relacional independiente. La ficha informa que el stock es compartido. No debe anunciarse disponibilidad por talla como stock garantizado hasta que cada combinación tenga existencias verificadas.
+**Implicación:** el catálogo principal de Moda reúne 14 artículos después de agrupar las categorías de ropa y calzado. Los 12 productos de `moda` usan opciones heredadas con stock compartido; los 2 zapatos no tienen tallas estructuradas y la talla se lee en el título. Ninguno tiene inventario relacional por combinación. No debe anunciarse disponibilidad por talla como stock garantizado hasta confirmar cada pieza y, si se desea control por talla/color, registrar variantes con existencias verificadas.
 
 ## 3. Bloqueo de promociones por divergencia de esquema
 
@@ -82,7 +83,8 @@ La extracción pública no ejecuta todos los recorridos JavaScript ni permite in
 ## 6. Cambios de esta rama
 
 - Moda queda seleccionada por defecto en la portada.
-- Moda aparece primero en la navegación; “Todo el catálogo” pasa al final.
+- Moda aparece primero en la navegación; las categorías de ropa/calzado (por ejemplo, zapatos de mujer) se agrupan bajo Moda y “Todo el catálogo” pasa al final.
+- La portada incluye también los productos que están guardados bajo categorías específicas de calzado, sin modificar sus registros.
 - La identidad, el título, las descripciones SEO y las vistas previas sociales pasan a priorizar moda, ropa y calzado de marca.
 - El buscador se orienta a ropa, calzado, marcas y tallas.
 - Se elimina del hero la afirmación de recogida en tienda mientras la opción esté desactivada.
