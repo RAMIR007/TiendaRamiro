@@ -78,6 +78,8 @@ La documentación del proyecto y el código describen:
 
 No hay pedidos reales en la tabla durante esta auditoría. No se creó ningún pedido como prueba. El contrato actual no demuestra una clave de idempotencia persistente ante una respuesta perdida después de que el servidor haya guardado el pedido; ese escenario necesita una solución de backend aprobada antes de asumir garantía absoluta contra duplicados.
 
+La ruta pública `/share/{id}` se comprobó con un producto de Moda: entrega título, precio, disponibilidad e imagen Open Graph/Twitter válidos. `robots.txt` excluye `/admin` y `/admin.html`. El `sitemap.xml` actual contiene únicamente la portada; no enumera fichas compartibles de productos, por lo que la indexación orgánica individual del catálogo queda pendiente.
+
 La extracción pública no ejecuta todos los recorridos JavaScript ni permite iniciar sesión en el panel. No se realizó automatización de navegador de pago ni se usaron credenciales.
 
 ## 6. Cambios de esta rama
