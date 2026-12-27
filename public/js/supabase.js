@@ -886,7 +886,7 @@ async function fetchStorePromotionFromApi(options = {}) {
 async function saveStorePromotionInApi(promotion, scope = 'store') {
   const token = await requireAccessToken();
   const promotionId = scope === 'fashion' ? 2 : 1;
-  await supabaseRequest(`/rest/v1/store_promotions?id=eq.${promotionId}`, {
+  const rows = await supabaseRequest(`/rest/v1/store_promotions?id=eq.${promotionId}`, {
     method: 'PATCH',
     token,
     body: {
@@ -896,8 +896,26 @@ async function saveStorePromotionInApi(promotion, scope = 'store') {
       ends_at: promotion.endsAt || null,
       updated_at: new Date().toISOString()
     },
-    prefer: 'return=minimal'
+    prefer: 'return=representation'
   });
+  const updated = Array.isArray(rows)
+    ? rows.find((row) => Number(row.id) === promotionId)
+    : (rows && Number(rows.id) === promotionId ? rows : null);
+  if (!updated) {
+    const section = scope === 'fashion' ? 'Moda' : 'la tienda';
+    throw new SupabaseError(
+      `No se pudo guardar la promoción de ${section}: la configuración correspondiente no existe en Supabase. No se aplicó ningún cambio.`,
+      409,
+      rows
+    );
+  }
+  return {
+    enabled: updated.enabled === true,
+    discountPercent: Number(updated.discount_percent) || 0,
+    startsAt: updated.starts_at || null,
+    endsAt: updated.ends_at || null,
+    updatedAt: updated.updated_at || null
+  };
 }
 
 async function fetchStoreSettingsFromApi(options = {}) {
