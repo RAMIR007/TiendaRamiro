@@ -2,6 +2,19 @@
 // La fuente es Supabase; localStorage solo acelera la primera pintura.
 
 let currentCategory = new URLSearchParams(window.location.search).get('categoria') || 'moda';
+
+function isFashionCategoryKey(value) {
+  const key = String(value || '').trim().toLocaleLowerCase('es');
+  return /^(moda|ropa(?:-|$)|zapatos?(?:-|$)|calzado(?:-|$)|zapatillas?(?:-|$)|accesorios?(?:-|$))/.test(key);
+}
+
+function isFashionProduct(product) {
+  return Boolean(product && (product.fashionType || product.manualFashion === true || isFashionCategoryKey(product.category)));
+}
+
+function fashionProductTypeLabel(product) {
+  return product.fashionType ? fashionTypeLabel(product.fashionType) : getCategoryLabel(product.category);
+}
 let searchQuery = '';
 let selectedVariant = null;
 let selectedVariantId = null;
@@ -162,11 +175,11 @@ function renderCategories() {
   const container = document.getElementById('categoriesPills');
   if (!container) return;
 
-  const orderedCategories = [...STORE_CONFIG.categories].sort((left, right) => {
-    if (left.key === 'moda') return -1;
-    if (right.key === 'moda') return 1;
-    return String(left.label).localeCompare(String(right.label), 'es');
-  });
+  const primaryFashionCategory = STORE_CONFIG.categories.filter((category) => category.key === 'moda');
+  const secondaryCategories = STORE_CONFIG.categories
+    .filter((category) => !isFashionCategoryKey(category.key))
+    .sort((left, right) => String(left.label).localeCompare(String(right.label), 'es'));
+  const orderedCategories = [...primaryFashionCategory, ...secondaryCategories];
   const options = orderedCategories.map((category) => ({
     key: category.key,
     label: `${category.emoji} ${category.label}`
@@ -311,7 +324,7 @@ function fillFashionFilter(select, values, firstLabel) {
 function renderFashionFilters(products) {
   const section = document.getElementById('fashionFilters');
   if (!section) return;
-  const fashionProducts = products.filter((product) => product.fashionType);
+  const fashionProducts = products.filter(isFashionProduct);
   const shouldShow = currentCategory === 'moda' || (currentCategory === 'all' && fashionProducts.length > 0);
   section.hidden = !shouldShow;
   const spotlight = document.getElementById('fashionSpotlight');
@@ -319,7 +332,7 @@ function renderFashionFilters(products) {
   const heading = document.getElementById('catalogHeading');
   if (heading) heading.textContent = currentCategory === 'moda' ? 'Moda disponible' : 'Catálogo disponible';
   if (!shouldShow) return;
-  fillFashionFilter(document.getElementById('fashionTypeFilter'), fashionProducts.map((product) => fashionTypeLabel(product.fashionType)), 'Todos');
+  fillFashionFilter(document.getElementById('fashionTypeFilter'), fashionProducts.map(fashionProductTypeLabel), 'Todos');
   fillFashionFilter(document.getElementById('fashionBrandFilter'), fashionProducts.map((product) => product.brand), 'Todas');
   fillFashionFilter(document.getElementById('fashionSizeFilter'), fashionProducts.flatMap(fashionVariantSizes), 'Todas');
   fillFashionFilter(document.getElementById('fashionConditionFilter'), fashionProducts.map((product) => product.condition), 'Todas');
@@ -355,8 +368,8 @@ function setupFashionFilterEvents() {
 
 function productMatchesFashionFilters(product) {
   if (currentCategory !== 'moda' && currentCategory !== 'all') return true;
-  if (!product.fashionType) return Object.values(fashionFilterState).every((value) => value === 'all' || value === '');
-  if (fashionFilterState.type !== 'all' && fashionTypeLabel(product.fashionType) !== fashionFilterState.type) return false;
+  if (!isFashionProduct(product)) return Object.values(fashionFilterState).every((value) => value === 'all' || value === '');
+  if (fashionFilterState.type !== 'all' && fashionProductTypeLabel(product) !== fashionFilterState.type) return false;
   if (fashionFilterState.brand !== 'all' && product.brand !== fashionFilterState.brand) return false;
   if (fashionFilterState.condition !== 'all' && product.condition !== fashionFilterState.condition) return false;
   if (fashionFilterState.size !== 'all' && !fashionVariantSizes(product).includes(fashionFilterState.size)) return false;
@@ -407,7 +420,7 @@ function renderCatalog() {
 
   const filtered = products.filter((product) => {
     if (currentCategory === 'moda') {
-      if (product.category !== 'moda' && !product.fashionType) return false;
+      if (!isFashionProduct(product)) return false;
     } else if (currentCategory !== 'all' && product.category !== currentCategory) return false;
     if (!productMatchesFashionFilters(product)) return false;
     if (!query) return true;
