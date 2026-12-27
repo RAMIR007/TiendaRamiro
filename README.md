@@ -1,6 +1,6 @@
-# RamiroX Market — Catálogo y pedidos por WhatsApp
+# RamiroX Market — Moda, ropa y calzado de marca
 
-Tienda web con frontend estático (HTML, CSS y JavaScript) servido mediante **Cloudflare Worker + Static Assets**. El Worker también gestiona rutas de API protegidas; las pruebas y la validación de despliegue se ejecutan con Node.js. Está pensada para emprendimientos y MiPymes, con foco en redes lentas y en el flujo de venta cubano: el cliente elige, deja sus datos y el pedido se envía al WhatsApp del negocio.
+Tienda web centrada en **moda, ropa, calzado, zapatillas y accesorios**, con tecnología y hogar como categorías secundarias. Usa frontend estático (HTML, CSS y JavaScript) servido mediante **Cloudflare Worker + Static Assets**. El Worker gestiona rutas de API protegidas; las pruebas y la validación de despliegue se ejecutan con Node.js. Está adaptada al flujo de venta cubano: el cliente consulta el catálogo, elige artículos y confirma su pedido por WhatsApp.
 
 ---
 
@@ -54,7 +54,7 @@ La conexión a Supabase vive en **`public/js/supabase-config.js`** (URL del proy
 
 1. El cliente abre el catálogo, filtra y añade productos (el carrito se guarda en su navegador).
 2. Al abrir el carrito llena el **Vale de pedido**: nombre completo, **teléfono (obligatorio)**,
-   método de entrega (🛵 a domicilio por el mensajero / 🏬 recogida en tienda), dirección
+   método de entrega (mensajería a domicilio; la recogida solo aparece si el administrador la habilita), dirección
    (solo si es domicilio), código de vendedor si lo tiene y una nota opcional.
 3. Pulsa **Completar Pedido en WhatsApp**:
    - el servidor valida precio, stock, teléfono y dirección con `create_order()`,
@@ -67,8 +67,8 @@ La conexión a Supabase vive en **`public/js/supabase-config.js`** (URL del proy
 
 > **Sin conexión:** si el pedido no se puede guardar, no se abre WhatsApp ni se vacía el carrito.
 > El cliente conserva los productos y puede reintentar cuando se restablezca la conexión; no se
-> considera realizado ningún pedido. Si la recogida ya fue confirmada, actualiza el estado en la
-> pestaña **Pedidos** (pendiente → contactado → entregado).
+> considera realizado ningún pedido. La recogida solo debe anunciarse cuando esté habilitada en
+> la configuración de la tienda. Actualiza los pedidos confirmados desde **Pedidos** (pendiente → contactado → entregado).
 
 ### Precios con proveedores y comisiones
 
