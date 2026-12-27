@@ -5,7 +5,7 @@
 const STORE_CONFIG = {
   brand: {
     name: 'RamiroX Market',
-    tagline: 'Tecnología · Moda · Hogar — Pedidos por WhatsApp',
+    tagline: 'Moda · Calzado · Accesorios — Pedidos por WhatsApp',
     studio: 'RX Web Studio',
     studioWhatsApp: '5358382989'
   },
@@ -27,9 +27,9 @@ const STORE_CONFIG = {
 
   // Categorías predeterminadas usadas como respaldo antes de conectar Supabase.
   categories: [
+    { key: 'moda', label: 'Moda', emoji: '👟' },
     { key: 'tecnologia', label: 'Tecnología', emoji: '⚡' },
-    { key: 'moda', label: 'Moda & Calzado', emoji: '👟' },
-    { key: 'hogar', label: 'Hogar & Accesorios', emoji: '🏠' }
+    { key: 'hogar', label: 'Hogar', emoji: '🏠' }
   ],
 
   checkout: {
