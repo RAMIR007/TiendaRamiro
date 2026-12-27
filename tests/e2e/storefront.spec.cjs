@@ -104,7 +104,13 @@ test.beforeEach(async ({ page }) => {
 test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
-  await expect(page.locator('.product-card')).toHaveCount(2);
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
+  await expect(page.locator('#catalogHeading')).toHaveText('Moda disponible');
+  await expect(page.locator('#fashionSpotlight')).toBeVisible();
+  await expect(page.locator('#fashionFilters')).toBeVisible();
+  await expect(page.locator('#categoriesPills [data-cat]').first()).toHaveAttribute('data-cat', 'moda');
+  await expect(page.locator('#categoriesPills [data-cat]').last()).toHaveAttribute('data-cat', 'all');
   await expect(page.locator('#categoriesPills')).toHaveAttribute('role', 'group');
   await expect(page.getByRole('searchbox', { name: /buscar productos/i })).toBeVisible();
   await expect(page.locator('.skip-link')).toHaveAttribute('href', '#mainContent');
@@ -137,7 +143,7 @@ test('abre directamente la categoría Moda y mantiene el filtro en el enlace', a
 });
 
 test('añade un artículo, actualiza el total y abre el carrito', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
 
   await expect(page.locator('.cart-count').first()).toHaveText('1');
@@ -152,7 +158,7 @@ test('añade un artículo, actualiza el total y abre el carrito', async ({ page 
 });
 
 test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.getByRole('button', { name: 'Abrir carrito' }).click();
 
@@ -193,7 +199,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   expect(await page.evaluate(() => typeof STORE_CONFIG.deliveryPrice)).toBe('undefined');
   await expect(page.locator('.checkout-payment-note')).toContainText('su coste se acuerda directamente contigo');
   await expect(page.locator('#clientPaymentNote')).toHaveAttribute('placeholder', 'Billete con el que piensas pagar (opcional)');
