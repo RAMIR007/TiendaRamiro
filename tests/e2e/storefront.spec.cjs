@@ -31,12 +31,27 @@ const products = [
     variants: ['M'],
     active: true,
     created_at: '2026-01-02T10:00:00Z'
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'Reebok Club C 85 de prueba',
+    category: 'zapatos-de-mujer',
+    price_cents: 4500,
+    stock: 1,
+    supplier_available: false,
+    badge: null,
+    description: 'Calzado de prueba con categoría de zapatos de mujer.',
+    images: ['/img/placeholder-400.webp'],
+    variants: [],
+    active: true,
+    created_at: '2026-01-03T10:00:00Z'
   }
 ];
 
 const categories = [
   { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true },
-  { key: 'moda', label: 'Moda', emoji: '👕', active: true }
+  { key: 'moda', label: 'Moda', emoji: '👕', active: true },
+  { key: 'zapatos-de-mujer', label: 'Zapatos de Mujer', emoji: '👟', active: true }
 ];
 
 async function installSafeNetworkMocks(page) {
@@ -104,12 +119,14 @@ test.beforeEach(async ({ page }) => {
 test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
-  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toHaveCount(2);
   await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
+  await expect(page.locator('.product-card')).toContainText('Reebok Club C 85 de prueba');
   await expect(page.locator('#catalogHeading')).toHaveText('Moda disponible');
   await expect(page.locator('#fashionSpotlight')).toBeVisible();
   await expect(page.locator('#fashionFilters')).toBeVisible();
   await expect(page.locator('#categoriesPills [data-cat]').first()).toHaveAttribute('data-cat', 'moda');
+  await expect(page.locator('#categoriesPills [data-cat="zapatos-de-mujer"]')).toHaveCount(0);
   await expect(page.locator('#categoriesPills [data-cat]').last()).toHaveAttribute('data-cat', 'all');
   await expect(page.locator('#categoriesPills')).toHaveAttribute('role', 'group');
   await expect(page.getByRole('searchbox', { name: /buscar productos/i })).toBeVisible();
@@ -133,8 +150,9 @@ test('filtra productos por texto y categoría', async ({ page }) => {
 test('abre directamente la categoría Moda y mantiene el filtro en el enlace', async ({ page }) => {
   await page.goto('/?categoria=moda');
   await expect(page.locator('#categoriesPills [data-cat="moda"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.product-card')).toHaveCount(1);
+  await expect(page.locator('.product-card')).toHaveCount(2);
   await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
+  await expect(page.locator('.product-card')).toContainText('Reebok Club C 85 de prueba');
 
   await page.locator('#categoriesPills [data-cat="tecnologia"]').click();
   await expect(page).toHaveURL(/categoria=tecnologia/);
