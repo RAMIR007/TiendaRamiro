@@ -533,9 +533,11 @@ async function fetchProductsFromApi(options = {}) {
         { token, timeoutMs: 8000 }
       );
       fashionSchemaAvailable = true;
+      currencySchemaAvailable = true;
     } else if (isMissingFashionSchemaError(error)) {
       fashionSchemaAvailable = false;
       promotionsSchemaAvailable = true;
+      currencySchemaAvailable = true;
       rows = await supabaseRequest(
         `/rest/v1/products?select=${includeCosts ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}` : SUPABASE_PRODUCT_SELECT}&order=created_at.desc${filter}`,
         { token, timeoutMs: 8000 }
