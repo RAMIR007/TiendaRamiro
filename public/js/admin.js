@@ -1498,6 +1498,7 @@ function collectProductFormRequirementErrors() {
   let firstInvalid = null;
   const visible = (field) => !field.disabled && field.getClientRects().length > 0;
   const labelFor = (field) => {
+    if (field.id === 'pPrice') return `Precio en ${normalizeCurrency(document.getElementById('pCurrency')?.value)}`;
     const label = form.querySelector(`label[for="${field.id}"]`);
     return (label?.textContent || field.id).replace(/\s*\*\s*$/, '').trim();
   };
