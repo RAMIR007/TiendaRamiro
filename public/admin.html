@@ -402,8 +402,16 @@
               </div>
             </div>
             <div class="form-group">
-              <label for="pPrice">Precio en USD ($) *</label>
+              <label for="pPrice">Precio de venta *</label>
               <input type="number" id="pPrice" class="form-control" min="0" step="0.01" required placeholder="Ej.: 25">
+            </div>
+            <div class="form-group" data-admin-only hidden>
+              <label for="pCurrency">Moneda del producto *</label>
+              <select id="pCurrency" class="form-control">
+                <option value="USD">USD · Dólares estadounidenses</option>
+                <option value="CUP">CUP · Pesos cubanos</option>
+              </select>
+              <small class="form-hint">El precio, costo y comisión fija se registran en esta moneda. No hay conversión automática.</small>
             </div>
           </div>
         </section>
@@ -624,7 +632,7 @@
                 <input type="text" id="pSupplier" class="form-control" list="suppliersList" placeholder="Proveedor" maxlength="80">
               </div>
               <div class="form-group">
-                <label for="pCost">Costo del proveedor ($)</label>
+                <label for="pCost">Costo del proveedor</label>
                 <input type="number" id="pCost" class="form-control" min="0" step="0.01" placeholder="Ej.: 12.00">
               </div>
             </div>
