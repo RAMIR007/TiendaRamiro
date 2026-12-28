@@ -17,10 +17,10 @@ begin
     raise exception 'Currency columns are missing from one or more monetary tables';
   end if;
 
-  insert into public.products (id, name, category, price_cents, stock, active)
+  insert into public.products (id, name, category, price_cents, stock, active, currency)
   values
-    (v_usd_id, 'Currency USD fixture', 'tecnologia', 2599, 5, true),
-    (v_cup_id, 'Currency CUP fixture', 'moda', 125000, 5, true);
+    (v_usd_id, 'Currency USD fixture', 'tecnologia', 2599, 5, true, 'USD'),
+    (v_cup_id, 'Currency CUP fixture', 'moda', 125000, 5, true, 'CUP');
 
   if (select currency from public.products where id=v_usd_id) <> 'USD' then
     raise exception 'Existing/default product currency must be USD';
