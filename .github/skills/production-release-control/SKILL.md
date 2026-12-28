@@ -43,6 +43,7 @@ Missing, pending, stale or mismatched evidence is not a pass. A skipped check is
 ### Migration validation fallback
 - For a PR that changes `supabase/` or SQL/migration files, a Supabase Preview success remains preferred.
 - Only for the sole database migration `supabase/migrations/20261206130000_fashion_inventory_lifecycle.sql`, if the Preview check is skipped, require the exact-head `Fashion inventory PostgreSQL migration tests` check to pass on disposable PostgreSQL 17 and require the protected preflight to explicitly accept the exact-file fallback. Any additional/different database change still requires Supabase Preview PASS.
+- The same isolated-PostgreSQL fallback is permitted for the sole migration `supabase/migrations/20261228180000_product_sales_status.sql` only when `tests/product-sales-status.integration.sql` is also present and the exact-head `Fashion inventory PostgreSQL migration tests` check passes. The protected preflight must recognize this exact-file scope; any additional database change still requires Supabase Preview PASS.
 - A local PostgreSQL pass is not evidence that live Supabase was migrated. Never execute the migration, alter live RPC/SECURITY DEFINER, grants, RLS or records without a separate explicit owner approval.
 
 ### C. Production release authorization
