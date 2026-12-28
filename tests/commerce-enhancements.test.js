@@ -28,6 +28,8 @@ assert.match(storefront, /reservedProductsSection/);
 assert.match(storefront, /soldProductsSection/);
 assert.match(storefront, /sales_status\.eq\.reservado/);
 assert.match(storefront, /get_order_item_costs/);
+assert.match(storefront, /Tu comisión:/);
+assert.match(integration, /variant_id/);
 assert.match(integration, /status='entregado'/i);
 assert.match(integration, /status='cancelado'/i);
 assert.match(storefront, /closest\('\.form-section'\)/);

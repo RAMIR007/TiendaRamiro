@@ -9,18 +9,23 @@ declare
   v_cancel_product uuid := '81000000-0000-4000-8000-000000000002';
   v_supplier_product uuid := '81000000-0000-4000-8000-000000000003';
   v_pending_product uuid := '81000000-0000-4000-8000-000000000004';
+  v_variant_product uuid := '81000000-0000-4000-8000-000000000005';
+  v_variant_id uuid := '82000000-0000-4000-8000-000000000001';
   v_token uuid := '91000000-0000-4000-8000-000000000001';
   v_other_token uuid := '91000000-0000-4000-8000-000000000002';
   v_expiring_token uuid := '91000000-0000-4000-8000-000000000003';
   v_cancel_token uuid := '91000000-0000-4000-8000-000000000004';
   v_supplier_token uuid := '91000000-0000-4000-8000-000000000005';
   v_pending_token uuid := '91000000-0000-4000-8000-000000000006';
+  v_variant_token uuid := '91000000-0000-4000-8000-000000000007';
   v_result jsonb;
   v_expiry timestamptz;
   v_order_id uuid;
   v_cancel_order_id uuid;
   v_supplier_order_id uuid;
   v_pending_order_id uuid;
+  v_variant_order_id uuid;
+  v_variant_stock integer;
   v_stock integer;
   v_status text;
   v_cost_count integer;
@@ -32,7 +37,12 @@ begin
     (v_product,'Reserved test lot','moda',2500,1,false,true,'unique_lot',1,'USD','disponible'),
     (v_cancel_product,'Cancellation test item','tecnologia',4000,2,false,true,null,null,'USD','disponible'),
     (v_supplier_product,'Supplier test item','hogar',5000,0,true,true,null,null,'USD','disponible'),
-    (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible');
+    (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible'),
+    (v_variant_product,'Variant cancellation test','moda',4500,4,false,true,'replenishable',4,'USD','disponible');
+  update public.products set fashion_type='ropa', condition='Nuevo' where id=v_variant_product;
+  insert into public.product_variants(id,product_id,sku,label,size,size_system,color,initial_stock,stock,active) values
+    (v_variant_id,v_variant_product,'TEST-M','M','M','EU','Negro',2,2,true),
+    ('82000000-0000-4000-8000-000000000002',v_variant_product,'TEST-L','L','L','EU','Negro',2,2,true);
   insert into public.product_costs(product_id,cost_cents,currency,commission_type,commission_percent,commission_fixed_cents)
     values(v_product,700,'USD','percent',10,0);
 
@@ -105,6 +115,16 @@ begin
   if (select inventory_deducted from public.order_items where order_id=v_supplier_order_id) then raise exception 'Un pedido de proveedor sin stock físico no debe descontar inventario'; end if;
   update public.orders set status='cancelado' where id=v_supplier_order_id;
   if (select stock from public.products where id=v_supplier_product) <> 0 then raise exception 'Cancelar un pedido de proveedor no debe crear stock físico'; end if;
+
+  perform public.reserve_cart(v_variant_token,jsonb_build_array(jsonb_build_object('product_id',v_variant_product,'variant_id',v_variant_id,'quantity',1)));
+  v_result := public.create_order_reserved('Cliente variante','53512345678','La Habana, Cuba',null,'domicilio',null,
+    jsonb_build_array(jsonb_build_object('product_id',v_variant_product,'variant_id',v_variant_id,'quantity',1)),v_variant_token,null);
+  v_variant_order_id := (v_result ->> 'order_id')::uuid;
+  if (select variant_id from public.order_items where order_id=v_variant_order_id) <> v_variant_id then raise exception 'El pedido debe conservar la variante exacta'; end if;
+  update public.orders set status='cancelado' where id=v_variant_order_id;
+  select stock into v_stock from public.products where id=v_variant_product;
+  select stock into v_variant_stock from public.product_variants where id=v_variant_id;
+  if v_stock <> 4 or v_variant_stock <> 2 then raise exception 'Cancelar un pedido de talla debe restaurar la variante y el stock agregado'; end if;
 
   perform public.reserve_cart(v_pending_token,jsonb_build_array(jsonb_build_object('product_id',v_pending_product,'quantity',1)));
   v_result := public.create_order_reserved('Cliente pendiente','53512345678','La Habana, Cuba',null,'domicilio',null,

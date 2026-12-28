@@ -919,6 +919,12 @@
         const statusSelect = card.querySelector('.order-status-select');
         if (statusSelect && order && ['entregado', 'cancelado'].includes(order.status)) statusSelect.disabled = true;
       });
+      if (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'staff') {
+        cards.forEach((card) => {
+          const commission = card.querySelector('.order-commission');
+          if (commission) commission.textContent = commission.textContent.replace(/^Comisión:/, 'Tu comisión:');
+        });
+      }
       if (!commerceAccess.can_view_financials) return;
       cards.forEach((card, index) => {
         const order = Array.isArray(ordersCache) ? ordersCache[index] : null;
