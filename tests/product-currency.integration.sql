@@ -32,6 +32,18 @@ begin
     raise exception 'Product cost currency was not persisted';
   end if;
 
+  insert into public.product_costs (product_id, cost_cents, commission_type, commission_percent, commission_fixed_cents, currency)
+  values (v_usd_id, 1700, 'percent', 5, 0, 'USD');
+  update public.products set currency='CUP' where id=v_usd_id;
+  if (select currency from public.product_costs where product_id=v_usd_id) <> 'CUP'
+     or (select cost_cents from public.product_costs where product_id=v_usd_id) <> 1700 then
+    raise exception 'Changing product currency must cascade to costs without changing their numeric amount';
+  end if;
+  update public.products set currency='USD' where id=v_usd_id;
+  if (select currency from public.product_costs where product_id=v_usd_id) <> 'USD' then
+    raise exception 'Changing product currency back must restore the cost denomination';
+  end if;
+
   v_result := public.create_order(
     'Cliente CUP', '53512345678', 'La Habana, Cuba', null,
     'domicilio', null,
