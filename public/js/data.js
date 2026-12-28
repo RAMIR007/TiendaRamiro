@@ -131,6 +131,8 @@ function normalizeProduct(raw) {
   if (!UUID_PATTERN.test(id) || !name) return null;
 
   const price = Number(raw.price);
+  const rawSalesStatus = String(raw.sales_status ?? raw.salesStatus ?? 'disponible').toLowerCase();
+  const salesStatus = ['disponible','reservado','vendido'].includes(rawSalesStatus) ? rawSalesStatus : 'disponible';
   const rawInventoryVariants = Array.isArray(raw.product_variants)
     ? raw.product_variants
     : (Array.isArray(raw.inventoryVariants) ? raw.inventoryVariants : []);
@@ -192,6 +194,7 @@ function normalizeProduct(raw) {
     id,
     name,
     category,
+    salesStatus,
     currency: normalizeCurrency(raw.currency),
     price: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) / 100 : 0,
     discountEnabled: raw.discount_enabled === true || raw.discountEnabled === true,
@@ -243,8 +246,13 @@ function normalizeProduct(raw) {
   };
 }
 
+function productSalesStatusLabel(product) {
+  const status = product && ['disponible','reservado','vendido'].includes(product.salesStatus) ? product.salesStatus : 'disponible';
+  return status === 'reservado' ? 'Reservado' : (status === 'vendido' ? 'Vendido' : 'Disponible');
+}
+
 function productCanBeOrdered(product) {
-  if (!product || product.active === false) return false;
+  if (!product || product.active === false || product.salesStatus !== 'disponible') return false;
   if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length > 0) {
     return product.inventoryVariants.some((variant) => variant.active && variant.stock > 0);
   }

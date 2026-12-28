@@ -38,6 +38,7 @@ const product = {
 async function installAdminMocks(page, role = 'admin') {
   const blockedWrites = [];
   let allowPickup = false;
+  let productSalesStatus = 'disponible';
 
   await page.addInitScript((userId) => {
     sessionStorage.setItem('rx_sb_session', JSON.stringify({
@@ -120,9 +121,15 @@ async function installAdminMocks(page, role = 'admin') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([product])
+          body: JSON.stringify([{...product,sales_status:productSalesStatus}])
         });
         return;
+      }
+
+      if(request.method()==='PATCH'&&url.pathname==='/rest/v1/products'){
+        const body=request.postDataJSON();
+        if(!['admin','staff'].includes(role)||Object.keys(body).length!==1||!['disponible','reservado','vendido'].includes(body.sales_status)){blockedWrites.push({method:request.method(),path:url.pathname});await route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'permission denied'})});return;}
+        productSalesStatus=body.sales_status;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([{id:PRODUCT_ID,sales_status:productSalesStatus}])});return;
       }
 
       if (request.method() === 'GET' && url.pathname === '/rest/v1/orders') {
@@ -321,4 +328,16 @@ test('el formulario explica todos los campos obligatorios que faltan antes de gu
   await expect(page.locator('#pPrice')).toHaveAttribute('aria-invalid', 'true');
   expect(blockedWrites).toEqual([]);
   expect(pageErrors).toEqual([]);
+});
+
+
+test('administrador cambia el estado comercial del catálogo compartido',async({page})=>{
+ const blockedWrites=await installAdminMocks(page,'admin');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
+ await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
+ await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('vendido');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('vendido');expect(blockedWrites).toEqual([]);expect(errors).toEqual([]);
+});
+test('vendedor autorizado cambia el estado comercial del catálogo compartido',async({page})=>{
+ const blockedWrites=await installAdminMocks(page,'staff');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
+ await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
+ await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('disponible');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('disponible');expect(blockedWrites).toEqual([]);expect(errors).toEqual([]);
 });
