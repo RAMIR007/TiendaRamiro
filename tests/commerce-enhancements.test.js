@@ -26,6 +26,8 @@ assert.match(storefront, /20 \* 60 \* 1000/);
 assert.match(storefront, /create_order_reserved/);
 assert.match(storefront, /reservedProductsSection/);
 assert.match(storefront, /soldProductsSection/);
+assert.match(storefront, /function renderSoldCatalog/);
+assert.strictEqual((storefront.match(/\(function \(\)/g) || []).length, 1, 'el módulo de comercio debe inicializarse una sola vez');
 assert.match(storefront, /sales_status\.eq\.reservado/);
 assert.match(storefront, /get_order_item_costs/);
 assert.match(storefront, /Tu comisión:/);

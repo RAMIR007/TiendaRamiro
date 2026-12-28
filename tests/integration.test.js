@@ -125,6 +125,8 @@ function createMock(mockOptions = {}) {
     requests: [],
     unhandledRequests: [],
     lastOrderPayload: null,
+    reservationToken: null,
+    reservationExpiresAt: null,
     lastOrderPatch: null,
     orderResponseOverride: null,
     productCosts: [],
@@ -253,6 +255,40 @@ function createMock(mockOptions = {}) {
       return respond([clone(state.storeSettings)]);
     }
 
+    if (route === '/rest/v1/rpc/get_my_commerce_access' && method === 'POST') {
+      const isOwner = userId === USERS['admin@test.com'].id;
+      return respond({ is_owner: isOwner, can_view_financials: isOwner, can_view_statistics: isOwner });
+    }
+
+    if (route === '/rest/v1/rpc/get_admin_financial_permissions' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/set_admin_financial_permission' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond(true) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/get_order_item_costs' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/reserve_cart' && method === 'POST') {
+      const tokenValue = body.p_reservation_token;
+      if (!state.reservationToken || state.reservationToken !== tokenValue) {
+        state.reservationToken = tokenValue;
+        state.reservationExpiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+      }
+      return respond({ reservation_token: tokenValue, expires_at: state.reservationExpiresAt });
+    }
+
+    if (route === '/rest/v1/rpc/release_cart_reservation' && method === 'POST') {
+      if (state.reservationToken === body.p_reservation_token) {
+        state.reservationToken = null;
+        state.reservationExpiresAt = null;
+      }
+      return respond(true);
+    }
+
     if (route === '/rest/v1/categories' && method === 'GET') {
       const activeOnly = url.searchParams.get('active') === 'eq.true';
       return respond(state.categories.filter((category) => !activeOnly || category.active));
@@ -361,7 +397,7 @@ function createMock(mockOptions = {}) {
       return respond(null, 204);
     }
 
-    if (route === '/rest/v1/rpc/create_order' && method === 'POST') {
+    if (route === '/rest/v1/rpc/create_order_reserved' && method === 'POST') {
       state.lastOrderPayload = body;
 
       const totalCents = body.p_items.reduce((sum, item) => {
