@@ -158,6 +158,15 @@
         </select>
       </label>
       <label>
+        <span>Moneda del precio</span>
+        <select id="fashionCurrencyFilter" class="form-control" data-fashion-filter="currency">
+          <option value="all">Todas las monedas</option>
+          <option value="USD">USD</option>
+          <option value="CUP">CUP</option>
+        </select>
+        <small class="form-hint">Para filtrar por precio, selecciona la moneda; no se realiza conversión.</small>
+      </label>
+      <label>
         <span>Precio desde</span>
         <input id="fashionPriceMin" class="form-control" type="number" min="0" step="0.01" inputmode="decimal" data-fashion-filter="price-min" placeholder="0">
       </label>
