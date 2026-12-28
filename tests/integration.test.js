@@ -647,6 +647,7 @@ async function login(win, doc, email, password) {
     win.clearCart();
     storeMock.state.products[1].currency = 'USD';
     await win.refreshProductsFromServer();
+    assert.strictEqual(win.addToCart('11111111-1111-4111-8111-111111111111', 12), true);
   });
 
   await check('el modal añade la variante y el stock correctos', () => {
