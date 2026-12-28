@@ -28,9 +28,15 @@ grant select on public.products to anon, authenticated;
 
 create table public.profiles (
   id uuid primary key default gen_random_uuid(),
+  name text not null default '',
   referral_code text,
   role text not null default 'pending'
 );
+
+insert into public.profiles(id,name,referral_code,role) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ramiroxavier07','OWNERTEST','admin'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','admin-test','ADMINTEST','admin'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','seller-test','SELLERTEST','staff');
 
 create table public.orders (
   id uuid primary key default gen_random_uuid(),

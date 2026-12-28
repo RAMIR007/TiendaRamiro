@@ -9,6 +9,7 @@ on:
       - 'tests/store-settings*'
       - 'tests/product-currency*'
       - 'tests/product-sales-status*'
+      - 'tests/commerce-reservations-financial-access*'
       - 'tests/fixtures/**'
       - '.github/workflows/fashion-inventory-postgres.yml'
   push:
@@ -19,6 +20,7 @@ on:
       - 'tests/store-settings*'
       - 'tests/product-currency*'
       - 'tests/product-sales-status*'
+      - 'tests/commerce-reservations-financial-access*'
       - 'tests/fixtures/**'
       - '.github/workflows/fashion-inventory-postgres.yml'
 
@@ -95,3 +97,9 @@ jobs:
 
       - name: Verify shared catalog sales status and checkout blocking
         run: psql -v ON_ERROR_STOP=1 -f tests/product-sales-status.integration.sql
+
+      - name: Apply reservations and financial permissions migration to disposable PostgreSQL 17
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228193000_commerce_reservations_financial_permissions.sql
+
+      - name: Verify reservations, financial access and sold catalog
+        run: psql -v ON_ERROR_STOP=1 -f tests/commerce-reservations-financial-access.integration.sql

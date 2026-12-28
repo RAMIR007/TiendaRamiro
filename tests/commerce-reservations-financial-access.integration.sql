@@ -1,0 +1,179 @@
+-- PostgreSQL 17 aislado: reserva temporal, pedido pendiente, entrega/cancelación,
+-- privacidad financiera, compatibilidad de checkout y catálogo de vendidos.
+do $test$
+declare
+  v_owner uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  v_admin uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  v_seller uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  v_product uuid := '81000000-0000-4000-8000-000000000001';
+  v_cancel_product uuid := '81000000-0000-4000-8000-000000000002';
+  v_supplier_product uuid := '81000000-0000-4000-8000-000000000003';
+  v_pending_product uuid := '81000000-0000-4000-8000-000000000004';
+  v_token uuid := '91000000-0000-4000-8000-000000000001';
+  v_other_token uuid := '91000000-0000-4000-8000-000000000002';
+  v_expiring_token uuid := '91000000-0000-4000-8000-000000000003';
+  v_cancel_token uuid := '91000000-0000-4000-8000-000000000004';
+  v_supplier_token uuid := '91000000-0000-4000-8000-000000000005';
+  v_pending_token uuid := '91000000-0000-4000-8000-000000000006';
+  v_result jsonb;
+  v_expiry timestamptz;
+  v_order_id uuid;
+  v_cancel_order_id uuid;
+  v_supplier_order_id uuid;
+  v_pending_order_id uuid;
+  v_stock integer;
+  v_status text;
+  v_cost_count integer;
+begin
+  if not exists(select 1 from public.profiles where id=v_owner and is_owner=true) then raise exception 'No se asignó el administrador general sintético'; end if;
+  if (select count(*) from public.store_promotions where id in (1,2)) <> 2 then raise exception 'Falta la promoción general o la de Moda'; end if;
+
+  insert into public.products(id,name,category,price_cents,stock,supplier_available,active,inventory_policy,initial_stock_total,currency,sales_status) values
+    (v_product,'Reserved test lot','moda',2500,1,false,true,'unique_lot',1,'USD','disponible'),
+    (v_cancel_product,'Cancellation test item','tecnologia',4000,2,false,true,null,null,'USD','disponible'),
+    (v_supplier_product,'Supplier test item','hogar',5000,0,true,true,null,null,'USD','disponible'),
+    (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible');
+  insert into public.product_costs(product_id,cost_cents,currency,commission_type,commission_percent,commission_fixed_cents)
+    values(v_product,700,'USD','percent',10,0);
+
+  v_result := public.reserve_cart(v_token,jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)));
+  v_expiry := (v_result ->> 'expires_at')::timestamptz;
+  if v_expiry <= now() or v_expiry > now() + interval '20 minutes' then raise exception 'La reserva no respeta el TTL fijo de 20 minutos'; end if;
+  if (select stock from public.products where id=v_product) <> 1 then raise exception 'Reservar desde el carrito no debe descontar stock real'; end if;
+
+  begin
+    perform public.reserve_cart(v_other_token,jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)));
+    raise exception 'TEST_FAIL se permitió una segunda reserva sin stock libre';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL%' then raise; end if;
+    if position('reservad' in lower(sqlerrm))=0 and position('unidades libres' in lower(sqlerrm))=0 then raise exception 'Error inesperado al bloquear reserva concurrente: %',sqlerrm; end if;
+  end;
+
+  v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
+    jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)),v_token,null);
+  v_order_id := (v_result ->> 'order_id')::uuid;
+  select stock,sales_status into v_stock,v_status from public.products where id=v_product;
+  if v_stock <> 0 or v_status <> 'reservado' then raise exception 'El producto debe permanecer reservado mientras se coordina la entrega'; end if;
+  if exists(select 1 from private.cart_reservations where id=v_token) then raise exception 'La reserva temporal no se consumió al crear el pedido'; end if;
+  update public.orders set status='contactado' where id=v_order_id;
+  if (select sales_status from public.products where id=v_product) <> 'reservado' then raise exception 'El producto no debe marcarse vendido antes de la entrega'; end if;
+  update public.orders set status='entregado' where id=v_order_id;
+  if (select sales_status from public.products where id=v_product) <> 'vendido' then raise exception 'La entrega debe cerrar el producto como vendido'; end if;
+
+  begin
+    delete from public.orders where id=v_order_id;
+    raise exception 'TEST_FAIL se permitió borrar una venta entregada';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL%' then raise; end if;
+    if position('contabilidad' in lower(sqlerrm))=0 then raise exception 'Error inesperado al proteger historial entregado: %',sqlerrm; end if;
+  end;
+
+  perform public.reserve_cart(v_expiring_token,jsonb_build_array(jsonb_build_object('product_id',v_cancel_product,'quantity',1)));
+  begin
+    perform public.create_order('Cliente legado','53512345678','La Habana, Cuba',null,'domicilio',null,
+      jsonb_build_array(jsonb_build_object('product_id',v_cancel_product,'quantity',2)));
+    raise exception 'TEST_FAIL el adaptador legado ignoró una reserva activa';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL%' then raise; end if;
+    if position('unidades libres' in lower(sqlerrm))=0 then raise exception 'El adaptador legado no respetó la reserva: %',sqlerrm; end if;
+  end;
+  update private.cart_reservations set expires_at=now()-interval '1 second' where id=v_expiring_token;
+  begin
+    perform public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
+      jsonb_build_array(jsonb_build_object('product_id',v_cancel_product,'quantity',1)),v_expiring_token,null);
+    raise exception 'TEST_FAIL se aceptó un pedido con reserva vencida';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL%' then raise; end if;
+    if position('venció' in lower(sqlerrm))=0 then raise exception 'Error inesperado para reserva vencida: %',sqlerrm; end if;
+  end;
+  if (select stock from public.products where id=v_cancel_product) <> 2 then raise exception 'Una reserva vencida no debe modificar el stock'; end if;
+
+  perform public.reserve_cart(v_cancel_token,jsonb_build_array(jsonb_build_object('product_id',v_cancel_product,'quantity',2)));
+  v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
+    jsonb_build_array(jsonb_build_object('product_id',v_cancel_product,'quantity',2)),v_cancel_token,null);
+  v_cancel_order_id := (v_result ->> 'order_id')::uuid;
+  if (select sales_status from public.products where id=v_cancel_product) <> 'reservado' then raise exception 'Un pedido que consume el stock debe dejar el producto reservado'; end if;
+  update public.orders set status='cancelado' where id=v_cancel_order_id;
+  select stock,sales_status into v_stock,v_status from public.products where id=v_cancel_product;
+  if v_stock <> 2 or v_status <> 'disponible' then raise exception 'Cancelar un pedido debe restaurar stock y disponibilidad'; end if;
+  if (select inventory_restored_at from public.orders where id=v_cancel_order_id) is null then raise exception 'La restauración debe quedar auditada y ser única'; end if;
+
+  perform public.reserve_cart(v_supplier_token,jsonb_build_array(jsonb_build_object('product_id',v_supplier_product,'quantity',1)));
+  v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
+    jsonb_build_array(jsonb_build_object('product_id',v_supplier_product,'quantity',1)),v_supplier_token,null);
+  v_supplier_order_id := (v_result ->> 'order_id')::uuid;
+  if (select inventory_deducted from public.order_items where order_id=v_supplier_order_id) then raise exception 'Un pedido de proveedor sin stock físico no debe descontar inventario'; end if;
+  update public.orders set status='cancelado' where id=v_supplier_order_id;
+  if (select stock from public.products where id=v_supplier_product) <> 0 then raise exception 'Cancelar un pedido de proveedor no debe crear stock físico'; end if;
+
+  perform public.reserve_cart(v_pending_token,jsonb_build_array(jsonb_build_object('product_id',v_pending_product,'quantity',1)));
+  v_result := public.create_order_reserved('Cliente pendiente','53512345678','La Habana, Cuba',null,'domicilio',null,
+    jsonb_build_array(jsonb_build_object('product_id',v_pending_product,'quantity',1)),v_pending_token,null);
+  v_pending_order_id := (v_result ->> 'order_id')::uuid;
+  if (select sales_status from public.products where id=v_pending_product) <> 'reservado' then raise exception 'Un pedido pendiente debe mantener el producto reservado'; end if;
+
+  if not has_function_privilege('anon','public.create_order(text,text,text,text,text,text,jsonb)','EXECUTE')
+     or not has_function_privilege('authenticated','public.create_order(text,text,text,text,text,text,jsonb)','EXECUTE') then
+    raise exception 'El adaptador de checkout anterior debe conservar compatibilidad';
+  end if;
+  if has_column_privilege('authenticated','public.order_items','cost_cents','SELECT') then raise exception 'Los vendedores no deben tener SELECT directo de cost_cents'; end if;
+  if not has_column_privilege('authenticated','public.order_items','commission_cents','SELECT') then raise exception 'Los vendedores deben conservar acceso a sus comisiones'; end if;
+  if has_table_privilege('authenticated','public.admin_financial_permissions','SELECT') then raise exception 'La tabla de permisos no debe ser consultable directamente'; end if;
+
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  select count(*) into v_cost_count from public.get_order_item_costs(array[v_order_id]);
+  if v_cost_count <> 1 then raise exception 'El administrador general debe consultar costos históricos'; end if;
+  if not (public.get_my_commerce_access() ->> 'can_view_statistics')::boolean then raise exception 'El administrador general debe conservar estadísticas'; end if;
+
+  perform public.set_admin_financial_permission(v_admin,true);
+  perform set_config('request.jwt.claim.sub',v_admin::text,true);
+  if not private.can_view_financials() then raise exception 'El permiso financiero habilitado no se aplicó al administrador adicional'; end if;
+  if (public.get_my_commerce_access() ->> 'can_view_statistics')::boolean then raise exception 'El administrador adicional no debe ver estadísticas globales'; end if;
+  perform set_config('request.jwt.claim.sub',v_seller::text,true);
+  if private.can_view_financials() then raise exception 'El vendedor no debe recibir acceso financiero'; end if;
+  begin
+    perform * from public.get_order_item_costs(array[v_order_id]);
+    raise exception 'TEST_FAIL el vendedor consultó costos históricos';
+  exception when others then
+    if sqlerrm like 'TEST_FAIL%' then raise; end if;
+    if position('permiso' in lower(sqlerrm))=0 then raise; end if;
+  end;
+end;
+$test$;
+
+set role anon;
+do $public_catalog$
+begin
+  if not exists(select 1 from public.products where id='81000000-0000-4000-8000-000000000001' and sales_status='vendido') then
+    raise exception 'El catálogo público no muestra el producto vendido';
+  end if;
+  if not exists(select 1 from public.products where id='81000000-0000-4000-8000-000000000004' and sales_status='reservado') then
+    raise exception 'El catálogo público no muestra el producto reservado pendiente de entrega';
+  end if;
+end;
+$public_catalog$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+do $admin_rls$
+declare v_rows integer;
+begin
+  if (select count(*) from public.product_costs where product_id='81000000-0000-4000-8000-000000000001') <> 1 then raise exception 'El administrador autorizado no puede consultar costos'; end if;
+  update public.product_costs set cost_cents=999 where product_id='81000000-0000-4000-8000-000000000001';
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then raise exception 'El administrador adicional no debe modificar costos'; end if;
+end;
+$admin_rls$;
+select set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+do $seller_rls$
+begin
+  if (select count(*) from public.product_costs) <> 0 then raise exception 'El vendedor puede consultar costos de productos'; end if;
+end;
+$seller_rls$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select public.set_admin_financial_permission('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+reset role;

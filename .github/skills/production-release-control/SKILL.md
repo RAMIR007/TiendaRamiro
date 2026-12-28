@@ -46,6 +46,8 @@ Missing, pending, stale or mismatched evidence is not a pass. A skipped check is
 - The same isolated-PostgreSQL fallback is permitted for the sole migration `supabase/migrations/20261228174722_product_sales_status.sql` only when `tests/product-sales-status.integration.sql` is also present and the exact-head `Fashion inventory PostgreSQL migration tests` check passes. The protected preflight must recognize this exact-file scope; any additional database change still requires Supabase Preview PASS.
 - A local PostgreSQL pass is not evidence that live Supabase was migrated. Never execute the migration, alter live RPC/SECURITY DEFINER, grants, RLS or records without a separate explicit owner approval.
 
+- The same exact-file fallback is permitted for `supabase/migrations/20261228193000_commerce_reservations_financial_permissions.sql` only when `tests/commerce-reservations-financial-access.integration.sql` is present and the exact-head PostgreSQL 17 integration job passes. It is not a general waiver for other migrations or database files.
+
 ### C. Production release authorization
 - Invoke `production-release-manager` after all specialist and CI evidence is available.
 - It returns RELEASE APPROVED or RELEASE BLOCKED for the exact PR/head SHA.

@@ -56,12 +56,23 @@ const categories = [
 
 async function installSafeNetworkMocks(page) {
   const sideEffects = [];
+  let reservationExpiresAt = null;
 
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
 
     if (url.origin === SUPABASE_ORIGIN) {
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/reserve_cart') {
+        const payload = request.postDataJSON();
+        if (!reservationExpiresAt) reservationExpiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reservation_token: payload.p_reservation_token, expires_at: reservationExpiresAt }) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/release_cart_reservation') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: 'true' });
+        return;
+      }
       if (request.method() === 'GET' && url.pathname === '/rest/v1/products') {
         await route.fulfill({
           status: 200,
@@ -135,7 +146,7 @@ test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) =
 test('reservados y vendidos se muestran sin permitir compra',async({page})=>{
  await page.route(`${SUPABASE_ORIGIN}/rest/v1/products*`,async route=>{const rows=products.map(p=>({...p,sales_status:p.id==='22222222-2222-4222-8222-222222222222'?'reservado':(p.id==='33333333-3333-4333-8333-333333333333'?'vendido':'disponible')}));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rows)});});
  await page.goto('/?categoria=moda');const reserved=page.locator('.product-card[data-id="22222222-2222-4222-8222-222222222222"]');const sold=page.locator('.product-card[data-id="33333333-3333-4333-8333-333333333333"]');
- await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();expect(page.sideEffects).toEqual([]);
+ await expect(reserved).toHaveCount(1);await expect(page.locator('#reservedProductsSection')).toContainText('Productos reservados');await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold).toHaveCount(1);await expect(page.locator('#soldProductsSection')).toContainText('Productos vendidos');await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();expect(page.sideEffects).toEqual([]);
 });
 test('filtra productos por texto y categoría', async ({ page }) => {
   await page.goto('/');
@@ -172,6 +183,7 @@ test('añade un artículo, actualiza el total y abre el carrito', async ({ page 
   await expect(page.locator('#cartDrawerOverlay')).toHaveClass(/open/);
   await expect(page.locator('#cartItemsList')).toContainText('Auriculares de prueba');
   await expect(page.locator('#cartSubtotal')).toHaveText('$28 USD');
+  await expect(page.locator('#cartReservationCountdown')).toContainText('Reserva activa');
 
   await page.getByRole('button', { name: /añadir una unidad de Auriculares de prueba/i }).click();
   await expect(page.locator('.cart-count').first()).toHaveText('2');
@@ -194,7 +206,7 @@ test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ pag
 
 test('checkout de mensajería usa el subtotal del servidor y no envía precios del navegador', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -241,6 +253,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
 
   expect(orderPayload.p_client_name).toBe('Cliente E2E');
   expect(orderPayload.p_delivery_method).toBe('domicilio');
+  expect(orderPayload.p_reservation_token).toMatch(/^[0-9a-f-]{36}$/i);
   expect(orderPayload.p_items).toHaveLength(1);
   expect(orderPayload.p_items[0]).toMatchObject({ product_id: PRODUCT_ID, quantity: 1 });
   expect(orderPayload.p_items[0]).not.toHaveProperty('price_cents');
