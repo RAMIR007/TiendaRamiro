@@ -24,6 +24,16 @@ begin
   if not exists (select 1 from pg_constraint where conname = 'product_costs_currency_check') then
     alter table public.product_costs add constraint product_costs_currency_check check (currency in ('USD', 'CUP'));
   end if;
+  if not exists (select 1 from pg_constraint where conname = 'products_id_currency_key') then
+    alter table public.products add constraint products_id_currency_key unique (id, currency);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'product_costs_product_currency_fkey') then
+    alter table public.product_costs
+      add constraint product_costs_product_currency_fkey
+      foreign key (product_id, currency)
+      references public.products (id, currency)
+      on update cascade on delete cascade;
+  end if;
   if not exists (select 1 from pg_constraint where conname = 'orders_currency_check') then
     alter table public.orders add constraint orders_currency_check check (currency in ('USD', 'CUP'));
   end if;
