@@ -683,7 +683,6 @@ DROP TRIGGER IF EXISTS orders_sync_inventory_status ON public.orders;
 CREATE TRIGGER orders_sync_inventory_status
 AFTER UPDATE OF status ON public.orders
 FOR EACH ROW
-WHEN (old.status IS DISTINCT FROM new.status)
 EXECUTE FUNCTION private.sync_order_inventory_status();
 
 CREATE OR REPLACE FUNCTION private.prevent_delete_non_cancelled_order()
