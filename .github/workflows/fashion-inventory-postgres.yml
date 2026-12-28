@@ -1,4 +1,4 @@
-name: Fashion inventory PostgreSQL migration tests
+name: Fashion inventory PostgreSQL migration tests # includes CUP/USD migration checks
 
 on:
   pull_request:
