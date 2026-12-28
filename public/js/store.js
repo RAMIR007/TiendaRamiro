@@ -19,7 +19,7 @@ let searchQuery = '';
 let selectedVariant = null;
 let selectedVariantId = null;
 let currentModalProduct = null;
-const fashionFilterState = { type: 'all', brand: 'all', size: 'all', condition: 'all', availability: 'all', priceMin: '', priceMax: '' };
+const fashionFilterState = { type: 'all', brand: 'all', size: 'all', condition: 'all', availability: 'all', currency: 'all', priceMin: '', priceMax: '' };
 let shareProduct = null;
 let shareLastFocused = null;
 let shareOpenedFromProductModal = false;
@@ -268,7 +268,7 @@ function renderProductCard(product) {
         </h3>
         <p class="product-desc-snippet">${escapeHtml(product.description)}</p>
         <div class="product-bottom-row">
-          <div class="product-price">${getEffectiveDiscountPercent(product) > 0 ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(getEffectiveDiscountPercent(product))}%</span>` : escapeHtml(formatMoney(product.price))}</div>
+          <div class="product-price">${getEffectiveDiscountPercent(product) > 0 ? `<del>${escapeHtml(formatMoney(product.price, product.currency))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product), product.currency))}</strong> <span class="discount-badge">-${escapeHtml(getEffectiveDiscountPercent(product))}%</span>` : escapeHtml(formatMoney(product.price, product.currency))}</div>
           <div class="product-actions">
             <button type="button" class="btn-share-quick" data-share="${escapeHtml(product.id)}"
               aria-label="Compartir ${escapeHtml(product.name)}" title="Compartir producto">
@@ -336,7 +336,7 @@ function renderFashionFilters(products) {
   fillFashionFilter(document.getElementById('fashionBrandFilter'), fashionProducts.map((product) => product.brand), 'Todas');
   fillFashionFilter(document.getElementById('fashionSizeFilter'), fashionProducts.flatMap(fashionVariantSizes), 'Todas');
   fillFashionFilter(document.getElementById('fashionConditionFilter'), fashionProducts.map((product) => product.condition), 'Todas');
-  Object.entries({ type: 'fashionTypeFilter', brand: 'fashionBrandFilter', size: 'fashionSizeFilter', condition: 'fashionConditionFilter', availability: 'fashionAvailabilityFilter', priceMin: 'fashionPriceMin', priceMax: 'fashionPriceMax' }).forEach(([key, id]) => {
+  Object.entries({ type: 'fashionTypeFilter', brand: 'fashionBrandFilter', size: 'fashionSizeFilter', condition: 'fashionConditionFilter', availability: 'fashionAvailabilityFilter', currency: 'fashionCurrencyFilter', priceMin: 'fashionPriceMin', priceMax: 'fashionPriceMax' }).forEach(([key, id]) => {
     const input = document.getElementById(id);
     if (input && input.value !== fashionFilterState[key]) input.value = fashionFilterState[key];
   });
@@ -375,6 +375,8 @@ function productMatchesFashionFilters(product) {
   if (fashionFilterState.size !== 'all' && !fashionVariantSizes(product).includes(fashionFilterState.size)) return false;
   if (fashionFilterState.availability === 'available' && !productCanBeOrdered(product)) return false;
   if (fashionFilterState.availability === 'out' && productCanBeOrdered(product)) return false;
+  if (fashionFilterState.currency !== 'all' && normalizeCurrency(product.currency) !== fashionFilterState.currency) return false;
+  if (fashionFilterState.currency === 'all' && (fashionFilterState.priceMin !== '' || fashionFilterState.priceMax !== '')) return false;
   if (fashionFilterState.priceMin !== '' && product.price < Number(fashionFilterState.priceMin)) return false;
   if (fashionFilterState.priceMax !== '' && product.price > Number(fashionFilterState.priceMax)) return false;
   return true;
@@ -612,8 +614,8 @@ function openProductModal(productId) {
   document.getElementById('modalTitle').textContent = product.name;
   const modalDiscount = getEffectiveDiscountPercent(product);
   document.getElementById('modalPrice').innerHTML = modalDiscount > 0
-    ? `<del>${escapeHtml(formatMoney(product.price))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product)))}</strong> <span class="discount-badge">-${escapeHtml(modalDiscount)}%</span>`
-    : escapeHtml(formatMoney(product.price));
+    ? `<del>${escapeHtml(formatMoney(product.price, product.currency))}</del> <strong>${escapeHtml(formatMoney(getEffectiveProductPrice(product), product.currency))}</strong> <span class="discount-badge">-${escapeHtml(modalDiscount)}%</span>`
+    : escapeHtml(formatMoney(product.price, product.currency));
   document.getElementById('modalDesc').textContent = product.description;
   document.getElementById('modalQty').textContent = '1';
   const fashionMeta = document.getElementById('modalFashionMeta');
