@@ -551,7 +551,7 @@ begin
     'currency', v_order_currency
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.sync_product_stock_from_variants()
