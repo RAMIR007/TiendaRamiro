@@ -635,6 +635,20 @@ async function login(win, doc, email, password) {
     assert.strictEqual(win.getCartTotals().totalCents, 33600);
   });
 
+  await check('impide mezclar productos CUP y USD en el carrito', async () => {
+    win.clearCart();
+    storeMock.state.products[0].currency = 'USD';
+    storeMock.state.products[1].currency = 'CUP';
+    await win.refreshProductsFromServer();
+    assert.strictEqual(win.addToCart('11111111-1111-4111-8111-111111111111'), true);
+    assert.strictEqual(win.addToCart('22222222-2222-4222-8222-222222222222'), false);
+    assert.strictEqual(win.getCartTotals().currency, 'USD');
+    assert.strictEqual(win.getCartTotals().count, 1);
+    win.clearCart();
+    storeMock.state.products[1].currency = 'USD';
+    await win.refreshProductsFromServer();
+  });
+
   await check('el modal añade la variante y el stock correctos', () => {
     click(doc.querySelector('[data-open="22222222-2222-4222-8222-222222222222"]'));
     assert.ok(doc.getElementById('productModalOverlay').classList.contains('active'));
