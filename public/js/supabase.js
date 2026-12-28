@@ -480,7 +480,7 @@ function isMissingPromotionSchemaError(error) {
 function isMissingCurrencySchemaError(error) {
   if (!error || ![400, 404].includes(Number(error.status))) return false;
   const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
-  return /currency|column .* does not exist/.test(details)
+  return /currency|column [^\n]*currency[^\n]* does not exist|could not find the 'currency' column/.test(details)
     && !/permission denied|not allowed|insufficient privilege/.test(details);
 }
 
@@ -500,8 +500,8 @@ async function fetchProductsFromApi(options = {}) {
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
   const legacyBaseSelect = includeCosts
-    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
-    : SUPABASE_PRODUCT_SELECT_LEGACY;
+    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},currency,${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
+    : `${SUPABASE_PRODUCT_SELECT_LEGACY},currency`;
   const fashionFields = includeInactive ? SUPABASE_FASHION_ADMIN_FIELDS : SUPABASE_FASHION_PUBLIC_FIELDS;
   const extendedSelect = `${baseSelect},${fashionFields}`;
   let rows;
