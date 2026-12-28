@@ -42,7 +42,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     inventory_policy: "replenishable",
     active: true
   }, (endpoint) => {
-    assert.equal(endpoint.searchParams.get("select"), "id,name,category,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+    assert.equal(endpoint.searchParams.get("select"), "id,name,category,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   });
 
   try {
@@ -100,6 +100,23 @@ test("product share preview applies a valid stacked promotion to the displayed p
     assert.match(html, /product:sale_price:amount/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("CUP currency is preserved in Open Graph and structured product metadata", async () => {
+  const mock = installProductResponse({
+    id: productId, name: "Chaqueta CUP", description: "Ropa de marca", images: [],
+    price_cents: 125000, currency: "CUP", stock: 4, inventory_policy: "replenishable", active: true
+  });
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Precio: 1250\.00 CUP/);
+    assert.match(html, /product:price:currency" content="CUP"/);
+    assert.match(html, /priceCurrency":"CUP"/);
+  } finally {
+    mock.restore();
   }
 });
 
