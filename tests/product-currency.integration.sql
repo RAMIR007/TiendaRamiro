@@ -60,6 +60,18 @@ begin
     raise exception 'CUP integer-cent totals changed unexpectedly';
   end if;
 
+  v_result := private.create_order(
+    'Cliente CUP con correo', '53512345678', 'La Habana, Cuba', null,
+    'domicilio', null,
+    jsonb_build_array(jsonb_build_object('product_id', v_cup_id, 'quantity', 1)),
+    'cliente@example.com'
+  );
+  select * into v_order from public.orders where id=(v_result ->> 'order_id')::uuid;
+  if v_order.currency <> 'CUP' or v_order.customer_email <> 'cliente@example.com'
+     or (v_result ->> 'currency') <> 'CUP' then
+    raise exception 'Eight-argument checkout wrapper lost currency or customer email';
+  end if;
+
   v_before := (select count(*) from public.orders);
   begin
     perform public.create_order(
