@@ -120,8 +120,7 @@ test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) =
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
   await expect(page.locator('.product-card')).toHaveCount(2);
-  await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
-  await expect(page.locator('.product-card')).toContainText('Reebok Club C 85 de prueba');
+  await expect(page.locator('.product-card')).toContainText(['Camiseta de prueba', 'Reebok Club C 85 de prueba']);
   await expect(page.locator('#catalogHeading')).toHaveText('Moda disponible');
   await expect(page.locator('#fashionSpotlight')).toBeVisible();
   await expect(page.locator('#fashionFilters')).toBeVisible();
@@ -292,7 +291,7 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -372,7 +371,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -424,7 +423,7 @@ test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválid
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -469,7 +468,7 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -494,6 +493,8 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
 test('la vista móvil permite navegar por el catálogo y abrir el carrito', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.product-card')).toHaveCount(2);
+  await page.locator('#categoriesPills [data-cat="all"]').click();
+  await expect(page.locator('.product-card')).toHaveCount(3);
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   // Desktop and mobile expose different accessible labels for the same cart action.
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
@@ -513,7 +514,7 @@ test('la búsqueda sin coincidencias no rompe el catálogo y permite recuperarlo
 });
 
 test('el carrito se puede cerrar y volver a abrir sin perder sus artículos', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
 
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
