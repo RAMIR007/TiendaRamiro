@@ -11,8 +11,8 @@ const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_po
 let fashionSchemaAvailable = false;
 let promotionsSchemaAvailable = false;
 let currencySchemaAvailable = false;
-const SUPABASE_PRODUCT_COST_SELECT_LEGACY = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
-const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier,currency)';
+const SUPABASE_PRODUCT_COST_SELECT_LEGACY = 'product_costs!product_costs_product_id_fkey(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
+const SUPABASE_PRODUCT_COST_SELECT = 'product_costs!product_costs_product_currency_fkey(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier,currency)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
   'id,created_at,status,client_name,client_phone,client_address,client_notes',
