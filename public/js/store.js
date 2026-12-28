@@ -368,7 +368,13 @@ function setupFashionFilterEvents() {
 
 function productMatchesFashionFilters(product) {
   if (currentCategory !== 'moda' && currentCategory !== 'all') return true;
-  if (!isFashionProduct(product)) return Object.values(fashionFilterState).every((value) => value === 'all' || value === '');
+  if (!isFashionProduct(product)) {
+    if (fashionFilterState.currency !== 'all' && normalizeCurrency(product.currency) !== fashionFilterState.currency) return false;
+    if (fashionFilterState.currency === 'all' && (fashionFilterState.priceMin !== '' || fashionFilterState.priceMax !== '')) return false;
+    if (fashionFilterState.priceMin !== '' && product.price < Number(fashionFilterState.priceMin)) return false;
+    if (fashionFilterState.priceMax !== '' && product.price > Number(fashionFilterState.priceMax)) return false;
+    return true;
+  }
   if (fashionFilterState.type !== 'all' && fashionProductTypeLabel(product) !== fashionFilterState.type) return false;
   if (fashionFilterState.brand !== 'all' && product.brand !== fashionFilterState.brand) return false;
   if (fashionFilterState.condition !== 'all' && product.condition !== fashionFilterState.condition) return false;
