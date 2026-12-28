@@ -18,6 +18,7 @@ const checks = [
   ['se permite tipo personalizado con longitud y caracteres acotados', migration.includes('products_fashion_type_custom_check') && migration.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'")],
   ['el catálogo normaliza tipos personalizados', data.includes('function normalizeFashionType') && data.includes('fashionType: normalizeFashionType(fashionType)')],
   ['la API consulta la fila de promoción según sección', api.includes("scope === 'fashion' ? 2 : 1")],
+  ['la API confirma que la promoción se guardó y rechaza filas inexistentes', api.includes("prefer: 'return=representation'") && api.includes('if (!updated)') && api.includes('configuración correspondiente no existe')],
   ['el panel contiene formularios independientes de promoción', html.includes('id="storePromotionForm"') && html.includes('id="fashionPromotionForm"') && admin.includes("handleSaveStorePromotion(event, 'fashion')")],
   ['el formulario permite escribir tipos personalizados', html.includes('id="pFashionType" class="form-control" list="fashionTypeOptions"') && admin.includes("normalizeFashionType(document.getElementById('pFashionType')")],
   ['el filtro administrativo descubre tipos personalizados del catálogo', admin.includes('function fillFashionAdminTypeFilter') && admin.includes('fillFashionAdminTypeFilter(allFashion.map((product) => product.fashionType))')],

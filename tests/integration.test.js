@@ -516,6 +516,7 @@ async function login(win, doc, email, password) {
     assert.strictEqual(productQueries.length, 2, 'debe intentar el esquema extendido y luego el esquema legacy');
     assert.ok(productQueries[0].query.get('select').includes('fashion_type'));
     assert.ok(!productQueries[1].query.get('select').includes('fashion_type'));
+    click(legacySchemaStore.doc.querySelector('#categoriesPills [data-cat="all"]'));
     assert.strictEqual(legacySchemaStore.doc.querySelectorAll('.product-card').length, 3);
   });
   legacySchemaStore.dom.window.close();
@@ -528,7 +529,7 @@ async function login(win, doc, email, password) {
   });
 
   await check('publica metadatos SEO y datos estructurados de la tienda', () => {
-    assert.match(doc.title, /ramirox market.*tecnología, moda y hogar/i);
+    assert.match(doc.title, /ramirox market.*moda, ropa y calzado de marca/i);
     assert.strictEqual(doc.querySelector('[data-config="brand-name"]').textContent, 'RamiroX Market');
     assert.strictEqual(doc.querySelector('link[rel="canonical"]').href, 'https://tiendaramiro.ramiroxavier07.workers.dev/');
     assert.ok(doc.querySelector('meta[name="description"]').content.includes('WhatsApp'));
@@ -547,6 +548,7 @@ async function login(win, doc, email, password) {
   });
 
   await check('renderiza los productos que llegan de Supabase', () => {
+    click(doc.querySelector('#categoriesPills [data-cat="all"]'));
     assert.strictEqual(doc.querySelectorAll('.product-card').length, 3);
     assert.match(doc.getElementById('productsCount').textContent, /3 productos/);
     assert.ok(doc.body.textContent.includes('Auriculares Inalámbricos TWS Pro'));

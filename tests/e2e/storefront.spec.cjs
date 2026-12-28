@@ -31,12 +31,27 @@ const products = [
     variants: ['M'],
     active: true,
     created_at: '2026-01-02T10:00:00Z'
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'Reebok Club C 85 de prueba',
+    category: 'zapatos-de-mujer',
+    price_cents: 4500,
+    stock: 1,
+    supplier_available: false,
+    badge: null,
+    description: 'Calzado de prueba con categoría de zapatos de mujer.',
+    images: ['/img/placeholder-400.webp'],
+    variants: [],
+    active: true,
+    created_at: '2026-01-03T10:00:00Z'
   }
 ];
 
 const categories = [
   { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true },
-  { key: 'moda', label: 'Moda', emoji: '👕', active: true }
+  { key: 'moda', label: 'Moda', emoji: '👕', active: true },
+  { key: 'zapatos-de-mujer', label: 'Zapatos de Mujer', emoji: '👟', active: true }
 ];
 
 async function installSafeNetworkMocks(page) {
@@ -105,6 +120,13 @@ test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) =
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
   await expect(page.locator('.product-card')).toHaveCount(2);
+  await expect(page.locator('.product-card')).toContainText(['Camiseta de prueba', 'Reebok Club C 85 de prueba']);
+  await expect(page.locator('#catalogHeading')).toHaveText('Moda disponible');
+  await expect(page.locator('#fashionSpotlight')).toBeVisible();
+  await expect(page.locator('#fashionFilters')).toBeVisible();
+  await expect(page.locator('#categoriesPills [data-cat]').first()).toHaveAttribute('data-cat', 'moda');
+  await expect(page.locator('#categoriesPills [data-cat="zapatos-de-mujer"]')).toHaveCount(0);
+  await expect(page.locator('#categoriesPills [data-cat]').last()).toHaveAttribute('data-cat', 'all');
   await expect(page.locator('#categoriesPills')).toHaveAttribute('role', 'group');
   await expect(page.getByRole('searchbox', { name: /buscar productos/i })).toBeVisible();
   await expect(page.locator('.skip-link')).toHaveAttribute('href', '#mainContent');
@@ -127,8 +149,8 @@ test('filtra productos por texto y categoría', async ({ page }) => {
 test('abre directamente la categoría Moda y mantiene el filtro en el enlace', async ({ page }) => {
   await page.goto('/?categoria=moda');
   await expect(page.locator('#categoriesPills [data-cat="moda"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.product-card')).toHaveCount(1);
-  await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
+  await expect(page.locator('.product-card')).toHaveCount(2);
+  await expect(page.locator('.product-card')).toContainText(['Camiseta de prueba', 'Reebok Club C 85 de prueba']);
 
   await page.locator('#categoriesPills [data-cat="tecnologia"]').click();
   await expect(page).toHaveURL(/categoria=tecnologia/);
@@ -137,7 +159,7 @@ test('abre directamente la categoría Moda y mantiene el filtro en el enlace', a
 });
 
 test('añade un artículo, actualiza el total y abre el carrito', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
 
   await expect(page.locator('.cart-count').first()).toHaveText('1');
@@ -152,7 +174,7 @@ test('añade un artículo, actualiza el total y abre el carrito', async ({ page 
 });
 
 test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.getByRole('button', { name: 'Abrir carrito' }).click();
 
@@ -193,7 +215,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   expect(await page.evaluate(() => typeof STORE_CONFIG.deliveryPrice)).toBe('undefined');
   await expect(page.locator('.checkout-payment-note')).toContainText('su coste se acuerda directamente contigo');
   await expect(page.locator('#clientPaymentNote')).toHaveAttribute('placeholder', 'Billete con el que piensas pagar (opcional)');
@@ -268,7 +290,7 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -348,7 +370,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -400,7 +422,7 @@ test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválid
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -445,7 +467,7 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
     };
   });
 
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
   await page.locator('#clientName').fill('Cliente E2E');
@@ -470,6 +492,8 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
 test('la vista móvil permite navegar por el catálogo y abrir el carrito', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.product-card')).toHaveCount(2);
+  await page.locator('#categoriesPills [data-cat="all"]').click();
+  await expect(page.locator('.product-card')).toHaveCount(3);
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
   // Desktop and mobile expose different accessible labels for the same cart action.
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
@@ -489,7 +513,7 @@ test('la búsqueda sin coincidencias no rompe el catálogo y permite recuperarlo
 });
 
 test('el carrito se puede cerrar y volver a abrir sin perder sus artículos', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?categoria=all');
   await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
 
   await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
