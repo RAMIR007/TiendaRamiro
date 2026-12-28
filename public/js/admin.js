@@ -1726,6 +1726,11 @@ async function handleSaveProduct(event) {
       return;
     }
 
+    if (existing && normalizeCurrency(existing.currency) !== currency
+      && !confirm(`Vas a cambiar la moneda de ${normalizeCurrency(existing.currency)} a ${currency}. El precio, costo y comisión actuales conservarán su valor numérico y se interpretarán en la nueva moneda; no habrá conversión automática. ¿Continuar?`)) {
+      return;
+    }
+
     if (currency === 'CUP' && !currencySchemaAvailable) {
       reportProductSaveIssue('La moneda CUP requiere que la migración CUP/USD esté aplicada en Supabase. No se guardó el producto.', 'pCurrency');
       return;
