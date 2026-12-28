@@ -106,7 +106,7 @@ function formatCents(cents, currency = STORE_CONFIG.currency || 'USD') {
     minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2
   }).format(value);
-  return `${formatted} ${normalizeCurrency(currency)}`;
+  return `$${formatted} ${normalizeCurrency(currency)}`;
 }
 
 /* ------------------------------------------------------------------ */
