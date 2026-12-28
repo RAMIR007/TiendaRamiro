@@ -251,6 +251,7 @@ function productSalesStatusLabel(product) {
   return status === 'reservado' ? 'Reservado' : (status === 'vendido' ? 'Vendido' : 'Disponible');
 }
 
+// El estado comercial bloquea la venta sin alterar stock, variantes ni publicación.
 function productCanBeOrdered(product) {
   if (!product || product.active === false || product.salesStatus !== 'disponible') return false;
   if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length > 0) {
