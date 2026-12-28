@@ -1448,7 +1448,7 @@ async function login(win, doc, email, password) {
 
   await check('los pedidos se leen de Supabase y se cambia el estado', async () => {
     adminWin.switchAdminTab('orders');
-    assert.strictEqual(adminDoc.getElementById('ordersTotalAmount').textContent, '$56 USD');
+    assert.strictEqual(adminDoc.getElementById('ordersTotalAmount').textContent, '$56 USD · $0 CUP');
 
     const select = adminDoc.querySelector('[data-order-status]');
     assert.ok(select, 'no hay selector de estado');
