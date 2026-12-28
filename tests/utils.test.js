@@ -23,7 +23,7 @@ const api = new Function(
   `${source}
   return {
     escapeHtml, isSafeImageUrl, smallImageUrl,
-    toCents, roundMoney, formatMoney, formatCents,
+    toCents, roundMoney, formatMoney, formatCents, normalizeCurrency,
     storeRead, storeWrite, storeRemove,
     normalizeProduct, normalizeProducts, containsFashionInventoryData,
     normalizeFashionType, formatFashionTypeLabel,
@@ -108,9 +108,13 @@ check('formatCents no muestra colas flotantes', () => {
   assert.strictEqual(api.formatCents(3219999), '$32,199.99 USD');
   assert.strictEqual(api.formatCents(2800), '$28 USD');
   assert.strictEqual(api.formatCents(2850), '$28.50 USD');
+  assert.strictEqual(api.formatCents(2850, 'CUP'), '$28.50 CUP');
 });
 check('formatMoney acepta unidades', () => {
   assert.strictEqual(api.formatMoney(28.5), '$28.50 USD');
+  assert.strictEqual(api.formatMoney(28.5, 'CUP'), '$28.50 CUP');
+  assert.strictEqual(api.normalizeCurrency('cup'), 'CUP');
+  assert.strictEqual(api.normalizeCurrency('EUR'), 'USD');
 });
 
 console.log('\nStorage');
@@ -131,6 +135,10 @@ check('storeWrite informa fallo de cuota', () => {
 });
 
 console.log('\nClasificación de Moda y promociones');
+check('normaliza la moneda del producto y mantiene USD por defecto', () => {
+  assert.strictEqual(api.normalizeProduct(validProduct()).currency, 'USD');
+  assert.strictEqual(api.normalizeProduct(validProduct({ currency: 'CUP' })).currency, 'CUP');
+});
 check('normaliza tipos personalizados y conserva acentos', () => {
   assert.strictEqual(api.normalizeFashionType('  CHAQUETA   deportiva '), 'chaqueta deportiva');
   assert.strictEqual(api.normalizeFashionType('Ropa'), 'ropa');
