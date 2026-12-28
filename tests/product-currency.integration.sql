@@ -109,7 +109,7 @@ begin
   if not has_function_privilege('anon', 'private.create_order(text,text,text,text,text,text,jsonb)', 'EXECUTE') then
     raise exception 'Currency migration changed the existing guest checkout execute grant';
   end if;
-  if (select proconfig from pg_proc where oid='private.create_order(text,text,text,text,text,text,jsonb)') is distinct from array['search_path=pg_catalog'] then
+  if (select proconfig from pg_proc where oid='private.create_order(text,text,text,text,text,text,jsonb)'::regprocedure) is distinct from array['search_path=pg_catalog'] then
     raise exception 'Checkout search_path changed unexpectedly';
   end if;
 end;
