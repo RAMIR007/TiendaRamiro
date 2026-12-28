@@ -356,13 +356,11 @@ function renderReports() {
   const periodEl = document.getElementById('reportsPeriod');
   const period = periodEl ? periodEl.value : '30';
   const orders = filterOrdersByPeriod(ordersCache.filter((order) => order.status !== 'cancelado'), period);
-
   const kpis = document.getElementById('reportsKpis');
   const chart = document.getElementById('reportsDailyChart');
   const sellers = document.getElementById('reportsSellers');
   const topProducts = document.getElementById('reportsTopProducts');
   if (!kpis || !chart || !sellers || !topProducts) return;
-
   if (!orders.length) {
     const message = ordersError
       ? 'No se pudieron cargar los pedidos. Comprueba la conexión y pulsa Actualizar.'
@@ -374,86 +372,82 @@ function renderReports() {
     return;
   }
 
-  // KPIs: total, pedidos, artículos, comisiones y ticket promedio.
-  const totalCents = orders.reduce((sum, order) => sum + order.totalCents, 0);
-  const commissionCents = orders.reduce((sum, order) => sum + order.commissionCents, 0);
-  const itemCount = orders.reduce((sum, order) =>
-    sum + order.items.reduce((acc, item) => acc + item.quantity, 0), 0);
+  const totals = { USD: { total: 0, commission: 0 }, CUP: { total: 0, commission: 0 } };
+  const itemCount = orders.reduce((sum, order) => sum + order.items.reduce((acc, item) => acc + item.quantity, 0), 0);
+  orders.forEach((order) => {
+    const currency = normalizeCurrency(order.currency);
+    totals[currency].total += order.totalCents;
+    totals[currency].commission += order.commissionCents;
+  });
   const tandems = [
-    ['💰 Facturación', formatCents(totalCents)],
-    ['🧾 Pedidos', String(orders.length)],
-    ['📦 Artículos', String(itemCount)],
-    ['🤝 Comisiones', formatCents(commissionCents)],
-    ['🎟️ Ticket promedio', formatCents(Math.round(totalCents / orders.length))]
+    ['Facturación USD', formatCents(totals.USD.total, 'USD')],
+    ['Facturación CUP', formatCents(totals.CUP.total, 'CUP')],
+    ['Pedidos', String(orders.length)],
+    ['Artículos', String(itemCount)],
+    ['Comisiones USD', formatCents(totals.USD.commission, 'USD')],
+    ['Comisiones CUP', formatCents(totals.CUP.commission, 'CUP')]
   ];
   kpis.innerHTML = tandems.map(([label, value]) => `
-    <div class="reports-kpi">
-      <span class="reports-kpi-label">${label}</span>
-      <strong class="reports-kpi-value">${value}</strong>
-    </div>
+    <div class="reports-kpi"><span class="reports-kpi-label">${label}</span><strong class="reports-kpi-value">${value}</strong></div>
   `).join('');
 
-  // Ventas por día (barras CSS simples, hasta 30 días legibles).
   const byDay = new Map();
   orders.forEach((order) => {
-    const day = new Date(order.createdAt);
-    const key = `${String(day.getDate()).padStart(2, '0')}/${String(day.getMonth() + 1).padStart(2, '0')}`;
-    byDay.set(key, (byDay.get(key) || 0) + order.totalCents);
+    const currency = normalizeCurrency(order.currency);
+    const date = new Date(order.createdAt);
+    const label = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const key = `${currency}|${label}`;
+    const current = byDay.get(key) || { currency, label, cents: 0 };
+    current.cents += order.totalCents;
+    byDay.set(key, current);
   });
-  const maxDay = Math.max(...byDay.values(), 1);
-  const entries = Array.from(byDay.entries());
-  const visible = entries.slice(-Math.min(entries.length, 14));
-
-  chart.innerHTML = visible.map(([key, cents]) => `
-    <div class="reports-bar-wrap" title="${key}: ${formatCents(cents)}">
-      <div class="reports-bar" style="height:${Math.max(6, Math.round(cents / maxDay * 100))}%"></div>
-      <span class="reports-bar-label">${key}</span>
+  const entries = Array.from(byDay.values()).slice(-28);
+  const maxByCurrency = {
+    USD: Math.max(...entries.filter((entry) => entry.currency === 'USD').map((entry) => entry.cents), 1),
+    CUP: Math.max(...entries.filter((entry) => entry.currency === 'CUP').map((entry) => entry.cents), 1)
+  };
+  chart.innerHTML = entries.map(({ currency, label, cents }) => `
+    <div class="reports-bar-wrap" title="${currency} ${label}: ${formatCents(cents, currency)}">
+      <div class="reports-bar" style="height:${Math.max(6, Math.round(cents / maxByCurrency[currency] * 100))}%"></div>
+      <span class="reports-bar-label">${currency} ${label}</span>
     </div>
   `).join('');
 
-  // Ventas por vendedor.
   const bySeller = new Map();
   orders.forEach((order) => {
-    const key = order.sellerName || order.sellerCode || 'Venta directa (web)';
-    const current = bySeller.get(key) || { cents: 0, commission: 0, count: 0 };
+    const currency = normalizeCurrency(order.currency);
+    const name = order.sellerName || order.sellerCode || 'Venta directa (web)';
+    const key = `${currency}|${name}`;
+    const current = bySeller.get(key) || { currency, name, cents: 0, commission: 0, count: 0 };
     current.cents += order.totalCents;
     current.commission += order.commissionCents;
     current.count += 1;
     bySeller.set(key, current);
   });
-
-  sellers.innerHTML = Array.from(bySeller.entries())
-    .sort((a, b) => b[1].cents - a[1].cents)
-    .map(([name, { cents, commission, count }]) => `
-      <div class="reports-row">
-        <span>${escapeHtml(name)} <small class="table-muted">(${count})</small></span>
-        <strong>${formatCents(cents)} <small class="table-muted">· com. ${formatCents(commission)}</small></strong>
-      </div>
+  sellers.innerHTML = Array.from(bySeller.values())
+    .sort((a, b) => a.currency.localeCompare(b.currency) || b.cents - a.cents)
+    .map(({ currency, name, cents, commission, count }) => `
+      <div class="reports-row"><span>${escapeHtml(name)} <small class="table-muted">(${count} · ${currency})</small></span>
+      <strong>${formatCents(cents, currency)} <small class="table-muted">· com. ${formatCents(commission, currency)}</small></strong></div>
     `).join('');
 
-  // Productos más vendidos.
   const byProduct = new Map();
   orders.forEach((order) => {
+    const currency = normalizeCurrency(order.currency);
     order.items.forEach((item) => {
-      const key = item.name;
-      const current = byProduct.get(key) || { qty: 0, cents: 0 };
+      const key = `${currency}|${item.name}`;
+      const current = byProduct.get(key) || { currency, name: item.name, qty: 0, cents: 0 };
       current.qty += item.quantity;
       current.cents += item.unitPriceCents * item.quantity;
       byProduct.set(key, current);
     });
   });
-
-  topProducts.innerHTML = Array.from(byProduct.entries())
-    .sort((a, b) => b[1].qty - a[1].qty)
-    .slice(0, 10)
-    .map(([name, { qty, cents }]) => `
-      <div class="reports-row">
-        <span>${escapeHtml(name)} <small class="table-muted">×${qty}</small></span>
-        <strong>${formatCents(cents)}</strong>
-      </div>
+  topProducts.innerHTML = Array.from(byProduct.values()).sort((a, b) => b.qty - a.qty).slice(0, 10)
+    .map(({ currency, name, qty, cents }) => `
+      <div class="reports-row"><span>${escapeHtml(name)} <small class="table-muted">×${qty} · ${currency}</small></span>
+      <strong>${formatCents(cents, currency)}</strong></div>
     `).join('');
 }
-
 /* ------------------------------------------------------------------ */
 /* Catálogo                                                            */
 /* ------------------------------------------------------------------ */
@@ -506,7 +500,7 @@ function marginLabel(product) {
   const margin = product.price - product.cost;
   const percent = product.price > 0 ? Math.round((margin / product.price) * 100) : 0;
   return {
-    text: `${formatMoney(margin)} (${percent}%)`,
+    text: `${formatMoney(margin, product.currency)} (${percent}%)`,
     negative: margin < 0
   };
 }
@@ -551,17 +545,17 @@ function renderAdminTable() {
     const margin = marginLabel(product);
     const commissionUnit = commissionUnitOf(product, product.price);
     const commissionCellText = commissionUnit.amount > 0
-      ? `${escapeHtml(formatMoney(commissionUnit.amount))} <span class="table-muted">${commissionUnit.type === 'amount' ? 'fijo' : 'del precio'}</span>`
+      ? `${escapeHtml(formatMoney(commissionUnit.amount, product.currency))} <span class="table-muted">${commissionUnit.type === 'amount' ? 'fijo' : 'del precio'}</span>`
       : '—';
 
     const adminCells = adminView ? `
       <td data-label="Proveedor"><span class="table-category">${escapeHtml(product.supplier || '—')}</span></td>
-      <td data-label="Costo">${product.cost === null || product.cost === undefined ? '—' : escapeHtml(formatMoney(product.cost))}</td>
-      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+      <td data-label="Costo">${product.cost === null || product.cost === undefined ? '—' : escapeHtml(formatMoney(product.cost, product.currency))}</td>
+      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price, product.currency))}</strong></td>
       <td data-label="Margen" class="${margin.negative ? 'margin-negative' : 'margin-positive'}">${escapeHtml(margin.text)}</td>
       <td data-label="Comisión">${commissionCellText}</td>
     ` : `
-      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+      <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price, product.currency))}</strong></td>
     `;
 
     return `
@@ -721,7 +715,7 @@ function renderFashionAdminWorkspace() {
         <td data-label="Marca / condición"><strong>${escapeHtml(product.brand || 'Sin marca')}</strong><span class="fashion-admin-condition">${escapeHtml(conditionLabel)}</span></td>
         <td data-label="Tallas / opciones">${variantLabel}</td>
         <td data-label="Stock"><span class="stock-cell ${isOut ? 'out' : (Number(product.stock) > 0 && Number(product.stock) <= 3 ? 'low' : '')}">${escapeHtml(stockLabel)}</span></td>
-        <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price))}</strong></td>
+        <td data-label="Precio"><strong>${escapeHtml(formatMoney(product.price, product.currency))}</strong></td>
         <td data-label="Estado"><span class="state-pill">${escapeHtml(statusLabel)}</span></td>
         <td data-label="Acciones"><div class="action-btns"><button type="button" class="btn-icon" data-action="edit-product" data-id="${id}" title="Editar artículo" aria-label="Editar ${name}"><span aria-hidden="true">✎</span></button></div></td>
       </tr>
@@ -771,10 +765,10 @@ function syncCommissionPreview() {
 
   if (type === 'percent') {
     const equivalent = price > 0 ? (value / 100) * price : 0;
-    preview.textContent = `${formatMoney(equivalent)} equivalente (${Number(value || 0).toFixed(1)}%)`;
+    preview.textContent = `${formatMoney(equivalent, normalizeCurrency(document.getElementById('pCurrency')?.value))} equivalente (${Number(value || 0).toFixed(1)}%)`;
   } else {
     const equivalent = price > 0 ? (value / price) * 100 : 0;
-    preview.textContent = `${Number(equivalent || 0).toFixed(2)}% del precio (${formatMoney(value)} fijo)`;
+    preview.textContent = `${Number(equivalent || 0).toFixed(2)}% del precio (${formatMoney(value, normalizeCurrency(document.getElementById('pCurrency')?.value))} fijo)`;
   }
 }
 
@@ -790,7 +784,8 @@ function updateMarginPreview() {
   const label = document.getElementById('pCommissionLabel');
   const hint = document.getElementById('pCommissionHint');
 
-  if (label) label.textContent = type === 'amount' ? 'Comisión ($ por unidad)' : 'Comisión (% del precio)';
+  const currency = normalizeCurrency(document.getElementById('pCurrency')?.value);
+  if (label) label.textContent = type === 'amount' ? `Comisión (${currency} por unidad)` : 'Comisión (% del precio)';
   if (hint) {
     hint.textContent = type === 'amount'
       ? 'Ej.: $5 por cada unidad vendida, sin importar el precio.'
@@ -820,7 +815,7 @@ function updateMarginPreview() {
   const marginPercent = Math.round((margin / price) * 100);
 
   preview.textContent =
-    `${formatMoney(margin)} (${marginPercent}%) · comisión ${formatMoney(commissionAmount)} · neto ${formatMoney(netMargin)}`;
+    `${formatMoney(margin, normalizeCurrency(document.getElementById('pCurrency')?.value))} (${marginPercent}%) · comisión ${formatMoney(commissionAmount, normalizeCurrency(document.getElementById('pCurrency')?.value))} · neto ${formatMoney(netMargin, normalizeCurrency(document.getElementById('pCurrency')?.value))}`;
   preview.classList.toggle('negative', netMargin < 0);
   syncCommissionPreview();
 }
@@ -1028,7 +1023,7 @@ function setupFashionAdminEvents() {
 
 function openCreateModal() {
   if (!requireAdmin('crear productos')) return;
-  const requiredFields = ['productForm','formModal','pFashionType','pBrand','pCondition','pInventoryPolicy','pInitialStockTotal','pActive','productImageInput','formModalTitle','productId','pSupplier','pSupplierCity','pSupplierMunicipality','pSupplierAddress','pCost','pCommission','pCommissionType'];
+  const requiredFields = ['productForm','formModal','pCurrency','pFashionType','pBrand','pCondition','pInventoryPolicy','pInitialStockTotal','pActive','productImageInput','formModalTitle','productId','pSupplier','pSupplierCity','pSupplierMunicipality','pSupplierAddress','pCost','pCommission','pCommissionType'];
   const missingFields = requiredFields.filter((id) => !document.getElementById(id));
   if (missingFields.length) { console.error('[product-modal-open] Missing fields:', missingFields); showToast('El formulario de producto está incompleto. Recarga el panel e inténtalo de nuevo.'); return; }
   try {
@@ -1067,6 +1062,7 @@ function openCreateModal() {
   document.getElementById('pCost').value = '';
   document.getElementById('pCommission').value = '';
   document.getElementById('pCommissionType').value = 'percent';
+  document.getElementById('pCurrency').value = 'USD';
   document.getElementById('pDiscountEnabled').checked = false;
   document.getElementById('pDiscountPercent').value = '0';
   document.getElementById('pDiscountMode').value = 'independent';
@@ -1108,6 +1104,7 @@ function openEditModal(productId) {
   document.getElementById('pCategory').value = product.category;
   setProductSubmitLabel('Guardar cambios');
   document.getElementById('pPrice').value = product.price;
+  document.getElementById('pCurrency').value = normalizeCurrency(product.currency);
   document.getElementById('pDiscountEnabled').checked = product.discountEnabled === true;
   document.getElementById('pDiscountPercent').value = String(product.discountPercent || 0);
   document.getElementById('pDiscountMode').value = product.discountMode === 'stack' ? 'stack' : 'independent';
@@ -1712,6 +1709,9 @@ async function handleSaveProduct(event) {
       ? false
       : document.getElementById('pSupplierAvailable').checked;
     const price = Number(priceRaw);
+    const currency = isAdmin()
+      ? normalizeCurrency(document.getElementById('pCurrency').value)
+      : normalizeCurrency(existing?.currency);
     const stock = supplierAvailable ? 0 : (stockRaw === '' ? 0 : Number(stockRaw));
     const badge = document.getElementById('pBadge').value.trim() || null;
     plainDescription = document.getElementById('pDesc').value.trim();
@@ -1723,6 +1723,11 @@ async function handleSaveProduct(event) {
 
     if (!name) {
       reportProductSaveIssue('El nombre del producto es obligatorio.', 'pName');
+      return;
+    }
+
+    if (currency === 'CUP' && !currencySchemaAvailable) {
+      reportProductSaveIssue('La moneda CUP requiere que la migración CUP/USD esté aplicada en Supabase. No se guardó el producto.', 'pCurrency');
       return;
     }
 
@@ -1938,6 +1943,7 @@ async function handleSaveProduct(event) {
     product = {
       name,
       category: validCategory,
+      currency,
       discountEnabled,
       discountPercent: discountEnabled ? discountPercent : 0,
       discountMode,
@@ -2268,11 +2274,14 @@ function renderOrdersHistory() {
 
   if (countBadge) countBadge.textContent = String(ordersCache.length);
 
-  const totalCents = ordersCache.reduce((sum, order) => sum + order.totalCents, 0);
-  const commissionCents = ordersCache.reduce((sum, order) => sum + order.commissionCents, 0);
-
-  if (totalEl) totalEl.textContent = formatCents(totalCents);
-  if (commissionEl) commissionEl.textContent = formatCents(commissionCents);
+  const totals = { USD: { total: 0, commission: 0 }, CUP: { total: 0, commission: 0 } };
+  ordersCache.forEach((order) => {
+    const currency = normalizeCurrency(order.currency);
+    totals[currency].total += order.totalCents;
+    totals[currency].commission += order.commissionCents;
+  });
+  if (totalEl) totalEl.textContent = `${formatCents(totals.USD.total, 'USD')} · ${formatCents(totals.CUP.total, 'CUP')}`;
+  if (commissionEl) commissionEl.textContent = `${formatCents(totals.USD.commission, 'USD')} · ${formatCents(totals.CUP.commission, 'CUP')}`;
 
   if (ordersCache.length === 0) {
     container.innerHTML = ordersError
@@ -2297,9 +2306,9 @@ function renderOrdersHistory() {
       <li>
         <span>
           ${item.quantity}x ${escapeHtml(item.name)}${item.variant ? ` (${escapeHtml(item.variant)})` : ''}
-          ${item.discountPercent > 0 ? `<small class="table-muted">Antes: ${escapeHtml(formatCents(item.listUnitPriceCents * item.quantity))} · Rebaja: -${escapeHtml(item.discountPercent)}%</small>` : ''}
+          ${item.discountPercent > 0 ? `<small class="table-muted">Antes: ${escapeHtml(formatCents(item.listUnitPriceCents * item.quantity, order.currency))} · Rebaja: -${escapeHtml(item.discountPercent)}%</small>` : ''}
         </span>
-        <span>${escapeHtml(formatCents(item.unitPriceCents * item.quantity))}</span>
+        <span>${escapeHtml(formatCents(item.unitPriceCents * item.quantity, order.currency))}</span>
       </li>
     `).join('');
 
@@ -2325,9 +2334,9 @@ function renderOrdersHistory() {
             </span>
           </div>
           <div class="order-amount">
-            <strong>${escapeHtml(formatCents(order.totalCents))}</strong>
+            <strong>${escapeHtml(formatCents(order.totalCents, order.currency))}</strong>
             <span>${escapeHtml(order.date)}</span>
-            ${order.commissionCents > 0 ? `<span class="order-commission">Comisión: ${escapeHtml(formatCents(order.commissionCents))}</span>` : ''}
+            ${order.commissionCents > 0 ? `<span class="order-commission">Comisión: ${escapeHtml(formatCents(order.commissionCents, order.currency))}</span>` : ''}
           </div>
         </header>
         <ul class="order-items">${itemsHtml}</ul>
@@ -2465,11 +2474,9 @@ function openAccountModal() {
   document.getElementById('accountReferralCode').textContent = referralCode || '—';
   document.getElementById('accountReferralLink').value = referralLink;
 
-  const myCommission = ordersCache
-    .filter((order) => order.sellerId === currentUser.id)
-    .reduce((sum, order) => sum + order.commissionCents, 0);
-
-  document.getElementById('accountCommission').textContent = formatCents(myCommission);
+  const myCommission = ordersCache.filter((order) => order.sellerId === currentUser.id)
+    .reduce((sum, order) => { sum[normalizeCurrency(order.currency)] += order.commissionCents; return sum; }, { USD: 0, CUP: 0 });
+  document.getElementById('accountCommission').textContent = `${formatCents(myCommission.USD, 'USD')} · ${formatCents(myCommission.CUP, 'CUP')}`;
 
   const form = document.getElementById('accountForm');
   if (form) form.reset();
@@ -2766,6 +2773,10 @@ function setupAdminEvents() {
       updateMarginPreview();
       syncCommissionPreview();
     });
+  });
+  document.getElementById('pCurrency')?.addEventListener('change', () => {
+    updateMarginPreview();
+    syncCommissionPreview();
   });
   document.getElementById('pCommissionType')?.addEventListener('change', () => {
     updateMarginPreview();
