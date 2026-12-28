@@ -4,18 +4,21 @@
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
 const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
-const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
+const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},currency,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
+const SUPABASE_PRODUCT_SELECT_NO_CURRENCY = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,label,size,size_system,color,stock,active)';
 const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_policy,initial_stock_total,retired_at,retirement_reason,product_variants(id,sku,label,size,size_system,color,initial_stock,stock,active)';
 let fashionSchemaAvailable = false;
 let promotionsSchemaAvailable = false;
-const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
+let currencySchemaAvailable = false;
+const SUPABASE_PRODUCT_COST_SELECT_LEGACY = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
+const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier,currency)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
   'id,created_at,status,client_name,client_phone,client_address,client_notes',
-  'total_cents,commission_cents,order_code,delivery_method,payment_method,seller_id,seller_code',
+  'total_cents,commission_cents,currency,order_code,delivery_method,payment_method,seller_id,seller_code',
   'seller:profiles(name,referral_code)',
-  'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,cost_cents,commission_percent,commission_cents,supplier)'
+  'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,cost_cents,commission_percent,commission_cents,supplier,currency)'
 ].join(',');
 
 class SupabaseError extends Error {
@@ -282,6 +285,7 @@ function mapProductRow(row, includeCosts) {
     id: row.id,
     name: row.name,
     category: row.category,
+    currency: row.currency,
     price: (Number(row.price_cents) || 0) / 100,
     discount_enabled: row.discount_enabled,
     discount_percent: row.discount_percent,
@@ -319,6 +323,7 @@ function productToRow(product) {
     name: product.name,
     category: product.category,
     price_cents: toCents(product.price),
+    ...(currencySchemaAvailable ? { currency: normalizeCurrency(product.currency) } : {}),
     stock: Math.max(0, Math.floor(Number(product.stock) || 0)),
     supplier_available: product.supplierAvailable === true && Number(product.stock) === 0,
     badge: product.badge || null,
@@ -472,6 +477,13 @@ function isMissingPromotionSchemaError(error) {
     && !/permission denied|not allowed|insufficient privilege/.test(details);
 }
 
+function isMissingCurrencySchemaError(error) {
+  if (!error || ![400, 404].includes(Number(error.status))) return false;
+  const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
+  return /currency|column [^\n]*currency[^\n]* does not exist|could not find the 'currency' column/.test(details)
+    && !/permission denied|not allowed|insufficient privilege/.test(details);
+}
+
 function isMissingFashionSchemaError(error) {
   if (!error || ![400, 404].includes(Number(error.status))) return false;
   const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
@@ -488,8 +500,8 @@ async function fetchProductsFromApi(options = {}) {
     ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
     : SUPABASE_PRODUCT_SELECT;
   const legacyBaseSelect = includeCosts
-    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
-    : SUPABASE_PRODUCT_SELECT_LEGACY;
+    ? `${SUPABASE_PRODUCT_SELECT_LEGACY},currency,${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}`
+    : `${SUPABASE_PRODUCT_SELECT_LEGACY},currency`;
   const fashionFields = includeInactive ? SUPABASE_FASHION_ADMIN_FIELDS : SUPABASE_FASHION_PUBLIC_FIELDS;
   const extendedSelect = `${baseSelect},${fashionFields}`;
   let rows;
@@ -501,17 +513,31 @@ async function fetchProductsFromApi(options = {}) {
     );
     fashionSchemaAvailable = true;
     promotionsSchemaAvailable = true;
+    currencySchemaAvailable = true;
   } catch (error) {
-    if (isMissingPromotionSchemaError(error)) {
+    if (isMissingCurrencySchemaError(error)) {
+      currencySchemaAvailable = false;
+      const noCurrencyBase = includeCosts
+        ? `${SUPABASE_PRODUCT_SELECT_NO_CURRENCY},${SUPABASE_PRODUCT_COST_SELECT_LEGACY},${SUPABASE_PRODUCT_LOCATION_SELECT}`
+        : SUPABASE_PRODUCT_SELECT_NO_CURRENCY;
+      rows = await supabaseRequest(
+        `/rest/v1/products?select=${noCurrencyBase},${fashionFields}&order=created_at.desc${filter}`,
+        { token, timeoutMs: 8000 }
+      );
+      fashionSchemaAvailable = true;
+      promotionsSchemaAvailable = true;
+    } else if (isMissingPromotionSchemaError(error)) {
       promotionsSchemaAvailable = false;
       rows = await supabaseRequest(
         `/rest/v1/products?select=${legacyBaseSelect},${fashionFields}&order=created_at.desc${filter}`,
         { token, timeoutMs: 8000 }
       );
       fashionSchemaAvailable = true;
+      currencySchemaAvailable = true;
     } else if (isMissingFashionSchemaError(error)) {
       fashionSchemaAvailable = false;
       promotionsSchemaAvailable = true;
+      currencySchemaAvailable = true;
       rows = await supabaseRequest(
         `/rest/v1/products?select=${includeCosts ? `${SUPABASE_PRODUCT_SELECT},${SUPABASE_PRODUCT_COST_SELECT},${SUPABASE_PRODUCT_LOCATION_SELECT}` : SUPABASE_PRODUCT_SELECT}&order=created_at.desc${filter}`,
         { token, timeoutMs: 8000 }
@@ -530,6 +556,7 @@ async function fetchProductsFromApi(options = {}) {
 function productToCostRow(productId, product) {
   return {
     product_id: productId,
+    ...(currencySchemaAvailable ? { currency: normalizeCurrency(product.currency) } : {}),
     cost_cents: toCents(product.cost),
     commission_type: product.commissionType === 'amount' ? 'amount' : 'percent',
     commission_percent: product.commissionType === 'amount' ? 0 : (Number(product.commissionPercent) || 0),
@@ -816,6 +843,7 @@ function mapOrderRow(row) {
     clientNotes: row.client_notes || '',
     deliveryMethod: row.delivery_method || 'domicilio',
     paymentMethod: row.payment_method || 'efectivo',
+    currency: row.currency,
     totalCents: Number(row.total_cents) || 0,
     commissionCents: Number(row.commission_cents) || 0,
     sellerId: row.seller_id || (seller ? seller.id : null),
@@ -823,6 +851,7 @@ function mapOrderRow(row) {
     sellerName: seller ? seller.name : '',
     items: items.map((item) => ({
       name: item.name,
+      currency: item.currency || row.currency,
       variant: item.variant || null,
       unitPriceCents: Number(item.unit_price_cents) || 0,
       listUnitPriceCents: Number(item.list_unit_price_cents ?? item.unit_price_cents) || 0,
@@ -849,7 +878,7 @@ async function fetchOrdersFromApi(limit = 100) {
     );
   } catch (error) {
     const details = `${error.message || ''} ${JSON.stringify(error.payload || {})}`.toLowerCase();
-    if (!/list_unit_price_cents|discount_percent|discount_cents|column .* does not exist/.test(details)
+    if (!/list_unit_price_cents|discount_percent|discount_cents|currency|column .* does not exist/.test(details)
       || /permission denied|not allowed/.test(details)) throw error;
     const legacySelect = [
       'id,created_at,status,client_name,client_phone,client_address,client_notes',
@@ -986,7 +1015,8 @@ async function createOrderInApi(order) {
     orderCode: data.order_code || '',
     totalCents,
     commissionCents: Number(data.commission_cents) || 0,
-    count: Number(data.count) || 0
+    count: Number(data.count) || 0,
+    currency: normalizeCurrency(data.currency)
   };
 }
 

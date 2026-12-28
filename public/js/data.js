@@ -192,6 +192,7 @@ function normalizeProduct(raw) {
     id,
     name,
     category,
+    currency: normalizeCurrency(raw.currency),
     price: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) / 100 : 0,
     discountEnabled: raw.discount_enabled === true || raw.discountEnabled === true,
     discountPercent: Math.max(0, Math.min(100, Number(raw.discount_percent ?? raw.discountPercent) || 0)),

@@ -33,6 +33,10 @@ function getPublicImage(images, origin) {
   }
 }
 
+function normalizeCurrency(value) {
+  return String(value || '').toUpperCase() === 'CUP' ? 'CUP' : 'USD';
+}
+
 function formatPrice(priceCents) {
   const cents = Number(priceCents);
   if (!Number.isSafeInteger(cents) || cents < 0) return "";
@@ -44,6 +48,7 @@ function renderProductPage(product, requestUrl) {
   const productUrl = new URL(`/?product=${encodeURIComponent(product.id)}`, url.origin).toString();
   const shareUrl = new URL(`/share/${encodeURIComponent(product.id)}`, url.origin).toString();
   const title = cleanText(product.name, 120) || "Producto";
+  const currency = normalizeCurrency(product.currency);
   const description = cleanText(cleanProductDescription(product.description), 160);
   const listPrice = formatPrice(product.price_cents);
   const now = Date.now();
@@ -70,8 +75,8 @@ function renderProductPage(product, requestUrl) {
     : (product.supplier_available === true ? "Disponible con proveedor" : "Agotado");
   const socialDescription = [
     description,
-    discountPercent > 0 && listPrice ? `Antes: ${listPrice} USD` : "",
-    price ? `Precio: ${price} USD` : "",
+    discountPercent > 0 && listPrice ? `Antes: ${listPrice} ${currency}` : "",
+    price ? `Precio: ${price} ${currency}` : "",
     discountPercent > 0 ? `Descuento: ${discountPercent}%` : "",
     availability
   ].filter(Boolean).join(" · ") || `Descubre ${title} en RamiroX Market.`;
@@ -87,7 +92,7 @@ function renderProductPage(product, requestUrl) {
     ? "https://schema.org/InStock"
     : "https://schema.org/OutOfStock";
   const priceMarkup = price
-    ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="USD">${discountPercent > 0 && listPrice ? `<meta property="product:original_price:amount" content="${listPrice}"><meta property="product:sale_price:amount" content="${price}">` : ""}`
+    ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="${currency}">${discountPercent > 0 && listPrice ? `<meta property="product:original_price:amount" content="${listPrice}"><meta property="product:sale_price:amount" content="${price}">` : ""}`
     : "";
   const jsonLd = JSON.stringify({
     "@context": "https://schema.org",
@@ -98,7 +103,7 @@ function renderProductPage(product, requestUrl) {
     offers: {
       "@type": "Offer",
       price: price || "0",
-      priceCurrency: "USD",
+      priceCurrency: currency,
       availability: availabilityUrl
     }
   }).replace(/</g, "\\u003c");
@@ -170,7 +175,7 @@ async function getProduct(productId, env, origin) {
   const endpoint = new URL(`${baseUrl}/rest/v1/products`);
   endpoint.searchParams.set("id", `eq.${productId}`);
   endpoint.searchParams.set("active", "eq.true");
-  endpoint.searchParams.set("select", "id,name,category,description,images,price_cents,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+  endpoint.searchParams.set("select", "id,name,category,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   endpoint.searchParams.set("limit", "1");
 
   const requestOptions = {

@@ -90,11 +90,15 @@ function roundMoney(cents) {
 }
 
 // Formato de la tienda: "$28 USD" / "$28.50 USD".
-function formatMoney(amount) {
-  return formatCents(toCents(amount));
+function normalizeCurrency(value) {
+  return String(value || '').trim().toUpperCase() === 'CUP' ? 'CUP' : 'USD';
 }
 
-function formatCents(cents) {
+function formatMoney(amount, currency = STORE_CONFIG.currency || 'USD') {
+  return formatCents(toCents(amount), currency);
+}
+
+function formatCents(cents, currency = STORE_CONFIG.currency || 'USD') {
   const rounded = Math.round(cents);
   const value = rounded / 100;
   const hasDecimals = rounded % 100 !== 0;
@@ -102,7 +106,7 @@ function formatCents(cents) {
     minimumFractionDigits: hasDecimals ? 2 : 0,
     maximumFractionDigits: 2
   }).format(value);
-  return `$${formatted} ${STORE_CONFIG.currency}`;
+  return `$${formatted} ${normalizeCurrency(currency)}`;
 }
 
 /* ------------------------------------------------------------------ */

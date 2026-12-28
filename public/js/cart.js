@@ -35,13 +35,15 @@ function normalizeCart(raw) {
         id,
         name: String(item.name || ''),
         price: Number(item.price) || 0,
+        currency: normalizeCurrency(item.currency),
         image: typeof item.image === 'string' ? item.image : '',
         variant,
         variantId,
         quantity
       };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((item, index, items) => item.currency === items[0]?.currency);
 }
 
 // Sincroniza el carrito con el catálogo real: elimina productos borrados,
@@ -93,6 +95,7 @@ function reconcileWithCatalog() {
         id: product.id,
         name: product.name,
         price: getEffectiveProductPrice(product),
+        currency: normalizeCurrency(product.currency),
         image: product.images[0],
         variant,
         variantId,
@@ -112,7 +115,8 @@ function reconcileWithCatalog() {
     }
   });
 
-  cart = merged;
+  const cartCurrency = merged[0]?.currency;
+  cart = cartCurrency ? merged.filter((item) => item.currency === cartCurrency) : merged;
 }
 
 // Se llama desde store.js después de refrescar el catálogo.
@@ -177,6 +181,12 @@ function addToCart(productId, quantity = 1, variant = null, variantId = null) {
     return false;
   }
 
+  const productCurrency = normalizeCurrency(product.currency);
+  if (cart.length && cart.some((item) => normalizeCurrency(item.currency) !== productCurrency)) {
+    showToast(`Tu carrito está en ${normalizeCurrency(cart[0].currency)}. Vacíalo antes de añadir productos en ${productCurrency}.`);
+    return false;
+  }
+
   const wanted = Math.max(1, Math.floor(Number(quantity) || 1));
   const hasInventoryVariants = Array.isArray(product.inventoryVariants)
     && product.inventoryVariants.length > 0;
@@ -217,6 +227,7 @@ function addToCart(productId, quantity = 1, variant = null, variantId = null) {
       id: product.id,
       name: product.name,
       price: getEffectiveProductPrice(product),
+      currency: productCurrency,
       image: product.images[0],
       variant: chosenVariant,
       variantId: chosenVariantId,
@@ -286,7 +297,7 @@ function getCartTotals() {
     totalCents += toCents(item.price) * item.quantity;
   });
 
-  return { count, totalCents };
+  return { count, totalCents, currency: normalizeCurrency(cart[0]?.currency) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -303,7 +314,7 @@ function renderCartItem(item) {
       <div class="cart-item-details">
         <div class="cart-item-title" title="${name}">${name}</div>
         ${item.variant ? `<div class="cart-item-variant">Opción: ${escapeHtml(item.variant)}</div>` : ''}
-        <div class="cart-item-price">${escapeHtml(formatMoney(item.price))} <span class="cart-item-unit">c/u</span></div>
+        <div class="cart-item-price">${escapeHtml(formatMoney(item.price, item.currency))} <span class="cart-item-unit">c/u</span></div>
       </div>
       <div class="cart-item-controls">
         <button type="button" class="cart-qty-btn" data-cart-key="${key}" data-qty="-1"
@@ -324,14 +335,14 @@ function renderCartItem(item) {
 }
 
 function updateCartUI() {
-  const { count, totalCents } = getCartTotals();
+  const { count, totalCents, currency } = getCartTotals();
 
   document.querySelectorAll('.cart-count').forEach((badge) => {
     badge.textContent = String(count);
   });
 
   const subtotalEl = document.getElementById('cartSubtotal');
-  if (subtotalEl) subtotalEl.textContent = formatCents(totalCents);
+  if (subtotalEl) subtotalEl.textContent = formatCents(totalCents, currency);
 
   const listContainer = document.getElementById('cartItemsList');
   if (!listContainer) return;
@@ -573,7 +584,7 @@ function valeGestorLine() {
   return `Nombre y teléfono del gestor (se requiere para las dinámicas): ${gestor.name || '—'} (${gestor.phone || '—'})`;
 }
 
-function buildWhatsAppMessage(data, totalCents, orderCode) {
+function buildWhatsAppMessage(data, totalCents, orderCode, currency = 'USD') {
   const lines = productLines();
   const productsText = productNamesText(lines);
   const subtotalLabel = 'Subtotal de productos (confirmado por el servidor)';
@@ -590,8 +601,8 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
     vale += `Teléfono: ${data.phone}\n`;
     vale += `Rango de horario de recogida: ${data.timeRange}\n`;
     vale += `Producto:\n${productsText}\n`;
-    vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
-    vale += `${pickupTotalLabel}: ${formatCents(totalCents)}\n`;
+    vale += `${subtotalLabel}: ${formatCents(totalCents, currency)}\n`;
+    vale += `${pickupTotalLabel}: ${formatCents(totalCents, currency)}\n`;
     vale += `Forma de pago: ${paymentMethod}\n`;
     vale += `\n${valeGestorLine()}\n\n`;
     vale += disclaimer;
@@ -611,12 +622,12 @@ function buildWhatsAppMessage(data, totalCents, orderCode) {
   vale += `Teléfono fijo en caso de tener: ${data.phoneLandline || '—'}\n`;
   vale += `Rango de horario de mensajería: ${data.timeRange}\n`;
   vale += `Producto:\n${productsText}\n`;
-  vale += `${subtotalLabel}: ${formatCents(totalCents)}\n`;
+  vale += `${subtotalLabel}: ${formatCents(totalCents, currency)}\n`;
   // Business rule: messenger cost is negotiated with the buyer, never calculated or added here.
   vale += 'Mensajería: pendiente de acuerdo directo con el comprador; no está incluida en el subtotal de productos.\n';
   vale += 'El coste de mensajería y el importe final se confirmarán directamente con el comprador antes de la entrega.\n';
   if (data.paysWith > 0) {
-    vale += `Billete previsto por el cliente: ${formatCents(toCents(data.paysWith))}\n`;
+    vale += `Billete previsto por el cliente: ${formatCents(toCents(data.paysWith), currency)}\n`;
   }
   vale += `Forma de pago: ${paymentMethod}\n`;
   if (data.sellerCode) vale += `Código de vendedor: ${data.sellerCode}\n`;
@@ -683,6 +694,7 @@ async function checkoutWhatsApp() {
   try {
     let totalCents;
     let orderCode = '';
+    let currency = normalizeCurrency(cart[0]?.currency);
 
     try {
       const result = await createOrderInApi({
@@ -704,6 +716,8 @@ async function checkoutWhatsApp() {
       });
 
       totalCents = result.totalCents;
+      currency = normalizeCurrency(result.currency);
+      if (currency !== normalizeCurrency(cart[0]?.currency)) throw new Error('La moneda del pedido no coincide con el carrito. Actualiza los productos antes de reintentar.');
       orderCode = result.orderCode;
       rememberSellerCode(data.sellerCode);
     } catch (error) {
@@ -722,7 +736,7 @@ async function checkoutWhatsApp() {
       return;
     }
 
-    const message = buildWhatsAppMessage(data, totalCents, orderCode);
+    const message = buildWhatsAppMessage(data, totalCents, orderCode, currency);
     openWhatsApp(buildWhatsAppUrl(message));
 
     clearCart();
