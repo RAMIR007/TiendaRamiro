@@ -48,6 +48,7 @@ jobs:
           db_changed="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] | length > 0' <<<"$files")"
           fashion_migration_scope="$(jq '[.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] as $db_files | ($db_files | length) == 1 and $db_files[0].filename == "supabase/migrations/20261214162641_product_promotions.sql"' <<<"$files")"
           currency_migration_scope="$(jq '([.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] | length) == 1 and ([.[] | select(.filename == "supabase/migrations/20261228060000_product_currency_cup_usd.sql")] | length) == 1 and ([.[] | select(.filename == "tests/product-currency.integration.sql")] | length) == 1' <<<"$files")"
+          sales_status_migration_scope="$(jq '([.[] | select((.filename | startswith("supabase/")) or ((.filename | endswith(".sql")) and (.filename | startswith("tests/") | not)) or ((.filename | test("(^|/)[^/]*(schema|migration)[^/]*$")) and (.filename | startswith(".github/") | not) and (.filename | startswith("tests/") | not)))] | length) == 1 and ([.[] | select(.filename == "supabase/migrations/20261228174722_product_sales_status.sql")] | length) == 1 and ([.[] | select(.filename == "tests/product-sales-status.integration.sql")] | length) == 1' <<<"$files")"
           customer_changed="$(jq '[.[] | select(.filename | test("^(public/|src/|app/|pages/|components/|js/|css/)|(^|/)(index|shop|catalog).*\\.html$"))] | length > 0' <<<"$files")"
           security_changed="$(jq '[.[] | select(.filename | test("^(package\\.json|package-lock\\.json|\\.github/dependabot\\.yml)$"))] | length > 0' <<<"$files")"
           pr_body="$(jq -r '.body // ""' <<<"$pr")"
@@ -101,11 +102,11 @@ jobs:
               cloudflare_preview_success="$(jq -r --arg sha "$expected_short_sha" '[.[] | select(.user.login == "cloudflare-workers-and-pages[bot]") | .body] | any(.[]; contains($sha) and contains("Deployed") and contains("/production/previews/"))' <<<"$cloudflare_comments")"
             fi
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" ) ]]; then
+            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" ) ]]; then
               supabase_skip_ok=true
             fi
             supabase_preview_required_pending=0
-            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( ( "$supabase_skip_allowed" == "true" && "$migration_recovery" == "true" ) || ( ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" && "$migration_test_success" == "true" ) ) ]]; then
+            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( ( "$supabase_skip_allowed" == "true" && "$migration_recovery" == "true" ) || ( ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" && "$migration_test_success" == "true" ) ) ]]; then
               supabase_preview_required_pending=1
             fi
 
@@ -147,7 +148,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success fashion_migration_scope=$fashion_migration_scope supabase_preview_present=$supabase_preview_present supabase_preview_success=$supabase_preview_success supabase_preview_skipped=$supabase_preview_skipped supabase_preview_required_pending=$supabase_preview_required_pending cloudflare_preview_success=$cloudflare_preview_success cloudflare_preview_required_pending=$cloudflare_preview_required_pending equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
+            echo "Waiting for exact-SHA/equivalent-tree checks (attempt $attempt/40; quality=$quality security_required=$security_changed security_pass=$security migration_recovery=$migration_recovery local_migration_test=$migration_test_success fashion_migration_scope=$fashion_migration_scope currency_migration_scope=$currency_migration_scope sales_status_migration_scope=$sales_status_migration_scope supabase_preview_present=$supabase_preview_present supabase_preview_success=$supabase_preview_success supabase_preview_skipped=$supabase_preview_skipped supabase_preview_required_pending=$supabase_preview_required_pending cloudflare_preview_success=$cloudflare_preview_success cloudflare_preview_required_pending=$cloudflare_preview_required_pending equivalent_evidence=$equivalent_evidence equivalent_candidate=$equivalent_candidate supabase_skip_allowed=$supabase_skip_allowed supabase_skip_ok=$supabase_skip_ok pending=$pending browser=$browser_ok)."
             sleep 30
           done
 
@@ -168,7 +169,7 @@ jobs:
             echo "Dependency/security audit was not applicable: package manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
-          if [[ "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" ) && "$migration_test_success" == "true" && "$supabase_preview_skipped" == "true" ]]; then
+          if [[ "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" ) && "$migration_test_success" == "true" && "$supabase_preview_skipped" == "true" ]]; then
             echo "Supabase Preview was unavailable; the exact-SHA migration was executed and lifecycle-tested on a disposable PostgreSQL 17 service. No live Supabase migration was executed."
           elif [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
             echo "Supabase Preview was skipped because preview branches are disabled; the Orchestrator verified exact migration versions and remote schema read-only. No migration was executed."

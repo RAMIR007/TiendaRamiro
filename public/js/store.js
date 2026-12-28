@@ -244,6 +244,7 @@ function buildSrcset(url) {
 function renderProductCard(product) {
   const canBeOrdered = productCanBeOrdered(product);
   const supplierAvailable = product.stock <= 0 && product.supplierAvailable;
+  const availabilityLabel = product.salesStatus !== 'disponible' ? productSalesStatusLabel(product) : (supplierAvailable ? 'Disponible con proveedor' : (canBeOrdered ? `${product.stock} en stock` : 'Agotado'));
   const srcset = buildSrcset(product.images[0]);
 
   return `
@@ -257,7 +258,7 @@ function renderProductCard(product) {
         ${product.badge ? `<span class="badge-float">${escapeHtml(product.badge)}</span>` : ''}
         <span class="stock-indicator${canBeOrdered ? '' : ' out'}">
           <span class="stock-dot" aria-hidden="true"></span>
-          ${supplierAvailable ? 'Disponible con proveedor' : (canBeOrdered ? `${product.stock} en stock` : 'Agotado')}
+          ${availabilityLabel}
         </span>
       </div>
       <div class="product-info">
@@ -380,7 +381,9 @@ function productMatchesFashionFilters(product) {
   if (fashionFilterState.condition !== 'all' && product.condition !== fashionFilterState.condition) return false;
   if (fashionFilterState.size !== 'all' && !fashionVariantSizes(product).includes(fashionFilterState.size)) return false;
   if (fashionFilterState.availability === 'available' && !productCanBeOrdered(product)) return false;
-  if (fashionFilterState.availability === 'out' && productCanBeOrdered(product)) return false;
+  if (fashionFilterState.availability === 'reserved' && product.salesStatus !== 'reservado') return false;
+  if (fashionFilterState.availability === 'sold' && product.salesStatus !== 'vendido') return false;
+  if (fashionFilterState.availability === 'out' && (product.salesStatus !== 'disponible' || productCanBeOrdered(product))) return false;
   if (fashionFilterState.currency !== 'all' && normalizeCurrency(product.currency) !== fashionFilterState.currency) return false;
   if (fashionFilterState.currency === 'all' && (fashionFilterState.priceMin !== '' || fashionFilterState.priceMax !== '')) return false;
   if (fashionFilterState.priceMin !== '' && product.price < Number(fashionFilterState.priceMin)) return false;
@@ -635,9 +638,7 @@ function openProductModal(productId) {
   const stockEl = document.getElementById('modalStock');
   if (stockEl) {
     const canBeOrdered = productCanBeOrdered(product);
-    stockEl.textContent = product.stock > 0
-      ? `${product.stock} unidades disponibles`
-      : (product.supplierAvailable ? 'Disponible con proveedor' : 'Producto agotado');
+    stockEl.textContent = product.salesStatus !== 'disponible' ? productSalesStatusLabel(product) : (product.stock > 0 ? `${product.stock} unidades disponibles` : (product.supplierAvailable ? 'Disponible con proveedor' : 'Producto agotado'));
     stockEl.className = `modal-stock${canBeOrdered ? '' : ' out'}`;
   }
   const sharedStockNote = document.getElementById('modalSharedStockNote');
@@ -647,7 +648,7 @@ function openProductModal(productId) {
   if (addButton) {
     const canBeOrdered = productCanBeOrdered(product);
     addButton.disabled = !canBeOrdered;
-    addButton.querySelector('span').textContent = canBeOrdered ? 'Añadir al Carrito' : 'Agotado';
+    addButton.querySelector('span').textContent = canBeOrdered ? 'Añadir al Carrito' : (product.salesStatus !== 'disponible' ? productSalesStatusLabel(product) : 'Agotado');
   }
 
   setModalGallery(product);
@@ -889,7 +890,7 @@ function openSharedProductFromUrl(products) {
 function addCurrentModalToCart() {
   if (!currentModalProduct) return;
   if (!productCanBeOrdered(currentModalProduct)) {
-    showToast('Producto agotado');
+    showToast(currentModalProduct.salesStatus !== 'disponible' ? `Producto ${productSalesStatusLabel(currentModalProduct).toLowerCase()}. No admite pedidos.` : 'Producto agotado');
     return;
   }
 

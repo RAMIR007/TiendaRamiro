@@ -3,7 +3,7 @@
 // Requiere: js/config.js, js/utils.js y js/data.js cargados antes de usar sus funciones.
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
-const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at';
+const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at,sales_status';
 const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},currency,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_PRODUCT_SELECT_NO_CURRENCY = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,label,size,size_system,color,stock,active)';
@@ -11,8 +11,8 @@ const SUPABASE_FASHION_ADMIN_FIELDS = 'fashion_type,brand,condition,inventory_po
 let fashionSchemaAvailable = false;
 let promotionsSchemaAvailable = false;
 let currencySchemaAvailable = false;
-const SUPABASE_PRODUCT_COST_SELECT_LEGACY = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
-const SUPABASE_PRODUCT_COST_SELECT = 'product_costs(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier,currency)';
+const SUPABASE_PRODUCT_COST_SELECT_LEGACY = 'product_costs!product_costs_product_id_fkey(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier)';
+const SUPABASE_PRODUCT_COST_SELECT = 'product_costs!product_costs_product_currency_fkey(cost_cents,commission_percent,commission_type,commission_fixed_cents,supplier,currency)';
 const SUPABASE_PRODUCT_LOCATION_SELECT = 'product_locations(supplier_city,supplier_municipality,supplier_address)';
 const SUPABASE_ORDER_SELECT = [
   'id,created_at,status,client_name,client_phone,client_address,client_notes',
@@ -285,6 +285,7 @@ function mapProductRow(row, includeCosts) {
     id: row.id,
     name: row.name,
     category: row.category,
+    sales_status: row.sales_status,
     currency: row.currency,
     price: (Number(row.price_cents) || 0) / 100,
     discount_enabled: row.discount_enabled,
@@ -780,6 +781,15 @@ async function updateProductInApi(productId, product) {
       failedStage
     });
   }
+}
+
+async function updateProductSalesStatusInApi(productId, salesStatus) {
+  if (!['disponible','reservado','vendido'].includes(salesStatus)) throw new SupabaseError('Estado comercial no válido.',400,null);
+  const token = await requireAccessToken();
+  const rows = await supabaseRequest(`/rest/v1/products?id=eq.${encodeURIComponent(productId)}&select=id,sales_status`,{method:'PATCH',token,body:{sales_status:salesStatus},prefer:'return=representation'});
+  const updated = Array.isArray(rows) ? rows.find((row)=>row.id===productId) : null;
+  if (!updated || updated.sales_status!==salesStatus) throw new SupabaseError('Supabase no confirmó el cambio de estado del producto.',409,rows);
+  return updated.sales_status;
 }
 
 async function deleteProductInApi(productId) {

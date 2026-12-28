@@ -157,12 +157,15 @@ function getFilteredAdminProducts() {
     const haystack = [p.name,p.brand,p.supplier,p.id,getCategoryLabel(p.category)].filter(Boolean).join(' ').toLocaleLowerCase();
     if (query && !haystack.includes(query)) return false;
     const active = p.active !== false;
+    const salesStatus = p.salesStatus || 'disponible';
     const low = active && !p.supplierAvailable && p.stock > 0 && p.stock <= 3;
     const out = !p.supplierAvailable && p.stock <= 0;
     if (status === 'active' && !active) return false;
     if (status === 'inactive' && active) return false;
     if (status === 'low' && !low) return false;
     if (status === 'out' && !out) return false;
+    if (status === 'reserved' && salesStatus !== 'reservado') return false;
+    if (status === 'sold' && salesStatus !== 'vendido') return false;
     return true;
   });
 }
@@ -540,6 +543,8 @@ function renderAdminTable() {
     const inactive = product.active === false;
     const retired = Boolean(product.retiredAt);
     const badgeText = inferAutomaticBadge(product) || product.badge || '';
+    const salesStatus = product.salesStatus || 'disponible';
+    const salesStatusLabel = productSalesStatusLabel(product);
     const name = escapeHtml(product.name);
     const id = escapeHtml(product.id);
     const margin = marginLabel(product);
@@ -567,6 +572,7 @@ function renderAdminTable() {
               <strong>${name}</strong>
               <div class="table-id">${escapeHtml(getCategoryLabel(product.category))} · ${id.slice(0, 8)}</div>
               ${badgeText ? `<span class="state-pill">${escapeHtml(badgeText)}</span>` : ''}
+              <span class="state-pill sales-status-pill">${escapeHtml(salesStatusLabel)}</span>
               ${retired ? `<span class="state-pill" title="${escapeHtml(product.retirementReason || 'Retirada del catálogo')}">Retirado</span>` : (inactive ? '<span class="state-pill">Inactivo</span>' : '')}
             </div>
           </div>
@@ -574,6 +580,13 @@ function renderAdminTable() {
         ${adminCells}
         <td data-label="Stock"><span class="stock-cell ${stockClass}">${supplierAvailable ? 'Disponible · proveedor' : `${product.stock} unid.`}</span></td>
         <td data-label="Acciones">
+          <label class="sales-status-field"><span class="sr-only">Estado comercial de ${name}</span>
+            <select class="form-control sales-status-select" data-sales-status="${id}" aria-label="Estado de venta de ${name}">
+              <option value="disponible" ${salesStatus==='disponible'?'selected':''}>Disponible</option>
+              <option value="reservado" ${salesStatus==='reservado'?'selected':''}>Reservado</option>
+              <option value="vendido" ${salesStatus==='vendido'?'selected':''}>Vendido</option>
+            </select>
+          </label>
           <div class="action-btns">
             <button type="button" class="btn-icon" data-action="edit-product" data-id="${id}"
               title="Editar" aria-label="Editar ${name}">
@@ -598,6 +611,17 @@ function renderAdminTable() {
   }).join('');
 }
 
+
+async function changeProductSalesStatus(productId,nextStatus,select) {
+  const product=productsCache.find((item)=>item.id===productId);
+  const previousStatus=product?.salesStatus||'disponible';
+  if(!product||!['admin','staff'].includes(currentUser?.role)){if(select)select.value=previousStatus;showToast('Tu cuenta no tiene permiso para cambiar este estado.');return;}
+  if(!['disponible','reservado','vendido'].includes(nextStatus)||nextStatus===previousStatus)return;
+  if(select)select.disabled=true;
+  try{const confirmed=await updateProductSalesStatusInApi(productId,nextStatus);product.salesStatus=confirmed;showToast(`Estado de ${product.name}: ${productSalesStatusLabel(product)}.`);renderAdminTable();renderFashionAdminWorkspace();renderAdminOverview();}
+  catch(error){if(select)select.value=previousStatus;showToast(error.message||'No se pudo actualizar el estado comercial.');}
+  finally{if(select&&select.isConnected)select.disabled=false;}
+}
 
 function fashionAdminProductSizes(product) {
   if (Array.isArray(product.inventoryVariants) && product.inventoryVariants.length) {
@@ -2880,6 +2904,8 @@ function setupAdminEvents() {
   });
 
   document.addEventListener('change', (event) => {
+    const salesStatusSelect = event.target.closest('[data-sales-status]');
+    if (salesStatusSelect) { changeProductSalesStatus(salesStatusSelect.getAttribute('data-sales-status'),salesStatusSelect.value,salesStatusSelect); return; }
     const select = event.target.closest('[data-order-status]');
     if (select) changeOrderStatus(select.getAttribute('data-order-status'), select.value);
   });

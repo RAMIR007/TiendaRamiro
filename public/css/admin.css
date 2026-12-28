@@ -221,6 +221,8 @@ tr:hover td {
   gap: 0.5rem;
 }
 
+.sales-status-field{display:block;min-width:132px;max-width:170px}.sales-status-select{min-width:0;padding:.45rem .55rem;font-size:.78rem}.sales-status-pill{display:inline-flex;margin-top:.25rem}
+
 .btn-icon {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--border-color);

@@ -177,7 +177,7 @@ function addToCart(productId, quantity = 1, variant = null, variantId = null) {
   }
 
   if (!productCanBeOrdered(product)) {
-    showToast('Producto agotado');
+    showToast(product.salesStatus !== 'disponible' ? `Producto ${productSalesStatusLabel(product).toLowerCase()}. No admite pedidos.` : 'Producto agotado');
     return false;
   }
 
