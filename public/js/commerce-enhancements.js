@@ -302,7 +302,7 @@
     );
     return (Array.isArray(rows) ? rows : [])
       .map((row) => mapProductRow(row, false))
-      .filter((product) => product && (product.salesStatus === 'vendido'
+      .filter((product) => product && (product.salesStatus === 'vendido' || product.salesStatus === 'reservado'
         || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0)));
   };
 
