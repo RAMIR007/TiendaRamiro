@@ -150,8 +150,7 @@ test('abre directamente la categoría Moda y mantiene el filtro en el enlace', a
   await page.goto('/?categoria=moda');
   await expect(page.locator('#categoriesPills [data-cat="moda"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.product-card')).toHaveCount(2);
-  await expect(page.locator('.product-card')).toContainText('Camiseta de prueba');
-  await expect(page.locator('.product-card')).toContainText('Reebok Club C 85 de prueba');
+  await expect(page.locator('.product-card')).toContainText(['Camiseta de prueba', 'Reebok Club C 85 de prueba']);
 
   await page.locator('#categoriesPills [data-cat="tecnologia"]').click();
   await expect(page).toHaveURL(/categoria=tecnologia/);
