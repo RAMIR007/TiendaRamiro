@@ -206,7 +206,7 @@ test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ pag
 
 test('checkout de mensajería usa el subtotal del servidor y no envía precios del navegador', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved_reserved`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
