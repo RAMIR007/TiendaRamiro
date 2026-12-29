@@ -176,6 +176,7 @@ alter table public.orders add column if not exists inventory_restored_at timesta
 alter table public.order_items add column if not exists variant_id uuid references public.product_variants(id) on delete set null;
 alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
 alter table public.order_items add column if not exists cost_recorded boolean not null default false;
+comment on column public.order_items.cost_recorded is 'True when a product cost existed at order creation; false means historical cost was not captured and profit must not be inferred.';
 
 -- La lectura del historial del cliente no requiere exponer su customer_id
 -- como columna consultable en la API.
