@@ -57,6 +57,7 @@ begin
   v_fashion_type := lower(regexp_replace(btrim(v_metadata ->> 'fashionType'), '[[:space:]]+', ' ', 'g'));
   return coalesce(v_fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$', false);
 end;
+$function$;
 
 revoke all on function private.is_fashion_product(text, text, text) from public, anon, authenticated;
 
