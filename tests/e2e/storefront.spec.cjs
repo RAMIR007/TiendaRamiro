@@ -127,6 +127,19 @@ test.beforeEach(async ({ page }) => {
   page.sideEffects = await installSafeNetworkMocks(page);
 });
 
+test('reserva el carrito durante un máximo de 20 minutos y muestra el contador', async ({ page }) => {
+  await page.goto('/?categoria=all');
+  await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await expect(page.locator('#cartReservationCountdown')).toContainText('Reserva activa');
+  const reservation = await page.evaluate(() => JSON.parse(sessionStorage.getItem('ramirox-market-cart-reservation-v1') || 'null'));
+  expect(reservation).not.toBeNull();
+  expect(reservation.token).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(reservation.expiresAt).toBeGreaterThan(Date.now());
+  expect(reservation.expiresAt).toBeLessThanOrEqual(Date.now() + 20 * 60 * 1000 + 5000);
+  expect(page.sideEffects).toEqual([]);
+});
+
 test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
@@ -146,7 +159,10 @@ test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) =
 test('reservados y vendidos se muestran sin permitir compra',async({page})=>{
  await page.route(`${SUPABASE_ORIGIN}/rest/v1/products*`,async route=>{const rows=products.map(p=>{const sales_status=p.id==='22222222-2222-4222-8222-222222222222'?'reservado':(p.id==='33333333-3333-4333-8333-333333333333'?'vendido':'disponible');return {...p,sales_status,...(sales_status!=='disponible'?{inventory_policy:'unique_lot',stock:0,active:false}:{})};});await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rows)});});
  await page.goto('/?categoria=moda');const reserved=page.locator('.product-card[data-id="22222222-2222-4222-8222-222222222222"]');const sold=page.locator('.product-card[data-id="33333333-3333-4333-8333-333333333333"]');
- await expect(reserved).toHaveCount(1);await expect(page.locator('#reservedProductsSection')).toContainText('Productos reservados');await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold).toHaveCount(1);await expect(page.locator('#soldProductsSection')).toContainText('Productos vendidos');await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();expect(page.sideEffects).toEqual([]);
+ await expect(reserved).toHaveCount(1);await expect(page.locator('#reservedProductsSection')).toContainText('Productos reservados');await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold).toHaveCount(1);await expect(page.locator('#soldProductsSection')).toContainText('Productos vendidos');await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();
+  const sectionOrder = await page.locator('.sold-products-section').evaluateAll((sections) => sections.map((section) => section.id));
+  expect(sectionOrder).toEqual(['reservedProductsSection', 'soldProductsSection']);
+  expect(page.sideEffects).toEqual([]);
 });
 test('filtra productos por texto y categoría', async ({ page }) => {
   await page.goto('/');
