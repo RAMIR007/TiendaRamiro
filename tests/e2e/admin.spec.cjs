@@ -40,6 +40,7 @@ async function installAdminMocks(page, role = 'admin', accessOverride = null) {
   let allowPickup = false;
   let productSalesStatus = 'disponible';
   let financialPermission = false;
+  let e2eOrderStatus = 'pendiente';
   const access = accessOverride || (role === 'admin'
     ? { is_owner: true, can_view_financials: true, can_view_statistics: true }
     : { is_owner: false, can_view_financials: false, can_view_statistics: false });
@@ -159,7 +160,43 @@ async function installAdminMocks(page, role = 'admin', accessOverride = null) {
       }
 
       if (request.method() === 'GET' && url.pathname === '/rest/v1/orders') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        const rows = url.searchParams.get('e2eOrders') === '1' ? [{
+          id: 'abababab-abab-4bab-8bab-abababababab',
+          created_at: '2026-12-29T12:00:00.000Z',
+          status: e2eOrderStatus,
+          client_name: 'Cliente de prueba',
+          client_phone: '53512345678',
+          client_address: 'La Habana, Cuba',
+          client_notes: 'Entrega coordinada',
+          total_cents: 12000,
+          order_code: 'RX-E2E-001',
+          delivery_method: 'domicilio',
+          payment_method: 'efectivo',
+          seller_id: ADMIN_ID,
+          seller_code: 'ADMINTEST',
+          currency: 'USD',
+          seller: { name: 'Administrador de prueba', referral_code: 'ADMINTEST' },
+          order_items: [{
+            id: 9001, order_id: 'abababab-abab-4bab-8bab-abababababab',
+            product_id: PRODUCT_ID, name: 'Producto de prueba del panel',
+            variant: null, unit_price_cents: 12000, quantity: 1,
+            list_unit_price_cents: 12000, discount_percent: 0, discount_cents: 0, currency: 'USD'
+          }]
+        }] : [];
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        return;
+      }
+
+      if (request.method() === 'PATCH' && url.pathname === '/rest/v1/orders') {
+        const body = request.postDataJSON();
+        if (url.searchParams.get('id') !== 'eq.abababab-abab-4bab-8bab-abababababab'
+          || Object.keys(body).length !== 1 || !['pendiente', 'contactado', 'entregado', 'cancelado'].includes(body.status)) {
+          blockedWrites.push({ method: request.method(), path: url.pathname });
+          await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'permission denied' }) });
+          return;
+        }
+        e2eOrderStatus = body.status;
+        await route.fulfill({ status: 204, body: '' });
         return;
       }
 
@@ -356,6 +393,23 @@ test('el formulario explica todos los campos obligatorios que faltan antes de gu
   expect(pageErrors).toEqual([]);
 });
 
+
+test('el administrador ve los pedidos y puede actualizar su estado desde el panel', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html?e2eOrders=1');
+  await page.locator('#tabBtnOrders').click();
+  const orderCard = page.locator('#ordersListContainer .order-card');
+  await expect(orderCard).toContainText('RX-E2E-001');
+  await expect(orderCard).toContainText('Cliente de prueba');
+  const status = page.locator('[data-order-status="abababab-abab-4bab-8bab-abababababab"]');
+  await expect(status).toHaveValue('pendiente');
+  await status.selectOption('contactado');
+  await expect(status).toHaveValue('contactado');
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
 
 test('administrador cambia el estado comercial del catálogo compartido',async({page})=>{
  const blockedWrites=await installAdminMocks(page,'admin');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
