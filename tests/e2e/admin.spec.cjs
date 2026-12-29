@@ -76,6 +76,10 @@ async function installAdminMocks(page, role = 'admin', accessOverride = null) {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
         return;
       }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/get_order_item_commissions') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
       if (request.method() === 'GET' && url.pathname === '/auth/v1/user') {
         await route.fulfill({
           status: 200,
