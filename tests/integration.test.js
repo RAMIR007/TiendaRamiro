@@ -415,8 +415,7 @@ function createMock(mockOptions = {}) {
         order_id: randomUUID(),
         order_code: 'RX-TEST-0001',
         total_cents: totalCents,
-        commission_cents: 0,
-        count
+          count
       });
     }
 
@@ -756,7 +755,7 @@ async function login(win, doc, email, password) {
     await tick(260);
 
     const payload = storeMock.state.lastOrderPayload;
-    assert.ok(payload, 'no se llamó a create_order');
+    assert.ok(payload, 'no se llamó a create_order_reserved');
     assert.strictEqual(payload.p_client_name, 'María López');
     assert.strictEqual(payload.p_client_phone, '5358382989');
     assert.strictEqual(payload.p_delivery_method, 'domicilio');
@@ -767,8 +766,10 @@ async function login(win, doc, email, password) {
     assert.strictEqual(payload.p_items[1].variant, 'M');
     assert.deepStrictEqual(Object.keys(payload).sort(), [
       'p_client_address', 'p_client_name', 'p_client_notes', 'p_client_phone',
-      'p_delivery_method', 'p_items', 'p_seller_code'
+      'p_client_email', 'p_delivery_method', 'p_items', 'p_reservation_token', 'p_seller_code'
     ].sort());
+    assert.strictEqual(payload.p_client_email, null);
+    assert.match(payload.p_reservation_token, /^[0-9a-f-]{36}$/i);
     assert.deepStrictEqual(Object.keys(payload.p_items[0]).sort(), [
       'product_id', 'quantity', 'variant'
     ].sort());
