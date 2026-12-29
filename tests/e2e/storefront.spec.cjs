@@ -206,7 +206,7 @@ test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ pag
 
 test('checkout de mensajería usa el subtotal del servidor y no envía precios del navegador', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -282,7 +282,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
 
 test('mensajería queda pendiente de acuerdo y no bloquea por un importe no confirmado', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -362,7 +362,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
     });
   });
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -416,7 +416,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
 
 test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválido', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -462,7 +462,7 @@ test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválid
 
 test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al registrar', async ({ page }) => {
   let orderAttempted = false;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderAttempted = true;
     await route.abort('failed');
   });
