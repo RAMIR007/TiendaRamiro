@@ -82,6 +82,9 @@ create policy product_costs_owner_write
   using (private.is_owner())
   with check (private.is_owner());
 
+revoke all on table public.product_costs from public, anon;
+grant select, insert, update, delete on table public.product_costs to authenticated;
+
 create or replace function public.get_my_commerce_access()
 returns jsonb
 language plpgsql
