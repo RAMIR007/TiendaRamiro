@@ -163,6 +163,10 @@ begin
     raise exception 'Los precios generales deben seguir disponibles en el historial';
   end if;
   if has_table_privilege('authenticated','public.admin_financial_permissions','SELECT') then raise exception 'La tabla de permisos no debe ser consultable directamente'; end if;
+  if (select column_default from information_schema.columns
+      where table_schema='public' and table_name='order_items' and column_name='inventory_deducted') <> 'false' then
+    raise exception 'Los pedidos históricos no deben presumirse como inventario descontado';
+  end if;
   if not has_function_privilege('authenticated','private.customer_owns_order(uuid)','EXECUTE') then
     raise exception 'La política de historial del cliente debe usar comprobación segura del propietario';
   end if;
