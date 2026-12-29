@@ -171,6 +171,7 @@ grant execute on function public.set_admin_financial_permission(uuid, boolean) t
 alter table public.orders add column if not exists inventory_restored_at timestamptz;
 alter table public.order_items add column if not exists variant_id uuid references public.product_variants(id) on delete set null;
 alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
+alter table public.order_items add column if not exists cost_recorded boolean not null default false;
 
 -- Las columnas económicas y los identificadores privados de clientes no se
 -- exponen por REST. Los datos de comisión y costo se entregan mediante RPC
@@ -232,7 +233,7 @@ revoke all on function public.get_order_item_commissions(uuid[]) from public, an
 grant execute on function public.get_order_item_commissions(uuid[]) to authenticated;
 
 create or replace function public.get_order_item_costs(p_order_ids uuid[])
-returns table(order_id uuid, order_item_id bigint, cost_cents integer)
+returns table(order_id uuid, order_item_id bigint, cost_cents integer, cost_recorded boolean)
 language plpgsql
 security definer
 set search_path = pg_catalog
@@ -248,7 +249,7 @@ begin
     raise exception 'Demasiados pedidos para una sola consulta';
   end if;
   return query
-    select oi.order_id, oi.id, oi.cost_cents
+    select oi.order_id, oi.id, oi.cost_cents, oi.cost_recorded
     from public.order_items oi
     where oi.order_id = any(p_order_ids);
 end;
@@ -290,6 +291,7 @@ declare
   v_commission_percent numeric(5, 2);
   v_commission_fixed integer;
   v_cost integer;
+  v_cost_recorded boolean := false;
   v_supplier text;
   v_phone text;
   v_address text;
@@ -533,6 +535,7 @@ begin
       into v_cost, v_commission_type, v_commission_percent, v_commission_fixed, v_supplier
     from public.product_costs
     where product_id = v_product.id;
+    v_cost_recorded := found;
 
     v_cost := coalesce(v_cost, 0);
     v_commission_type := coalesce(v_commission_type, 'percent');
@@ -552,13 +555,13 @@ begin
 
     insert into public.order_items (
       order_id, product_id, variant_id, inventory_deducted, name, variant, unit_price_cents, quantity,
-      cost_cents, commission_type, commission_percent, commission_fixed_cents,
+      cost_cents, cost_recorded, commission_type, commission_percent, commission_fixed_cents,
       commission_cents, supplier,
       list_unit_price_cents, discount_percent, discount_cents, currency
     )
     values (
       v_order_id, v_product.id, v_variant_id, v_inventory_deducted, v_product.name, v_variant, v_final_unit_price_cents, v_qty,
-      v_cost, v_commission_type, v_commission_percent, v_commission_fixed,
+      v_cost, v_cost_recorded, v_commission_type, v_commission_percent, v_commission_fixed,
       v_commission_line, v_supplier,
       v_list_unit_price_cents, v_applied_discount_percent, v_discount_cents, v_order_currency
     );
