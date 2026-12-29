@@ -37,6 +37,7 @@ insert into public.profiles(id,name,referral_code,role) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ramiroxavier07','OWNERTEST','admin'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','admin-test','ADMINTEST','admin'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','seller-test','SELLERTEST','staff');
+insert into public.profiles(id,name,referral_code,role) values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','customer-test',null,'customer');
 
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
