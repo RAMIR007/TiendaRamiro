@@ -158,6 +158,9 @@ begin
     raise exception 'Los precios generales deben seguir disponibles en el historial';
   end if;
   if has_table_privilege('authenticated','public.admin_financial_permissions','SELECT') then raise exception 'La tabla de permisos no debe ser consultable directamente'; end if;
+  if not has_function_privilege('authenticated','private.customer_owns_order(uuid)','EXECUTE') then
+    raise exception 'La política de historial del cliente debe usar comprobación segura del propietario';
+  end if;
   if not has_function_privilege('authenticated','public.get_order_item_commissions(uuid[])','EXECUTE')
      or has_function_privilege('anon','public.get_order_item_commissions(uuid[])','EXECUTE') then
     raise exception 'La RPC de comisiones debe estar disponible solo para usuarios autenticados';
