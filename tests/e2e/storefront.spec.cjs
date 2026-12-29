@@ -140,6 +140,46 @@ test('reserva el carrito durante un máximo de 20 minutos y muestra el contador'
   expect(page.sideEffects).toEqual([]);
 });
 
+test('checkout sigue funcionando durante el despliegue previo a la migración de reservas', async ({ page }) => {
+  let legacyOrderPayload = null;
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/reserve_cart', async (route) => {
+    await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({
+      code: 'PGRST202',
+      message: 'Could not find the function public.reserve_cart(p_items, p_reservation_token) in the schema cache'
+    }) });
+  });
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/create_order', async (route) => {
+    legacyOrderPayload = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      order_id: 'abababab-abab-4bab-8bab-abababababab',
+      order_code: 'E2E-LEGACY-CHECKOUT', total_cents: 2800, count: 1, currency: 'USD'
+    }) });
+  });
+  await page.addInitScript(() => {
+    window.__testWhatsAppUrl = null;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith('https://wa.me/')) { window.__testWhatsAppUrl = this.href; return; }
+    };
+  });
+  await page.goto('/?categoria=all');
+  await page.locator('.product-card[data-id="' + PRODUCT_ID + '"] .btn-add-quick').click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await page.locator('#clientName').fill('Cliente E2E');
+  await page.locator('#clientPhone').fill('5355555555');
+  await page.locator('#deliveryMethod').selectOption('domicilio');
+  await page.locator('#clientMunicipality').fill('Playa');
+  await page.locator('#clientAddress').fill('Calle 23, número 12');
+  await page.locator('#clientReference').fill('Frente al parque');
+  await page.locator('#clientTimeRange').selectOption('Tarde (15:00 — 19:00)');
+  await page.locator('#checkoutBtn').click();
+  await expect.poll(() => legacyOrderPayload).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__testWhatsAppUrl)).not.toBeNull();
+  expect(legacyOrderPayload.p_client_name).toBe('Cliente E2E');
+  expect(legacyOrderPayload.p_items).toHaveLength(1);
+  expect(legacyOrderPayload).not.toHaveProperty('p_reservation_token');
+  expect(page.sideEffects).toEqual([]);
+});
+
 test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
