@@ -29,6 +29,8 @@ declare
   v_stock integer;
   v_status text;
   v_cost_count integer;
+  v_commission_count integer;
+  v_commission_total integer;
 begin
   if not exists(select 1 from public.profiles where id=v_owner and is_owner=true) then raise exception 'No se asignó el administrador general sintético'; end if;
   if (select count(*) from public.store_promotions where id in (1,2)) <> 2 then raise exception 'Falta la promoción general o la de Moda'; end if;
@@ -44,7 +46,9 @@ begin
     ('82000000-0000-4000-8000-000000000002',v_variant_product,'TEST-L','L','L','EU','Negro',2,2,true);
   update public.products set active=true where id=v_variant_product;
   insert into public.product_costs(product_id,cost_cents,currency,commission_type,commission_percent,commission_fixed_cents)
-    values(v_product,700,'USD','percent',10,0);
+    values
+      (v_product,700,'USD','percent',10,0),
+      (v_pending_product,900,'USD','percent',10,0);
 
   v_result := public.reserve_cart(v_token,jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)));
   v_expiry := (v_result ->> 'expires_at')::timestamptz;
@@ -130,6 +134,7 @@ begin
   v_result := public.create_order_reserved('Cliente pendiente','53512345678','La Habana, Cuba',null,'domicilio',null,
     jsonb_build_array(jsonb_build_object('product_id',v_pending_product,'quantity',1)),v_pending_token,null);
   v_pending_order_id := (v_result ->> 'order_id')::uuid;
+  update public.orders set seller_id=v_seller, seller_code='SELLER-TEST' where id=v_pending_order_id;
   if (select sales_status from public.products where id=v_pending_product) <> 'reservado' then raise exception 'Un pedido pendiente debe mantener el producto reservado'; end if;
 
   if not has_function_privilege('anon','public.create_order(text,text,text,text,text,text,jsonb)','EXECUTE')
@@ -137,20 +142,46 @@ begin
     raise exception 'El adaptador de checkout anterior debe conservar compatibilidad';
   end if;
   if has_column_privilege('authenticated','public.order_items','cost_cents','SELECT') then raise exception 'Los vendedores no deben tener SELECT directo de cost_cents'; end if;
-  if not has_column_privilege('authenticated','public.order_items','commission_cents','SELECT') then raise exception 'Los vendedores deben conservar acceso a sus comisiones'; end if;
+  if has_column_privilege('authenticated','public.order_items','commission_cents','SELECT') then raise exception 'Los clientes no deben tener SELECT directo de comisiones'; end if;
+  if has_column_privilege('authenticated','public.orders','commission_cents','SELECT') then raise exception 'Las comisiones de pedido no deben exponerse por REST'; end if;
+  if not has_column_privilege('authenticated','public.orders','total_cents','SELECT')
+     or not has_column_privilege('authenticated','public.order_items','unit_price_cents','SELECT') then
+    raise exception 'Los precios generales deben seguir disponibles en el historial';
+  end if;
   if has_table_privilege('authenticated','public.admin_financial_permissions','SELECT') then raise exception 'La tabla de permisos no debe ser consultable directamente'; end if;
+  if not has_function_privilege('authenticated','public.get_order_item_commissions(uuid[])','EXECUTE')
+     or has_function_privilege('anon','public.get_order_item_commissions(uuid[])','EXECUTE') then
+    raise exception 'La RPC de comisiones debe estar disponible solo para usuarios autenticados';
+  end if;
 
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
   select count(*) into v_cost_count from public.get_order_item_costs(array[v_order_id]);
   if v_cost_count <> 1 then raise exception 'El administrador general debe consultar costos históricos'; end if;
+  select count(*),coalesce(sum(commission_cents),0) into v_commission_count,v_commission_total
+  from public.get_order_item_commissions(array[v_order_id]);
+  if v_commission_count <> 1 or v_commission_total <= 0 then raise exception 'El administrador general debe consultar comisiones históricas'; end if;
   if not (public.get_my_commerce_access() ->> 'can_view_statistics')::boolean then raise exception 'El administrador general debe conservar estadísticas'; end if;
 
+  perform set_config('request.jwt.claim.sub',v_admin::text,true);
+  if private.can_view_financials() then raise exception 'El administrador adicional no debe ver costos ni comisiones por defecto'; end if;
+  select count(*) into v_commission_count from public.get_order_item_commissions(array[v_order_id]);
+  if v_commission_count <> 0 then raise exception 'El administrador adicional sin permiso no debe consultar comisiones'; end if;
+
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
   perform public.set_admin_financial_permission(v_admin,true);
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   if not private.can_view_financials() then raise exception 'El permiso financiero habilitado no se aplicó al administrador adicional'; end if;
+  select count(*) into v_commission_count from public.get_order_item_commissions(array[v_order_id]);
+  if v_commission_count <> 1 then raise exception 'El administrador adicional autorizado debe consultar comisiones'; end if;
   if (public.get_my_commerce_access() ->> 'can_view_statistics')::boolean then raise exception 'El administrador adicional no debe ver estadísticas globales'; end if;
+
   perform set_config('request.jwt.claim.sub',v_seller::text,true);
-  if private.can_view_financials() then raise exception 'El vendedor no debe recibir acceso financiero'; end if;
+  if private.can_view_financials() then raise exception 'El vendedor no debe recibir acceso a costos'; end if;
+  select count(*),coalesce(sum(commission_cents),0) into v_commission_count,v_commission_total
+  from public.get_order_item_commissions(array[v_pending_order_id]);
+  if v_commission_count <> 1 or v_commission_total <= 0 then raise exception 'El vendedor debe consultar sus propias comisiones'; end if;
+  select count(*) into v_commission_count from public.get_order_item_commissions(array[v_order_id]);
+  if v_commission_count <> 0 then raise exception 'El vendedor no debe consultar comisiones de otros pedidos'; end if;
   begin
     perform * from public.get_order_item_costs(array[v_order_id]);
     raise exception 'TEST_FAIL el vendedor consultó costos históricos';
