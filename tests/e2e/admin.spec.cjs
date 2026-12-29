@@ -35,7 +35,7 @@ const product = {
   product_locations: []
 };
 
-async function installAdminMocks(page, role = 'admin', accessOverride = null) {
+async function installAdminMocks(page, role = 'admin', accessOverride = null, withOrder = false) {
   const blockedWrites = [];
   let allowPickup = false;
   let productSalesStatus = 'disponible';
@@ -160,7 +160,7 @@ async function installAdminMocks(page, role = 'admin', accessOverride = null) {
       }
 
       if (request.method() === 'GET' && url.pathname === '/rest/v1/orders') {
-        const rows = url.searchParams.get('e2eOrders') === '1' ? [{
+        const rows = withOrder ? [{
           id: 'abababab-abab-4bab-8bab-abababababab',
           created_at: '2026-12-29T12:00:00.000Z',
           status: e2eOrderStatus,
@@ -395,10 +395,10 @@ test('el formulario explica todos los campos obligatorios que faltan antes de gu
 
 
 test('el administrador ve los pedidos y puede actualizar su estado desde el panel', async ({ page }) => {
-  const blockedWrites = await installAdminMocks(page);
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/admin.html?e2eOrders=1');
+  await page.goto('/admin.html');
   await page.locator('#tabBtnOrders').click();
   const orderCard = page.locator('#ordersListContainer .order-card');
   await expect(orderCard).toContainText('RX-E2E-001');
