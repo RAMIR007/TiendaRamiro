@@ -5,6 +5,7 @@ const root = path.join(__dirname, '..');
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261228193000_commerce_reservations_financial_permissions.sql'), 'utf8');
 const storefront = fs.readFileSync(path.join(root, 'public/js/commerce-enhancements.js'), 'utf8');
 const supabase = fs.readFileSync(path.join(root, 'public/js/supabase.js'), 'utf8');
+const admin = fs.readFileSync(path.join(root, 'public/js/admin.js'), 'utf8');
 const adminHtml = fs.readFileSync(path.join(root, 'public/admin.html'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
 const build = fs.readFileSync(path.join(root, 'scripts/build.js'), 'utf8');
