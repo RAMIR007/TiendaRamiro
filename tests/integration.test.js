@@ -272,6 +272,11 @@ function createMock(mockOptions = {}) {
       return userId === USERS['admin@test.com'].id ? respond([]) : respond({ message: 'permission denied' }, 403);
     }
 
+    if (route === '/rest/v1/rpc/get_order_item_commissions' && method === 'POST') {
+      return [USERS['admin@test.com'].id, USERS['seller@test.com'].id].includes(userId)
+        ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
     if (route === '/rest/v1/rpc/reserve_cart' && method === 'POST') {
       const tokenValue = body.p_reservation_token;
       if (!state.reservationToken || state.reservationToken !== tokenValue) {
