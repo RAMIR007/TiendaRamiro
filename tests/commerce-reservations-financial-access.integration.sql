@@ -33,13 +33,12 @@ begin
   if not exists(select 1 from public.profiles where id=v_owner and is_owner=true) then raise exception 'No se asignó el administrador general sintético'; end if;
   if (select count(*) from public.store_promotions where id in (1,2)) <> 2 then raise exception 'Falta la promoción general o la de Moda'; end if;
 
-  insert into public.products(id,name,category,price_cents,stock,supplier_available,active,inventory_policy,initial_stock_total,currency,sales_status) values
-    (v_product,'Reserved test lot','moda',2500,1,false,true,'unique_lot',1,'USD','disponible'),
-    (v_cancel_product,'Cancellation test item','tecnologia',4000,2,false,true,null,null,'USD','disponible'),
-    (v_supplier_product,'Supplier test item','hogar',5000,0,true,true,null,null,'USD','disponible'),
-    (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible'),
-    (v_variant_product,'Variant cancellation test','moda',4500,4,false,true,'replenishable',4,'USD','disponible');
-  update public.products set fashion_type='ropa', condition='Nuevo' where id=v_variant_product;
+  insert into public.products(id,name,category,price_cents,stock,supplier_available,active,inventory_policy,initial_stock_total,currency,sales_status,fashion_type,condition) values
+    (v_product,'Reserved test lot','moda',2500,1,false,true,'unique_lot',1,'USD','disponible','ropa','Nuevo'),
+    (v_cancel_product,'Cancellation test item','tecnologia',4000,2,false,true,null,null,'USD','disponible',null,null),
+    (v_supplier_product,'Supplier test item','hogar',5000,0,true,true,null,null,'USD','disponible',null,null),
+    (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible','ropa','Nuevo'),
+    (v_variant_product,'Variant cancellation test','moda',4500,4,false,true,'replenishable',4,'USD','disponible','ropa','Nuevo');
   insert into public.product_variants(id,product_id,sku,label,size,size_system,color,initial_stock,stock,active) values
     (v_variant_id,v_variant_product,'TEST-M','M','M','EU','Negro',2,2,true),
     ('82000000-0000-4000-8000-000000000002',v_variant_product,'TEST-L','L','L','EU','Negro',2,2,true);
