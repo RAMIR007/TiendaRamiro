@@ -431,6 +431,9 @@
     const hasFinancials = commerceAccess.can_view_financials === true;
     const isOwner = commerceAccess.is_owner === true;
 
+    const currencyField = document.getElementById('pCurrency');
+    if (currencyField) currencyField.disabled = !isOwner;
+
     const costSection = document.getElementById('pCost')?.closest('.form-section');
     if (costSection) {
       costSection.hidden = !hasFinancials;
