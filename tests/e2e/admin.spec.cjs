@@ -428,6 +428,38 @@ test('el vendedor conserva acceso a sus pedidos si el RPC de comisiones aún no 
   expect(errors).toEqual([]);
 });
 
+test('el panel no calcula ganancias cuando falta el costo histórico de un artículo', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  const summary = page.locator('#ordersListContainer .order-card .order-financial-summary');
+  await expect(summary).toContainText('Costos incompletos');
+  await expect(summary).toContainText('Pendiente de costos históricos');
+  expect(blockedWrites).toEqual([]);
+});
+
+test('el administrador ve costos, comisiones y ganancia cuando el costo está registrado', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_commissions', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{
+      order_id: 'abababab-abab-4bab-8bab-abababababab', order_item_id: 9001,
+      commission_cents: 600, commission_type: 'percent', commission_percent: 5, commission_fixed_cents: 0
+    }]) });
+  });
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_costs', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{
+      order_id: 'abababab-abab-4bab-8bab-abababababab', order_item_id: 9001, cost_cents: 5000, cost_recorded: true
+    }]) });
+  });
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  const summary = page.locator('#ordersListContainer .order-card .order-financial-summary');
+  await expect(summary).toContainText('$50');
+  await expect(summary).toContainText('$6');
+  await expect(summary).toContainText('$64');
+  expect(blockedWrites).toEqual([]);
+});
+
 test('administrador cambia el estado comercial del catálogo compartido',async({page})=>{
  const blockedWrites=await installAdminMocks(page,'admin');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
  await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
