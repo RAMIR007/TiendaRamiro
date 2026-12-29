@@ -231,7 +231,6 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
         order_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
         order_code: 'E2E-DELIVERY-001',
         total_cents: 39500,
-        commission_cents: 0,
         count: 1
       })
     });
@@ -307,7 +306,6 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
         order_id: '22222222-2222-4222-8222-222222222222',
         order_code: 'E2E-DELIVERY-ESTIMATE-001',
         total_cents: 39500,
-        commission_cents: 0,
         count: 1
       })
     });
@@ -387,7 +385,6 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
         order_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
         order_code: 'E2E-PICKUP-001',
         total_cents: 2700,
-        commission_cents: 0,
         count: 1
       })
     });
