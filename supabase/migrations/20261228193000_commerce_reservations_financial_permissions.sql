@@ -178,7 +178,7 @@ alter table public.order_items add column if not exists inventory_deducted boole
 revoke select on table public.orders from public, anon, authenticated;
 grant select (
   id, created_at, status, client_name, client_phone, client_address, client_notes,
-  total_cents, source, seller_id, seller_code, order_code, delivery_method,
+  total_cents, seller_id, seller_code, order_code, delivery_method,
   payment_method, currency
 ) on table public.orders to authenticated;
 
