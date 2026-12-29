@@ -819,10 +819,15 @@
           body: { p_order_ids: orders.map((order) => order.id) },
           timeoutMs: 10000
         });
-        const byId = new Map((Array.isArray(costs) ? costs : []).map((item) => [String(item.order_item_id), Number(item.cost_cents) || 0]));
+        const byId = new Map((Array.isArray(costs) ? costs : []).map((item) => [String(item.order_item_id), {
+          costCents: Number(item.cost_cents) || 0,
+          costRecorded: item.cost_recorded === true
+        }]));
         orders.forEach((order) => order.items.forEach((item) => {
-          item.costCents = byId.get(String(item.orderItemId)) || 0;
-          item.costVisible = byId.has(String(item.orderItemId));
+          const cost = byId.get(String(item.orderItemId));
+          item.costAccessGranted = Boolean(cost);
+          item.costCents = cost ? cost.costCents : 0;
+          item.costVisible = Boolean(cost && cost.costRecorded);
         }));
       }
       return orders;
