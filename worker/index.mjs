@@ -26,13 +26,13 @@ function isFashionProductForPromotion(product) {
     return true;
   }
 
-  const marker = /<!--rx-manual-fashion:v1:([A-Za-z0-9+/=]+)-->\\s*$/.exec(String(product?.description || ""));
+  const marker = /<!--rx-manual-fashion:v1:([A-Za-z0-9+/=]+)-->\s*$/.exec(String(product?.description || ""));
   if (!marker) return false;
   try {
     const bytes = Uint8Array.from(atob(marker[1]), (character) => character.charCodeAt(0));
     const metadata = JSON.parse(new TextDecoder().decode(bytes));
     const fashionType = String(metadata?.fashionType || "").normalize("NFKC").trim();
-    return /^[\\p{L}\\p{N}][\\p{L}\\p{N} -]{1,39}$/u.test(fashionType)
+    return /^[\p{L}\p{N}][\p{L}\p{N} -]{1,39}$/u.test(fashionType)
       && ["Nuevo con etiquetas", "Nuevo", "Como nuevo"].includes(metadata?.condition)
       && (metadata?.brand === null || typeof metadata?.brand === "string");
   } catch {
