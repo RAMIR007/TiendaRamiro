@@ -134,6 +134,7 @@ begin
   v_result := public.create_order_reserved('Cliente pendiente','53512345678','La Habana, Cuba',null,'domicilio',null,
     jsonb_build_array(jsonb_build_object('product_id',v_pending_product,'quantity',1)),v_pending_token,null);
   v_pending_order_id := (v_result ->> 'order_id')::uuid;
+  if v_result ? 'commission_cents' then raise exception 'El checkout público no debe revelar comisiones al cliente'; end if;
   update public.orders set seller_id=v_seller, seller_code='SELLER-TEST' where id=v_pending_order_id;
   if (select sales_status from public.products where id=v_pending_product) <> 'reservado' then raise exception 'Un pedido pendiente debe mantener el producto reservado'; end if;
 
