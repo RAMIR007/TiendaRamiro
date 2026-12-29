@@ -6,6 +6,8 @@ do $test$
 declare
   v_store_id uuid;
   v_fashion_id uuid;
+  v_shoes_id uuid;
+  v_manual_fashion_id uuid;
   v_independent_id uuid;
   v_stack_id uuid;
   v_order jsonb;
@@ -54,12 +56,27 @@ begin
     raise exception 'The custom fashion type constraint accepted an unsafe value';
   end if;
 
+  insert into public.products (name, category, price_cents, stock, active, fashion_type, condition)
+  values ('CI shoes subcategory', 'zapatos-de-mujer', 10000, 5, true, 'calzado', 'Nuevo')
+  returning id into v_shoes_id;
+
+  insert into public.products (name, category, description, price_cents, stock, active)
+  values (
+    'CI manual fashion metadata',
+    'deportes',
+    'Descripción pública. <!--rx-manual-fashion:v1:eyJmYXNoaW9uVHlwZSI6ImNhbHphZG8iLCJicmFuZCI6bnVsbCwiY29uZGl0aW9uIjoiTnVldm8ifQ==-->',
+    10000, 5, true
+  )
+  returning id into v_manual_fashion_id;
+
   v_order := private.create_order(
     'Cliente CI', '12345678', 'Dirección de prueba 123', null,
     'domicilio', null,
     jsonb_build_array(
       jsonb_build_object('product_id', v_store_id, 'quantity', 1),
       jsonb_build_object('product_id', v_fashion_id, 'quantity', 1),
+      jsonb_build_object('product_id', v_shoes_id, 'quantity', 1),
+      jsonb_build_object('product_id', v_manual_fashion_id, 'quantity', 1),
       jsonb_build_object('product_id', v_independent_id, 'quantity', 1),
       jsonb_build_object('product_id', v_stack_id, 'quantity', 1)
     )
@@ -71,12 +88,12 @@ begin
     into v_discount, v_lines
   from public.order_items where order_id = (v_order ->> 'order_id')::uuid;
 
-  if v_total <> 32500 or v_discount <> 7500 or v_lines <> 4 then
+  if v_total <> 48500 or v_discount <> 11500 or v_lines <> 6 then
     raise exception 'Unexpected order totals: total %, discount %, lines %', v_total, v_discount, v_lines;
   end if;
 
-  if (v_order ->> 'total_cents')::integer <> 32500
-     or (v_order ->> 'discount_cents')::integer <> 7500 then
+  if (v_order ->> 'total_cents')::integer <> 48500
+     or (v_order ->> 'discount_cents')::integer <> 11500 then
     raise exception 'RPC response does not report the server-calculated totals';
   end if;
 
@@ -93,6 +110,20 @@ begin
       and product_id = v_fashion_id and discount_percent = 20
       and discount_cents = 2000 and unit_price_cents = 8000
   ) then raise exception 'Fashion promotion was not applied to Moda'; end if;
+
+  if not exists (
+    select 1 from public.order_items
+    where order_id = (v_order ->> 'order_id')::uuid
+      and product_id = v_shoes_id and discount_percent = 20
+      and discount_cents = 2000 and unit_price_cents = 8000
+  ) then raise exception 'Fashion promotion was not applied to zapatos-de-mujer'; end if;
+
+  if not exists (
+    select 1 from public.order_items
+    where order_id = (v_order ->> 'order_id')::uuid
+      and product_id = v_manual_fashion_id and discount_percent = 20
+      and discount_cents = 2000 and unit_price_cents = 8000
+  ) then raise exception 'Fashion promotion was not applied to valid manual fashion metadata'; end if;
 
   if not exists (
     select 1 from public.order_items
