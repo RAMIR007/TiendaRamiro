@@ -121,6 +121,7 @@ begin
   v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
     jsonb_build_array(jsonb_build_object('product_id',v_supplier_product,'quantity',1)),v_supplier_token,null);
   v_supplier_order_id := (v_result ->> 'order_id')::uuid;
+  if (select cost_recorded from public.order_items where order_id=v_supplier_order_id) then raise exception 'Un pedido sin costo configurado debe marcar costo histórico como no registrado'; end if;
   if (select inventory_deducted from public.order_items where order_id=v_supplier_order_id) then raise exception 'Un pedido de proveedor sin stock físico no debe descontar inventario'; end if;
   update public.orders set status='cancelado' where id=v_supplier_order_id;
   if (select stock from public.products where id=v_supplier_product) <> 0 then raise exception 'Cancelar un pedido de proveedor no debe crear stock físico'; end if;
