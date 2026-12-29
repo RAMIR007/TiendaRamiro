@@ -54,7 +54,7 @@ begin
     return false;
   end if;
 
-  v_fashion_type := lower(btrim(v_metadata ->> 'fashionType'));
+  v_fashion_type := lower(regexp_replace(btrim(v_metadata ->> 'fashionType'), '[[:space:]]+', ' ', 'g'));
   return coalesce(v_fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}
 end;
 $function$;
