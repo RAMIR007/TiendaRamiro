@@ -42,7 +42,7 @@ test("product preview contains safe Open Graph metadata, current price and avail
     inventory_policy: "replenishable",
     active: true
   }, (endpoint) => {
-    assert.equal(endpoint.searchParams.get("select"), "id,name,category,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+    assert.equal(endpoint.searchParams.get("select"), "id,name,category,fashion_type,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   });
 
   try {
@@ -73,7 +73,7 @@ test("product share preview applies a valid stacked promotion to the displayed p
     const endpoint = new URL(String(input));
     if (endpoint.pathname.endsWith("/products")) {
       return Response.json([{
-        id: productId, name: "Chaqueta", category: "moda", description: "Chaqueta de marca", images: [],
+        id: productId, name: "Chaqueta", category: "zapatos-de-mujer", fashion_type: "calzado", description: "Chaqueta de marca", images: [],
         price_cents: 2000, stock: 3, active: true,
         discount_enabled: true, discount_percent: 15, discount_mode: "stack",
         discount_starts_at: null, discount_ends_at: null
@@ -98,6 +98,44 @@ test("product share preview applies a valid stacked promotion to the displayed p
     assert.match(html, /Descuento: 25%/);
     assert.match(html, /product:original_price:amount/);
     assert.match(html, /product:sale_price:amount/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("manual fashion metadata in a non-fashion category uses the Moda promotion", async () => {
+  const marker = Buffer.from(JSON.stringify({
+    fashionType: "calzado",
+    brand: null,
+    condition: "Nuevo"
+  })).toString("base64");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const endpoint = new URL(String(input));
+    if (endpoint.pathname.endsWith("/products")) {
+      assert.match(endpoint.searchParams.get("select"), /fashion_type/);
+      return Response.json([{
+        id: productId, name: "Calzado deportivo", category: "deportes",
+        fashion_type: null, description: `Descripción. <!--rx-manual-fashion:v1:${marker}-->`,
+        images: [], price_cents: 2000, stock: 2, active: true
+      }]);
+    }
+    if (endpoint.pathname.endsWith("/store_promotions")) {
+      assert.equal(endpoint.searchParams.get("id"), "eq.2");
+      return Response.json([{
+        enabled: true, discount_percent: 20,
+        starts_at: new Date(Date.now() - 60000).toISOString(),
+        ends_at: new Date(Date.now() + 3600000).toISOString()
+      }]);
+    }
+    throw new Error("Unexpected request: " + endpoint.toString());
+  };
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Precio: 16\\.00 USD/);
+    assert.match(html, /Descuento: 20%/);
   } finally {
     globalThis.fetch = originalFetch;
   }
