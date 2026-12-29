@@ -53,7 +53,8 @@ create table public.orders (
   seller_code text,
   total_cents integer not null default 0,
   commission_cents integer not null default 0,
-  customer_email text
+  customer_email text,
+  customer_id uuid
 );
 
 create table public.product_costs (
