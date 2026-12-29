@@ -134,7 +134,7 @@ test("manual fashion metadata in a non-fashion category uses the Moda promotion"
     const response = await worker.fetch(new Request(requestUrl), makeEnv());
     const html = await response.text();
     assert.equal(response.status, 200);
-    assert.match(html, /Precio: 16\\.00 USD/);
+    assert.match(html, /Precio: 16\.00 USD/);
     assert.match(html, /Descuento: 20%/);
   } finally {
     globalThis.fetch = originalFetch;
