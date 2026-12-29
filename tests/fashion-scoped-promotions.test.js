@@ -16,6 +16,7 @@ const checks = [
   ['la RPC aplica la promoción según categoría en backend', migration.includes('v_fashion_discount_percent') && migration.includes("private.is_fashion_product(v_product.category, v_product.fashion_type, v_product.description)")],
   ['la clasificación de Moda reconoce subcategorías y metadatos manuales', migration.includes('create or replace function private.is_fashion_product') && migration.includes('rx-manual-fashion:v1:') && migration.includes('zapatos?(-|$)')],
   ['el cálculo del frontend usa la misma clasificación de Moda', data.includes('function isFashionProductForPromotion') && data.includes('isFashionProductForPromotion(product)')],
+  ['los enlaces compartidos usan la clasificación de Moda', worker.includes('function isFashionProductForPromotion') && worker.includes('isFashionProductForPromotion(product)') && worker.includes('fashion_type')],
   ['se conserva el modo individual acumulable', migration.includes("v_applied_discount_percent := least(100, v_applied_discount_percent + v_product_discount_percent)")],
   ['se permite tipo personalizado con longitud y caracteres acotados', migration.includes('products_fashion_type_custom_check') && migration.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'")],
   ['el catálogo normaliza tipos personalizados', data.includes('function normalizeFashionType') && data.includes('fashionType: normalizeFashionType(fashionType)')],
