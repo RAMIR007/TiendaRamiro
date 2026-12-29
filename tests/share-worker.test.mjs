@@ -162,6 +162,25 @@ test("an exhausted unique lot is hidden even if a stale active flag remains", as
   }
 });
 
+test("supplier-available products are marked as available for order, not physically in stock", async () => {
+  const mock = installProductResponse({
+    id: productId, name: "Producto disponible con proveedor", description: "", images: [],
+    price_cents: 2500, stock: 0, supplier_available: true, active: true
+  });
+  try {
+    const response = await worker.fetch(new Request(requestUrl), makeEnv());
+    const html = await response.text();
+    assert.equal(response.status, 200);
+    assert.match(html, /Disponible con proveedor/);
+    assert.match(html, /og:availability" content="available for order"/);
+    assert.match(html, /https:\/\/schema\.org\/BackOrder/);
+    assert.doesNotMatch(html, /og:availability" content="instock"/);
+    assert.doesNotMatch(html, /https:\/\/schema\.org\/InStock/);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("replenishable products remain shareable when sold out and show unavailable", async () => {
   const mock = installProductResponse({
     id: productId, name: "Camiseta", description: "", images: [],
