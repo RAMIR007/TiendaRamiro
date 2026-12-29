@@ -168,6 +168,10 @@ $function$;
 revoke all on function public.set_admin_financial_permission(uuid, boolean) from public, anon;
 grant execute on function public.set_admin_financial_permission(uuid, boolean) to authenticated;
 
+alter table public.orders add column if not exists inventory_restored_at timestamptz;
+alter table public.order_items add column if not exists variant_id uuid references public.product_variants(id) on delete set null;
+alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
+
 -- Las columnas económicas y los identificadores privados de clientes no se
 -- exponen por REST. Los datos de comisión y costo se entregan mediante RPC
 -- con validación de rol y pertenencia del pedido.
@@ -251,10 +255,6 @@ end;
 $function$;
 revoke all on function public.get_order_item_costs(uuid[]) from public, anon;
 grant execute on function public.get_order_item_costs(uuid[]) to authenticated;
-
-alter table public.orders add column if not exists inventory_restored_at timestamptz;
-alter table public.order_items add column if not exists variant_id uuid references public.product_variants(id) on delete set null;
-alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
 
 CREATE OR REPLACE FUNCTION private.create_order(p_client_name text, p_client_phone text, p_client_address text, p_client_notes text, p_delivery_method text, p_seller_code text, p_items jsonb)
  RETURNS jsonb
