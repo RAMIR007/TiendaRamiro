@@ -82,6 +82,7 @@ create policy product_costs_owner_write
   using (private.is_owner())
   with check (private.is_owner());
 
+alter table public.product_costs enable row level security;
 revoke all on table public.product_costs from public, anon;
 grant select, insert, update, delete on table public.product_costs to authenticated;
 
