@@ -581,7 +581,7 @@
         .map((row) => mapProductRow(row, false))
         .filter((product) => product && (product.salesStatus === 'reservado'
           || product.salesStatus === 'vendido'
-          || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0)));
+          || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0 && !product.supplierAvailable)));
     };
   }
 
