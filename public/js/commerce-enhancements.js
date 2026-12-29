@@ -8,6 +8,10 @@
   let reservationBusy = false;
   let reservationQueue = Promise.resolve();
   let reservationTimer = null;
+  let reservationPendingCount = 0;
+  let cartMutationVersion = 0;
+  let confirmedCartSnapshot = null;
+  let reservationExpiryPromise = null;
   let commerceAccess = { is_owner: false, can_view_financials: false, can_view_statistics: false };
   let commerceAccessPromise = null;
 
@@ -72,8 +76,9 @@
     return typeof cart !== 'undefined' && Array.isArray(cart);
   }
 
-  function cartReservationPayload() {
-    return cart.map((item) => {
+  function cartReservationPayload(items) {
+    const source = Array.isArray(items) ? items : cart;
+    return source.map((item) => {
       const line = { product_id: item.id, quantity: item.quantity };
       if (item.variantId) line.variant_id = item.variantId;
       return line;
@@ -104,32 +109,33 @@
     renderReservationCountdown();
   }
 
-  async function syncCartReservation() {
-    if (!hasCartContext() || cart.length === 0) {
+  async function syncCartReservation(items) {
+    const requestedCart = Array.isArray(items) ? items.map((item) => ({ ...item })) : snapshotCart();
+    if (!hasCartContext() || requestedCart.length === 0) {
       const oldToken = reservationToken;
       clearReservationState();
       await releaseReservation(oldToken);
-      return null;
+      return { cart: requestedCart };
     }
 
     if (reservationToken && reservationExpiresAt <= Date.now()) {
       throw new Error('La reserva de 20 minutos venció. El carrito se ha liberado; vuelve a añadir los productos.');
     }
 
-    if (!reservationToken) reservationToken = makeUuid();
-
+    const token = reservationToken || makeUuid();
     const result = await callPublicRpc('reserve_cart', {
-      p_reservation_token: reservationToken,
-      p_items: cartReservationPayload()
+      p_reservation_token: token,
+      p_items: cartReservationPayload(requestedCart)
     });
     const expiry = result && Date.parse(result.expires_at);
     if (!Number.isFinite(expiry) || expiry <= Date.now()) {
       throw new Error('El servidor no confirmó una reserva vigente. Inténtalo de nuevo.');
     }
+    reservationToken = token;
     reservationExpiresAt = expiry;
     persistReservationState();
     renderReservationCountdown();
-    return result;
+    return { cart: requestedCart, reservation: result };
   }
 
   function renderReservationCountdown() {
@@ -159,46 +165,77 @@
       : 'La reserva venció. Estamos liberando los artículos.';
   }
 
+  function snapshotCart() {
+    return Array.isArray(cart) ? cart.map((item) => ({ ...item })) : [];
+  }
+
   async function expireCartReservation() {
+    if (reservationExpiryPromise) return reservationExpiryPromise;
     if (!reservationToken && (!hasCartContext() || !cart.length)) return;
     const oldToken = reservationToken;
-    clearReservationState();
     if (typeof baseClearCart === 'function') baseClearCart();
-    await releaseReservation(oldToken);
-    if (typeof showToast === 'function') {
-      showToast('La reserva de 20 minutos venció. Los artículos se liberaron; puedes volver a reservarlos.');
-    }
+    cartMutationVersion += 1;
+    reservationPendingCount += 1;
+    reservationBusy = true;
+    reservationExpiryPromise = reservationQueue
+      .then(async () => {
+        const tokenToRelease = reservationToken || oldToken;
+        clearReservationState();
+        await releaseReservation(tokenToRelease);
+        confirmedCartSnapshot = [];
+      })
+      .catch((error) => {
+        if (typeof showToast === 'function') showToast(error.message || 'No se pudo liberar la reserva vencida.');
+      })
+      .finally(() => {
+        reservationPendingCount = Math.max(0, reservationPendingCount - 1);
+        reservationBusy = reservationPendingCount > 0;
+        reservationExpiryPromise = null;
+        renderReservationCountdown();
+        if (typeof showToast === 'function') {
+          showToast('La reserva de 20 minutos venció. Los artículos se liberaron; puedes volver a reservarlos.');
+        }
+      });
+    reservationQueue = reservationExpiryPromise;
+    return reservationExpiryPromise;
   }
 
   function queueReservationMutation(before) {
+    const version = ++cartMutationVersion;
+    if (confirmedCartSnapshot === null) {
+      confirmedCartSnapshot = Array.isArray(before) ? before.map((item) => ({ ...item })) : snapshotCart();
+    }
+    reservationPendingCount += 1;
     reservationBusy = true;
     reservationQueue = reservationQueue
-      .then(() => syncCartReservation())
-      .then(() => {
-        if (typeof showToast === 'function' && cart.length) showToast('Reserva confirmada durante 20 minutos.');
+      .then(async () => {
+        const submittedCart = snapshotCart();
+        const result = await syncCartReservation(submittedCart);
+        if (result && Array.isArray(result.cart)) {
+          confirmedCartSnapshot = result.cart.map((item) => ({ ...item }));
+        }
+        if (version === cartMutationVersion && typeof showToast === 'function' && cart.length) {
+          showToast('Reserva confirmada durante 20 minutos.');
+        }
       })
       .catch((error) => {
-        cart = before;
-        if (typeof saveCart === 'function') saveCart();
-        if (typeof showToast === 'function') showToast(error.message || 'No se pudo reservar el carrito.');
+        if (version === cartMutationVersion) {
+          cart = (confirmedCartSnapshot || []).map((item) => ({ ...item }));
+          if (typeof saveCart === 'function') saveCart();
+          if (typeof renderCart === 'function') renderCart();
+          if (typeof showToast === 'function') showToast(error.message || 'No se pudo reservar el carrito.');
+        }
       })
       .finally(() => {
-        reservationBusy = false;
+        reservationPendingCount = Math.max(0, reservationPendingCount - 1);
+        reservationBusy = reservationPendingCount > 0;
         renderReservationCountdown();
       });
     return reservationQueue;
   }
 
-  function snapshotCart() {
-    return Array.isArray(cart) ? cart.map((item) => ({ ...item })) : [];
-  }
-
   if (typeof baseAddToCart === 'function') {
     window.addToCart = function () {
-      if (reservationBusy) {
-        showToast('Estamos confirmando tu reserva. Espera un momento.');
-        return false;
-      }
       const before = snapshotCart();
       const originalToast = window.showToast;
       if (typeof originalToast === 'function') {
@@ -220,7 +257,6 @@
 
   if (typeof baseUpdateCartItemQty === 'function') {
     window.updateCartItemQty = function () {
-      if (reservationBusy) return;
       const before = snapshotCart();
       const currentRemove = window.removeFromCart;
       window.removeFromCart = baseRemoveFromCart;
@@ -235,7 +271,6 @@
 
   if (typeof baseRemoveFromCart === 'function') {
     window.removeFromCart = function () {
-      if (reservationBusy) return;
       const before = snapshotCart();
       baseRemoveFromCart.apply(this, arguments);
       if (JSON.stringify(before) !== JSON.stringify(cart)) queueReservationMutation(before);
@@ -245,9 +280,30 @@
   if (typeof baseClearCart === 'function') {
     window.clearCart = function () {
       const oldToken = reservationToken;
-      clearReservationState();
-      baseClearCart.apply(this, arguments);
-      releaseReservation(oldToken);
+      const before = snapshotCart();
+      const result = baseClearCart.apply(this, arguments);
+      if (confirmedCartSnapshot === null) confirmedCartSnapshot = before;
+      const version = ++cartMutationVersion;
+      reservationPendingCount += 1;
+      reservationBusy = true;
+      reservationQueue = reservationQueue
+        .then(async () => {
+          const tokenToRelease = reservationToken || oldToken;
+          clearReservationState();
+          await releaseReservation(tokenToRelease);
+          confirmedCartSnapshot = [];
+        })
+        .catch((error) => {
+          if (version === cartMutationVersion && typeof showToast === 'function') {
+            showToast(error.message || 'No se pudo liberar la reserva.');
+          }
+        })
+        .finally(() => {
+          reservationPendingCount = Math.max(0, reservationPendingCount - 1);
+          reservationBusy = reservationPendingCount > 0;
+          renderReservationCountdown();
+        });
+      return result;
     };
   }
 
@@ -277,6 +333,8 @@
         throw new Error('El servidor no confirmó el pedido con datos válidos.');
       }
       clearReservationState();
+      confirmedCartSnapshot = [];
+      cartMutationVersion += 1;
       return {
         orderId,
         orderCode: data.order_code || '',
