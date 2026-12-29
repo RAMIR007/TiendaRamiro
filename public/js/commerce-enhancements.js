@@ -764,6 +764,7 @@
         const byId = new Map((Array.isArray(costs) ? costs : []).map((item) => [String(item.order_item_id), Number(item.cost_cents) || 0]));
         orders.forEach((order) => order.items.forEach((item) => {
           item.costCents = byId.get(String(item.orderItemId)) || 0;
+          item.costVisible = byId.has(String(item.orderItemId));
         }));
       }
       return orders;
