@@ -1,6 +1,10 @@
 name: RamiroX Market browser tests
 
 on:
+  push:
+    branches:
+      - 'feat/*'
+      - 'fix/*'
   pull_request:
     branches:
       - main
