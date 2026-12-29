@@ -41,6 +41,7 @@ assert.match(storefront, /get_order_item_costs/);
 assert.match(storefront, /get_order_item_commissions/);
 assert.match(storefront, /costVisible/);
 assert.match(admin, /Ganancia estimada/);
+assert.match(admin, /Costo no registrado/);
 assert.match(storefront, /Tu comisión:/);
 assert.match(integration, /variant_id/);
 assert.match(integration, /status='entregado'/i);
