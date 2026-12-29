@@ -719,7 +719,7 @@
         'id,created_at,status,client_name,client_phone,client_address,client_notes',
         'total_cents,order_code,delivery_method,payment_method,seller_id,seller_code,currency',
         'seller:profiles(name,referral_code)',
-        'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,currency,variant_id,inventory_deducted)'
+        'order_items(id,order_id,product_id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,currency)'
       ].join(',');
       const rows = await supabaseRequest(
         '/rest/v1/orders?select=' + select + '&order=created_at.desc&limit=' + (Number(limit) || 100),
