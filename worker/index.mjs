@@ -69,10 +69,12 @@ function renderProductPage(product, requestUrl) {
   const discountCents = Math.round(listPriceCents * discountPercent / 100);
   const finalPriceCents = Math.max(0, listPriceCents - discountCents);
   const price = formatPrice(finalPriceCents);
-  const inStock = Number(product.stock) > 0 || product.supplier_available === true;
-  const availability = Number(product.stock) > 0
+  const availabilityState = Number(product.stock) > 0
+    ? "in_stock"
+    : (product.supplier_available === true ? "available_for_order" : "out_of_stock");
+  const availability = availabilityState === "in_stock"
     ? "Disponible"
-    : (product.supplier_available === true ? "Disponible con proveedor" : "Agotado");
+    : (availabilityState === "available_for_order" ? "Disponible con proveedor" : "Agotado");
   const socialDescription = [
     description,
     discountPercent > 0 && listPrice ? `Antes: ${listPrice} ${currency}` : "",
@@ -88,9 +90,14 @@ function renderProductPage(product, requestUrl) {
   const imageType = /\.jpe?g$/.test(imagePath) ? "image/jpeg" : (/\.png$/.test(imagePath) ? "image/png" : (/\.webp$/.test(imagePath) ? "image/webp" : ""));
   const safeProductUrl = escapeHtml(productUrl);
   const safeShareUrl = escapeHtml(shareUrl);
-  const availabilityUrl = inStock
+  const availabilityUrl = availabilityState === "in_stock"
     ? "https://schema.org/InStock"
-    : "https://schema.org/OutOfStock";
+    : (availabilityState === "available_for_order"
+      ? "https://schema.org/BackOrder"
+      : "https://schema.org/OutOfStock");
+  const openGraphAvailability = availabilityState === "in_stock"
+    ? "instock"
+    : (availabilityState === "available_for_order" ? "available for order" : "oos");
   const priceMarkup = price
     ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="${currency}">${discountPercent > 0 && listPrice ? `<meta property="product:original_price:amount" content="${listPrice}"><meta property="product:sale_price:amount" content="${price}">` : ""}`
     : "";
@@ -126,7 +133,7 @@ function renderProductPage(product, requestUrl) {
 ${imageType ? `<meta property="og:image:type" content="${imageType}">` : ""}
 <meta property="og:image:alt" content="${escapeHtml(title)}">
 ${priceMarkup}
-<meta property="og:availability" content="${inStock ? "instock" : "oos"}">
+<meta property="og:availability" content="${openGraphAvailability}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
