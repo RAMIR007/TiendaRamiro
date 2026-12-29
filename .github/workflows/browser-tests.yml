@@ -1,6 +1,17 @@
 name: RamiroX Market browser tests
 
 on:
+  push:
+    branches:
+      - 'feat/*'
+      - 'fix/*'
+    paths:
+      - "public/**"
+      - "scripts/**"
+      - "tests/**"
+      - "playwright.config.cjs"
+      - "package.json"
+      - ".github/workflows/browser-tests.yml"
   pull_request:
     branches:
       - main

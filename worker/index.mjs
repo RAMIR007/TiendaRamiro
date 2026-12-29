@@ -19,6 +19,27 @@ function cleanProductDescription(value) {
   return String(value ?? "").replace(MANUAL_FASHION_METADATA_PATTERN, "").trim();
 }
 
+function isFashionProductForPromotion(product) {
+  const category = String(product?.category || "").trim().toLocaleLowerCase("es");
+  if (String(product?.fashion_type || "").trim()
+    || /^(moda|ropa(?:-|$)|zapatos?(?:-|$)|calzado(?:-|$)|zapatillas?(?:-|$)|accesorios?(?:-|$))/.test(category)) {
+    return true;
+  }
+
+  const marker = /<!--rx-manual-fashion:v1:([A-Za-z0-9+/=]+)-->\s*$/.exec(String(product?.description || ""));
+  if (!marker) return false;
+  try {
+    const bytes = Uint8Array.from(atob(marker[1]), (character) => character.charCodeAt(0));
+    const metadata = JSON.parse(new TextDecoder().decode(bytes));
+    const fashionType = String(metadata?.fashionType || "").normalize("NFKC").replace(/\s+/g, " ").trim();
+    return /^[\p{L}\p{N}][\p{L}\p{N} -]{1,39}$/u.test(fashionType)
+      && ["Nuevo con etiquetas", "Nuevo", "Como nuevo"].includes(metadata?.condition)
+      && (metadata?.brand === null || typeof metadata?.brand === "string");
+  } catch {
+    return false;
+  }
+}
+
 function getPublicImage(images, origin) {
   const first = Array.isArray(images) ? images.find((item) => typeof item === "string" && item.trim()) : "";
   if (!first || /^data:/i.test(first)) return new URL(DEFAULT_IMAGE_PATH, origin).toString();
@@ -69,10 +90,12 @@ function renderProductPage(product, requestUrl) {
   const discountCents = Math.round(listPriceCents * discountPercent / 100);
   const finalPriceCents = Math.max(0, listPriceCents - discountCents);
   const price = formatPrice(finalPriceCents);
-  const inStock = Number(product.stock) > 0 || product.supplier_available === true;
-  const availability = Number(product.stock) > 0
+  const availabilityState = Number(product.stock) > 0
+    ? "in_stock"
+    : (product.supplier_available === true ? "available_for_order" : "out_of_stock");
+  const availability = availabilityState === "in_stock"
     ? "Disponible"
-    : (product.supplier_available === true ? "Disponible con proveedor" : "Agotado");
+    : (availabilityState === "available_for_order" ? "Disponible con proveedor" : "Agotado");
   const socialDescription = [
     description,
     discountPercent > 0 && listPrice ? `Antes: ${listPrice} ${currency}` : "",
@@ -88,9 +111,14 @@ function renderProductPage(product, requestUrl) {
   const imageType = /\.jpe?g$/.test(imagePath) ? "image/jpeg" : (/\.png$/.test(imagePath) ? "image/png" : (/\.webp$/.test(imagePath) ? "image/webp" : ""));
   const safeProductUrl = escapeHtml(productUrl);
   const safeShareUrl = escapeHtml(shareUrl);
-  const availabilityUrl = inStock
+  const availabilityUrl = availabilityState === "in_stock"
     ? "https://schema.org/InStock"
-    : "https://schema.org/OutOfStock";
+    : (availabilityState === "available_for_order"
+      ? "https://schema.org/BackOrder"
+      : "https://schema.org/OutOfStock");
+  const openGraphAvailability = availabilityState === "in_stock"
+    ? "instock"
+    : (availabilityState === "available_for_order" ? "available for order" : "oos");
   const priceMarkup = price
     ? `<meta property="product:price:amount" content="${price}"><meta property="product:price:currency" content="${currency}">${discountPercent > 0 && listPrice ? `<meta property="product:original_price:amount" content="${listPrice}"><meta property="product:sale_price:amount" content="${price}">` : ""}`
     : "";
@@ -126,7 +154,7 @@ function renderProductPage(product, requestUrl) {
 ${imageType ? `<meta property="og:image:type" content="${imageType}">` : ""}
 <meta property="og:image:alt" content="${escapeHtml(title)}">
 ${priceMarkup}
-<meta property="og:availability" content="${inStock ? "instock" : "oos"}">
+<meta property="og:availability" content="${openGraphAvailability}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
@@ -175,7 +203,7 @@ async function getProduct(productId, env, origin) {
   const endpoint = new URL(`${baseUrl}/rest/v1/products`);
   endpoint.searchParams.set("id", `eq.${productId}`);
   endpoint.searchParams.set("active", "eq.true");
-  endpoint.searchParams.set("select", "id,name,category,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
+  endpoint.searchParams.set("select", "id,name,category,fashion_type,description,images,price_cents,currency,stock,supplier_available,inventory_policy,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at");
   endpoint.searchParams.set("limit", "1");
 
   const requestOptions = {
@@ -209,7 +237,7 @@ async function getProduct(productId, env, origin) {
   try {
     const promotionUrl = new URL(`${baseUrl}/rest/v1/store_promotions`);
     promotionUrl.searchParams.set("select", "enabled,discount_percent,starts_at,ends_at");
-    promotionUrl.searchParams.set("id", product.category === "moda" ? "eq.2" : "eq.1");
+    promotionUrl.searchParams.set("id", isFashionProductForPromotion(product) ? "eq.2" : "eq.1");
     promotionUrl.searchParams.set("limit", "1");
     const promotionResponse = await fetch(promotionUrl.toString(), requestOptions);
     if (promotionResponse.ok) {
