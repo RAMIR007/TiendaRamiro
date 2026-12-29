@@ -5,6 +5,7 @@ const assert = require('assert');
 const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const migration = read('supabase/migrations/20261214162641_product_promotions.sql');
+const classificationMigration = read('supabase/migrations/20261229122000_align_fashion_promotion_classification.sql');
 const data = read('public/js/data.js');
 const api = read('public/js/supabase.js');
 const admin = read('public/js/admin.js');
@@ -13,8 +14,8 @@ const worker = read('worker/index.mjs');
 const checks = [
   ['se reservan id=1 para tienda e id=2 para Moda', migration.includes('values (1, false, 0), (2, false, 0)')],
   ['se mantienen las políticas RLS existentes y no se crea otra tabla', migration.includes('store_promotions_public_read') && migration.includes('store_promotions_admin_all') && !migration.includes('fashion_promotions')],
-  ['la RPC aplica la promoción según categoría en backend', migration.includes('v_fashion_discount_percent') && migration.includes("private.is_fashion_product(v_product.category, v_product.fashion_type, v_product.description)")],
-  ['la clasificación de Moda reconoce subcategorías y metadatos manuales', migration.includes('create or replace function private.is_fashion_product') && migration.includes('rx-manual-fashion:v1:') && migration.includes('zapatos?(-|$)')],
+  ['la RPC aplica la promoción según categoría en backend', migration.includes('v_fashion_discount_percent') && classificationMigration.includes("private.is_fashion_product(v_product.category, v_product.fashion_type, v_product.description)")],
+  ['la clasificación de Moda reconoce subcategorías y metadatos manuales', classificationMigration.includes('create or replace function private.is_fashion_product') && classificationMigration.includes('rx-manual-fashion:v1:') && classificationMigration.includes('zapatos?(-|$)')],
   ['el cálculo del frontend usa la misma clasificación de Moda', data.includes('function isFashionProductForPromotion') && data.includes('isFashionProductForPromotion(product)')],
   ['los enlaces compartidos usan la clasificación de Moda', worker.includes('function isFashionProductForPromotion') && worker.includes('isFashionProductForPromotion(product)') && worker.includes('fashion_type')],
   ['se conserva el modo individual acumulable', migration.includes("v_applied_discount_percent := least(100, v_applied_discount_percent + v_product_discount_percent)")],
