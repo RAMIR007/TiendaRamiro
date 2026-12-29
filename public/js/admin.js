@@ -2356,7 +2356,7 @@ function renderOrdersHistory() {
         <span>
           ${item.quantity}x ${escapeHtml(item.name)}${item.variant ? ` (${escapeHtml(item.variant)})` : ''}
           ${item.discountPercent > 0 ? `<small class="table-muted">Antes: ${escapeHtml(formatCents(item.listUnitPriceCents * item.quantity, order.currency))} · Rebaja: -${escapeHtml(item.discountPercent)}%</small>` : ''}
-          ${item.costVisible === true ? `<small class="table-muted">Costo: ${escapeHtml(formatCents(item.costCents * item.quantity, order.currency))} · Ganancia estimada: ${escapeHtml(formatCents((item.unitPriceCents * item.quantity) - (item.costCents * item.quantity) - (item.commissionCents || 0), order.currency))}</small>` : ''}
+          ${item.costAccessGranted ? (item.costVisible === true ? `<small class="table-muted">Costo: ${escapeHtml(formatCents(item.costCents * item.quantity, order.currency))} · Ganancia estimada: ${escapeHtml(formatCents((item.unitPriceCents * item.quantity) - (item.costCents * item.quantity) - (item.commissionCents || 0), order.currency))}</small>` : `<small class="table-muted">Costo no registrado · Ganancia pendiente de cálculo</small>`) : ''}
         </span>
         <span>${escapeHtml(formatCents(item.unitPriceCents * item.quantity, order.currency))}</span>
       </li>
