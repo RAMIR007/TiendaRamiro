@@ -31,8 +31,18 @@ function isPromotionInWindow(promotion, now = Date.now()) {
   return (!Number.isFinite(starts) || starts <= now) && (!Number.isFinite(ends) || ends > now);
 }
 
+function isFashionProductForPromotion(product) {
+  const category = String(product?.category || '').trim().toLocaleLowerCase('es');
+  const fashionType = String(product?.fashionType ?? product?.fashion_type ?? '').trim();
+  return Boolean(product && (
+    fashionType
+    || product.manualFashion === true
+    || /^(moda|ropa(?:-|$)|zapatos?(?:-|$)|calzado(?:-|$)|zapatillas?(?:-|$)|accesorios?(?:-|$))/.test(category)
+  ));
+}
+
 function getEffectiveDiscountPercent(product, now = Date.now()) {
-  const promotion = String(product?.category || '').toLowerCase() === 'moda' ? activeFashionPromotion : activeStorePromotion;
+  const promotion = isFashionProductForPromotion(product) ? activeFashionPromotion : activeStorePromotion;
   const globalPercent = isPromotionInWindow(promotion, now)
     ? Math.max(0, Math.min(100, Number(promotion.discountPercent) || 0)) : 0;
   const productActive = product?.discountEnabled === true && Number(product.discountPercent) > 0
