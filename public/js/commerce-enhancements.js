@@ -281,7 +281,6 @@
         orderId,
         orderCode: data.order_code || '',
         totalCents,
-        commissionCents: Number(data.commission_cents) || 0,
         count: Number(data.count) || 0,
         currency: normalizeCurrency(data.currency)
       };
