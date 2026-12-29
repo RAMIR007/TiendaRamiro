@@ -303,7 +303,7 @@
           reservationBusy = reservationPendingCount > 0;
           renderReservationCountdown();
         });
-      return result;
+      return reservationQueue;
     };
   }
 
