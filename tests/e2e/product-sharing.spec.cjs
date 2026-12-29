@@ -43,6 +43,18 @@ async function installSafeMocks(page) {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === SUPABASE_ORIGIN) {
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/reserve_cart') {
+        const payload = request.postDataJSON();
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+          reservation_token: payload.p_reservation_token,
+          expires_at: new Date(Date.now() + 20 * 60 * 1000).toISOString()
+        }) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/release_cart_reservation') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: 'true' });
+        return;
+      }
       if (request.method() === 'GET' && url.pathname === '/rest/v1/products') {
         const activeOnly = url.searchParams.get('active') === 'eq.true';
         const rows = products.filter((product) => !activeOnly || product.active);

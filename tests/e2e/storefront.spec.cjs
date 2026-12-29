@@ -56,12 +56,23 @@ const categories = [
 
 async function installSafeNetworkMocks(page) {
   const sideEffects = [];
+  let reservationExpiresAt = null;
 
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
 
     if (url.origin === SUPABASE_ORIGIN) {
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/reserve_cart') {
+        const payload = request.postDataJSON();
+        if (!reservationExpiresAt) reservationExpiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reservation_token: payload.p_reservation_token, expires_at: reservationExpiresAt }) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/release_cart_reservation') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: 'true' });
+        return;
+      }
       if (request.method() === 'GET' && url.pathname === '/rest/v1/products') {
         await route.fulfill({
           status: 200,
@@ -116,6 +127,59 @@ test.beforeEach(async ({ page }) => {
   page.sideEffects = await installSafeNetworkMocks(page);
 });
 
+test('reserva el carrito durante un máximo de 20 minutos y muestra el contador', async ({ page }) => {
+  await page.goto('/?categoria=all');
+  await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await expect(page.locator('#cartReservationCountdown')).toContainText('Reserva activa');
+  const reservation = await page.evaluate(() => JSON.parse(sessionStorage.getItem('ramirox-market-cart-reservation-v1') || 'null'));
+  expect(reservation).not.toBeNull();
+  expect(reservation.token).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(reservation.expiresAt).toBeGreaterThan(Date.now());
+  expect(reservation.expiresAt).toBeLessThanOrEqual(Date.now() + 20 * 60 * 1000 + 5000);
+  expect(page.sideEffects).toEqual([]);
+});
+
+test('checkout sigue funcionando durante el despliegue previo a la migración de reservas', async ({ page }) => {
+  let legacyOrderPayload = null;
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/reserve_cart', async (route) => {
+    await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({
+      code: 'PGRST202',
+      message: 'Could not find the function public.reserve_cart(p_items, p_reservation_token) in the schema cache'
+    }) });
+  });
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/create_order', async (route) => {
+    legacyOrderPayload = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      order_id: 'abababab-abab-4bab-8bab-abababababab',
+      order_code: 'E2E-LEGACY-CHECKOUT', total_cents: 2800, count: 1, currency: 'USD'
+    }) });
+  });
+  await page.addInitScript(() => {
+    window.__testWhatsAppUrl = null;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith('https://wa.me/')) { window.__testWhatsAppUrl = this.href; return; }
+    };
+  });
+  await page.goto('/?categoria=all');
+  await page.locator('.product-card[data-id="' + PRODUCT_ID + '"] .btn-add-quick').click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await page.locator('#clientName').fill('Cliente E2E');
+  await page.locator('#clientPhone').fill('5355555555');
+  await page.locator('#deliveryMethod').selectOption('domicilio');
+  await page.locator('#clientMunicipality').fill('Playa');
+  await page.locator('#clientAddress').fill('Calle 23, número 12');
+  await page.locator('#clientReference').fill('Frente al parque');
+  await page.locator('#clientTimeRange').selectOption('Tarde (15:00 — 19:00)');
+  await page.locator('#checkoutBtn').click();
+  await expect.poll(() => legacyOrderPayload).not.toBeNull();
+  await expect.poll(() => page.evaluate(() => window.__testWhatsAppUrl)).not.toBeNull();
+  expect(legacyOrderPayload.p_client_name).toBe('Cliente E2E');
+  expect(legacyOrderPayload.p_items).toHaveLength(1);
+  expect(legacyOrderPayload).not.toHaveProperty('p_reservation_token');
+  expect(page.sideEffects).toEqual([]);
+});
+
 test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/RamiroX Market/i);
@@ -133,9 +197,12 @@ test('muestra catálogo, categorías y metadatos accesibles', async ({ page }) =
 });
 
 test('reservados y vendidos se muestran sin permitir compra',async({page})=>{
- await page.route(`${SUPABASE_ORIGIN}/rest/v1/products*`,async route=>{const rows=products.map(p=>({...p,sales_status:p.id==='22222222-2222-4222-8222-222222222222'?'reservado':(p.id==='33333333-3333-4333-8333-333333333333'?'vendido':'disponible')}));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rows)});});
+ await page.route(`${SUPABASE_ORIGIN}/rest/v1/products*`,async route=>{const rows=products.map(p=>{const sales_status=p.id==='22222222-2222-4222-8222-222222222222'?'reservado':(p.id==='33333333-3333-4333-8333-333333333333'?'vendido':'disponible');return {...p,sales_status,...(sales_status!=='disponible'?{inventory_policy:'unique_lot',stock:0,active:false}:{})};});await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rows)});});
  await page.goto('/?categoria=moda');const reserved=page.locator('.product-card[data-id="22222222-2222-4222-8222-222222222222"]');const sold=page.locator('.product-card[data-id="33333333-3333-4333-8333-333333333333"]');
- await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();expect(page.sideEffects).toEqual([]);
+ await expect(reserved).toHaveCount(1);await expect(page.locator('#reservedProductsSection')).toContainText('Productos reservados');await expect(reserved.locator('.stock-indicator')).toContainText('Reservado');await expect(reserved.locator('.btn-add-quick')).toBeDisabled();await expect(sold).toHaveCount(1);await expect(page.locator('#soldProductsSection')).toContainText('Productos vendidos');await expect(sold.locator('.stock-indicator')).toContainText('Vendido');await expect(sold.locator('.btn-add-quick')).toBeDisabled();
+  const sectionOrder = await page.locator('.sold-products-section').evaluateAll((sections) => sections.map((section) => section.id));
+  expect(sectionOrder).toEqual(['reservedProductsSection', 'soldProductsSection']);
+  expect(page.sideEffects).toEqual([]);
 });
 test('filtra productos por texto y categoría', async ({ page }) => {
   await page.goto('/');
@@ -172,6 +239,7 @@ test('añade un artículo, actualiza el total y abre el carrito', async ({ page 
   await expect(page.locator('#cartDrawerOverlay')).toHaveClass(/open/);
   await expect(page.locator('#cartItemsList')).toContainText('Auriculares de prueba');
   await expect(page.locator('#cartSubtotal')).toHaveText('$28 USD');
+  await expect(page.locator('#cartReservationCountdown')).toContainText('Reserva activa');
 
   await page.getByRole('button', { name: /añadir una unidad de Auriculares de prueba/i }).click();
   await expect(page.locator('.cart-count').first()).toHaveText('2');
@@ -194,7 +262,7 @@ test('checkout vacío muestra validaciones y nunca crea un pedido', async ({ pag
 
 test('checkout de mensajería usa el subtotal del servidor y no envía precios del navegador', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -203,7 +271,6 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
         order_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
         order_code: 'E2E-DELIVERY-001',
         total_cents: 39500,
-        commission_cents: 0,
         count: 1
       })
     });
@@ -241,6 +308,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
 
   expect(orderPayload.p_client_name).toBe('Cliente E2E');
   expect(orderPayload.p_delivery_method).toBe('domicilio');
+  expect(orderPayload.p_reservation_token).toMatch(/^[0-9a-f-]{36}$/i);
   expect(orderPayload.p_items).toHaveLength(1);
   expect(orderPayload.p_items[0]).toMatchObject({ product_id: PRODUCT_ID, quantity: 1 });
   expect(orderPayload.p_items[0]).not.toHaveProperty('price_cents');
@@ -269,7 +337,7 @@ test('checkout de mensajería usa el subtotal del servidor y no envía precios d
 
 test('mensajería queda pendiente de acuerdo y no bloquea por un importe no confirmado', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -278,7 +346,6 @@ test('mensajería queda pendiente de acuerdo y no bloquea por un importe no conf
         order_id: '22222222-2222-4222-8222-222222222222',
         order_code: 'E2E-DELIVERY-ESTIMATE-001',
         total_cents: 39500,
-        commission_cents: 0,
         count: 1
       })
     });
@@ -349,7 +416,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
     });
   });
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -358,7 +425,6 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
         order_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
         order_code: 'E2E-PICKUP-001',
         total_cents: 2700,
-        commission_cents: 0,
         count: 1
       })
     });
@@ -403,7 +469,7 @@ test('checkout de recogida usa el subtotal del servidor y omite mensajería cuan
 
 test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválido', async ({ page }) => {
   let orderPayload = null;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -449,7 +515,7 @@ test('no abre WhatsApp ni vacía el carrito si la RPC devuelve un total inválid
 
 test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al registrar', async ({ page }) => {
   let orderAttempted = false;
-  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order`, async (route) => {
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
     orderAttempted = true;
     await route.abort('failed');
   });

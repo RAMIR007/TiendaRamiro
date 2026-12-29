@@ -12,7 +12,7 @@ const requiredFiles = [
   'index.html', 'admin.html', 'reset-password.html', 'robots.txt', 'sitemap.xml',
   '_headers', 'css/store.css', 'css/admin.css', 'js/config.js', 'js/utils.js',
   'js/supabase-config.js', 'js/supabase.js', 'js/data.js', 'js/cart.js',
-  'js/store.js', 'js/admin.js', 'js/reset-password.js',
+  'js/store.js', 'js/admin.js', 'js/commerce-enhancements.js', 'js/reset-password.js',
   'img/placeholder-800.webp', 'img/placeholder-400.webp', 'img/products/p1-1-800.webp'
 ];
 

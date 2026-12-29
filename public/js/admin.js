@@ -375,12 +375,23 @@ function renderReports() {
     return;
   }
 
-  const totals = { USD: { total: 0, commission: 0 }, CUP: { total: 0, commission: 0 } };
+  const totals = {
+    USD: { total: 0, commission: 0, cost: 0, profit: 0 },
+    CUP: { total: 0, commission: 0, cost: 0, profit: 0 }
+  };
   const itemCount = orders.reduce((sum, order) => sum + order.items.reduce((acc, item) => acc + item.quantity, 0), 0);
+  const costsComplete = orders.every((order) => order.items.every((item) => item.costVisible === true));
   orders.forEach((order) => {
     const currency = normalizeCurrency(order.currency);
     totals[currency].total += order.totalCents;
     totals[currency].commission += order.commissionCents;
+    order.items.forEach((item) => {
+      if (item.costVisible !== true) return;
+      const revenue = item.unitPriceCents * item.quantity;
+      const cost = item.costCents * item.quantity;
+      totals[currency].cost += cost;
+      totals[currency].profit += revenue - cost - (item.commissionCents || 0);
+    });
   });
   const tandems = [
     ['Facturación USD', formatCents(totals.USD.total, 'USD')],
@@ -390,6 +401,14 @@ function renderReports() {
     ['Comisiones USD', formatCents(totals.USD.commission, 'USD')],
     ['Comisiones CUP', formatCents(totals.CUP.commission, 'CUP')]
   ];
+  if (costsComplete) {
+    tandems.push(
+      ['Costos USD', formatCents(totals.USD.cost, 'USD')],
+      ['Costos CUP', formatCents(totals.CUP.cost, 'CUP')],
+      ['Ganancia estimada USD', formatCents(totals.USD.profit, 'USD')],
+      ['Ganancia estimada CUP', formatCents(totals.CUP.profit, 'CUP')]
+    );
+  }
   kpis.innerHTML = tandems.map(([label, value]) => `
     <div class="reports-kpi"><span class="reports-kpi-label">${label}</span><strong class="reports-kpi-value">${value}</strong></div>
   `).join('');
@@ -2337,6 +2356,7 @@ function renderOrdersHistory() {
         <span>
           ${item.quantity}x ${escapeHtml(item.name)}${item.variant ? ` (${escapeHtml(item.variant)})` : ''}
           ${item.discountPercent > 0 ? `<small class="table-muted">Antes: ${escapeHtml(formatCents(item.listUnitPriceCents * item.quantity, order.currency))} · Rebaja: -${escapeHtml(item.discountPercent)}%</small>` : ''}
+          ${item.costAccessGranted ? (item.costVisible === true ? `<small class="table-muted">Costo: ${escapeHtml(formatCents(item.costCents * item.quantity, order.currency))} · Ganancia estimada: ${escapeHtml(formatCents((item.unitPriceCents * item.quantity) - (item.costCents * item.quantity) - (item.commissionCents || 0), order.currency))}</small>` : `<small class="table-muted">Costo no registrado · Ganancia pendiente de cálculo</small>`) : ''}
         </span>
         <span>${escapeHtml(formatCents(item.unitPriceCents * item.quantity, order.currency))}</span>
       </li>

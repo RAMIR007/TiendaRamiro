@@ -125,6 +125,8 @@ function createMock(mockOptions = {}) {
     requests: [],
     unhandledRequests: [],
     lastOrderPayload: null,
+    reservationToken: null,
+    reservationExpiresAt: null,
     lastOrderPatch: null,
     orderResponseOverride: null,
     productCosts: [],
@@ -253,6 +255,45 @@ function createMock(mockOptions = {}) {
       return respond([clone(state.storeSettings)]);
     }
 
+    if (route === '/rest/v1/rpc/get_my_commerce_access' && method === 'POST') {
+      const isOwner = userId === USERS['admin@test.com'].id;
+      return respond({ is_owner: isOwner, can_view_financials: isOwner, can_view_statistics: isOwner });
+    }
+
+    if (route === '/rest/v1/rpc/get_admin_financial_permissions' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/set_admin_financial_permission' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond(true) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/get_order_item_costs' && method === 'POST') {
+      return userId === USERS['admin@test.com'].id ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/get_order_item_commissions' && method === 'POST') {
+      return [USERS['admin@test.com'].id, USERS['ventas@test.com'].id].includes(userId)
+        ? respond([]) : respond({ message: 'permission denied' }, 403);
+    }
+
+    if (route === '/rest/v1/rpc/reserve_cart' && method === 'POST') {
+      const tokenValue = body.p_reservation_token;
+      if (!state.reservationToken || state.reservationToken !== tokenValue) {
+        state.reservationToken = tokenValue;
+        state.reservationExpiresAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
+      }
+      return respond({ reservation_token: tokenValue, expires_at: state.reservationExpiresAt });
+    }
+
+    if (route === '/rest/v1/rpc/release_cart_reservation' && method === 'POST') {
+      if (state.reservationToken === body.p_reservation_token) {
+        state.reservationToken = null;
+        state.reservationExpiresAt = null;
+      }
+      return respond(true);
+    }
+
     if (route === '/rest/v1/categories' && method === 'GET') {
       const activeOnly = url.searchParams.get('active') === 'eq.true';
       return respond(state.categories.filter((category) => !activeOnly || category.active));
@@ -361,7 +402,7 @@ function createMock(mockOptions = {}) {
       return respond(null, 204);
     }
 
-    if (route === '/rest/v1/rpc/create_order' && method === 'POST') {
+    if (route === '/rest/v1/rpc/create_order_reserved' && method === 'POST') {
       state.lastOrderPayload = body;
 
       const totalCents = body.p_items.reduce((sum, item) => {
@@ -374,8 +415,7 @@ function createMock(mockOptions = {}) {
         order_id: randomUUID(),
         order_code: 'RX-TEST-0001',
         total_cents: totalCents,
-        commission_cents: 0,
-        count
+          count
       });
     }
 
@@ -715,7 +755,7 @@ async function login(win, doc, email, password) {
     await tick(260);
 
     const payload = storeMock.state.lastOrderPayload;
-    assert.ok(payload, 'no se llamó a create_order');
+    assert.ok(payload, 'no se llamó a create_order_reserved');
     assert.strictEqual(payload.p_client_name, 'María López');
     assert.strictEqual(payload.p_client_phone, '5358382989');
     assert.strictEqual(payload.p_delivery_method, 'domicilio');
@@ -726,8 +766,10 @@ async function login(win, doc, email, password) {
     assert.strictEqual(payload.p_items[1].variant, 'M');
     assert.deepStrictEqual(Object.keys(payload).sort(), [
       'p_client_address', 'p_client_name', 'p_client_notes', 'p_client_phone',
-      'p_delivery_method', 'p_items', 'p_seller_code'
+      'p_client_email', 'p_delivery_method', 'p_items', 'p_reservation_token', 'p_seller_code'
     ].sort());
+    assert.strictEqual(payload.p_client_email, null);
+    assert.match(payload.p_reservation_token, /^[0-9a-f-]{36}$/i);
     assert.deepStrictEqual(Object.keys(payload.p_items[0]).sort(), [
       'product_id', 'quantity', 'variant'
     ].sort());

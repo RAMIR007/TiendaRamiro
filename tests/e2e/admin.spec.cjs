@@ -35,10 +35,15 @@ const product = {
   product_locations: []
 };
 
-async function installAdminMocks(page, role = 'admin') {
+async function installAdminMocks(page, role = 'admin', accessOverride = null, withOrder = false) {
   const blockedWrites = [];
   let allowPickup = false;
   let productSalesStatus = 'disponible';
+  let financialPermission = false;
+  let e2eOrderStatus = 'pendiente';
+  const access = accessOverride || (role === 'admin'
+    ? { is_owner: true, can_view_financials: true, can_view_statistics: true }
+    : { is_owner: false, can_view_financials: false, can_view_statistics: false });
 
   await page.addInitScript((userId) => {
     sessionStorage.setItem('rx_sb_session', JSON.stringify({
@@ -54,6 +59,28 @@ async function installAdminMocks(page, role = 'admin') {
     const url = new URL(request.url());
 
     if (url.origin === SUPABASE_ORIGIN) {
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/get_my_commerce_access') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(access) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/get_admin_financial_permissions') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(role === 'admin' && access.is_owner ? [{ user_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', name: 'Administrador auxiliar', can_view_financials: financialPermission }] : []) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/set_admin_financial_permission') {
+        if (role !== 'admin' || !access.is_owner) { blockedWrites.push({ method: request.method(), path: url.pathname }); await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'permission denied' }) }); return; }
+        financialPermission = request.postDataJSON().p_can_view_financials === true;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(financialPermission) });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/get_order_item_costs') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
+      if (request.method() === 'POST' && url.pathname === '/rest/v1/rpc/get_order_item_commissions') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        return;
+      }
       if (request.method() === 'GET' && url.pathname === '/auth/v1/user') {
         await route.fulfill({
           status: 200,
@@ -121,7 +148,7 @@ async function installAdminMocks(page, role = 'admin') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify([{...product,sales_status:productSalesStatus}])
+          body: JSON.stringify([{...product,product_costs:access.can_view_financials ? product.product_costs : [],sales_status:productSalesStatus}])
         });
         return;
       }
@@ -133,7 +160,43 @@ async function installAdminMocks(page, role = 'admin') {
       }
 
       if (request.method() === 'GET' && url.pathname === '/rest/v1/orders') {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+        const rows = withOrder ? [{
+          id: 'abababab-abab-4bab-8bab-abababababab',
+          created_at: '2026-12-29T12:00:00.000Z',
+          status: e2eOrderStatus,
+          client_name: 'Cliente de prueba',
+          client_phone: '53512345678',
+          client_address: 'La Habana, Cuba',
+          client_notes: 'Entrega coordinada',
+          total_cents: 12000,
+          order_code: 'RX-E2E-001',
+          delivery_method: 'domicilio',
+          payment_method: 'efectivo',
+          seller_id: ADMIN_ID,
+          seller_code: 'ADMINTEST',
+          currency: 'USD',
+          seller: { name: 'Administrador de prueba', referral_code: 'ADMINTEST' },
+          order_items: [{
+            id: 9001, order_id: 'abababab-abab-4bab-8bab-abababababab',
+            product_id: PRODUCT_ID, name: 'Producto de prueba del panel',
+            variant: null, unit_price_cents: 12000, quantity: 1,
+            list_unit_price_cents: 12000, discount_percent: 0, discount_cents: 0, currency: 'USD'
+          }]
+        }] : [];
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+        return;
+      }
+
+      if (request.method() === 'PATCH' && url.pathname === '/rest/v1/orders') {
+        const body = request.postDataJSON();
+        if (url.searchParams.get('id') !== 'eq.abababab-abab-4bab-8bab-abababababab'
+          || Object.keys(body).length !== 1 || !['pendiente', 'contactado', 'entregado', 'cancelado'].includes(body.status)) {
+          blockedWrites.push({ method: request.method(), path: url.pathname });
+          await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'permission denied' }) });
+          return;
+        }
+        e2eOrderStatus = body.status;
+        await route.fulfill({ status: 204, body: '' });
         return;
       }
 
@@ -331,6 +394,72 @@ test('el formulario explica todos los campos obligatorios que faltan antes de gu
 });
 
 
+test('el administrador ve los pedidos y puede actualizar su estado desde el panel', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  const orderCard = page.locator('#ordersListContainer .order-card');
+  await expect(orderCard).toContainText('RX-E2E-001');
+  await expect(orderCard).toContainText('Cliente de prueba');
+  const status = page.locator('[data-order-status="abababab-abab-4bab-8bab-abababababab"]');
+  await expect(status).toHaveValue('pendiente');
+  await status.selectOption('contactado');
+  await expect(status).toHaveValue('contactado');
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('el vendedor conserva acceso a sus pedidos si el RPC de comisiones aún no existe', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'staff', null, true);
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_commissions', async (route) => {
+    await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({
+      code: 'PGRST202',
+      message: 'Could not find the function public.get_order_item_commissions(p_order_ids) in the schema cache'
+    }) });
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  await expect(page.locator('#ordersListContainer .order-card')).toContainText('RX-E2E-001');
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('el panel no calcula ganancias cuando falta el costo histórico de un artículo', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  const summary = page.locator('#ordersListContainer .order-card .order-financial-summary');
+  await expect(summary).toContainText('Costos incompletos');
+  await expect(summary).toContainText('Pendiente de costos históricos');
+  expect(blockedWrites).toEqual([]);
+});
+
+test('el administrador ve costos, comisiones y ganancia cuando el costo está registrado', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', null, true);
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_commissions', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{
+      order_id: 'abababab-abab-4bab-8bab-abababababab', order_item_id: 9001,
+      commission_cents: 600, commission_type: 'percent', commission_percent: 5, commission_fixed_cents: 0
+    }]) });
+  });
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_costs', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{
+      order_id: 'abababab-abab-4bab-8bab-abababababab', order_item_id: 9001, cost_cents: 5000, cost_recorded: true
+    }]) });
+  });
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  const summary = page.locator('#ordersListContainer .order-card .order-financial-summary');
+  await expect(summary).toContainText('$50');
+  await expect(summary).toContainText('$6');
+  await expect(summary).toContainText('$64');
+  expect(blockedWrites).toEqual([]);
+});
+
 test('administrador cambia el estado comercial del catálogo compartido',async({page})=>{
  const blockedWrites=await installAdminMocks(page,'admin');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
  await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
@@ -340,4 +469,56 @@ test('vendedor autorizado cambia el estado comercial del catálogo compartido',a
  const blockedWrites=await installAdminMocks(page,'staff');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
  await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
  await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('disponible');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('disponible');expect(blockedWrites).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+test('solo el administrador general puede habilitar acceso financiero a otro administrador', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin');
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnSettings').click();
+  await expect(page.locator('#adminFinancialAccessPanel')).toBeVisible();
+  const permission = page.locator('[data-financial-user="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"]');
+  await expect(permission).not.toBeChecked();
+  await permission.check();
+  await expect(permission).toBeChecked();
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('administrador adicional sin permiso financiero no ve costos, ganancias ni estadísticas', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', {
+    is_owner: false, can_view_financials: false, can_view_statistics: false
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await expect(page.locator('.admin-overview')).toBeHidden();
+  await expect(page.locator('#tabBtnReports')).toBeHidden();
+  await page.locator('[data-action="create-product"]').click();
+  await page.locator('#productAdvancedOptions summary').click();
+  const costSection = page.locator('#pCost').locator('xpath=ancestor::div[contains(@class,"form-section")]');
+  await expect(costSection).toBeHidden();
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+
+test('administrador adicional autorizado puede consultar costos pero no modificarlos ni ver estadísticas', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'admin', {
+    is_owner: false, can_view_financials: true, can_view_statistics: false
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await page.locator('[data-action="create-product"]').click();
+  await page.locator('#productAdvancedOptions summary').click();
+  const costSection = page.locator('#pCost').locator('xpath=ancestor::div[contains(@class,"form-section")]');
+  await expect(costSection).toBeVisible();
+  await expect(page.locator('#pCost')).toBeDisabled();
+  await expect(page.locator('.admin-overview')).toBeHidden();
+  await expect(page.locator('#tabBtnReports')).toBeHidden();
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
 });

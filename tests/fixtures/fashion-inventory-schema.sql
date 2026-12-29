@@ -28,13 +28,22 @@ grant select on public.products to anon, authenticated;
 
 create table public.profiles (
   id uuid primary key default gen_random_uuid(),
+  name text not null default '',
   referral_code text,
   role text not null default 'pending'
 );
 
+insert into public.profiles(id,name,referral_code,role) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ramiroxavier07','OWNERTEST','admin'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','admin-test','ADMINTEST','admin'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','seller-test','SELLERTEST','staff');
+insert into public.profiles(id,name,referral_code,role) values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','customer-test',null,'customer');
+
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
   order_code text not null default ('TEST-' || gen_random_uuid()::text),
+  status text not null default 'pendiente',
   client_name text not null,
   client_phone text not null,
   client_address text not null,
@@ -45,7 +54,8 @@ create table public.orders (
   seller_code text,
   total_cents integer not null default 0,
   commission_cents integer not null default 0,
-  customer_email text
+  customer_email text,
+  customer_id uuid
 );
 
 create table public.product_costs (
@@ -79,11 +89,31 @@ create table public.audit_logs (
   action text not null
 );
 
-create function private.is_admin()
-returns boolean language sql stable as $function$ select current_user = 'postgres' $function$;
+create or replace function private.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $function$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin'
+  );
+$function$;
 
-create function private.is_staff()
-returns boolean language sql stable as $function$ select false $function$;
+create or replace function private.is_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $function$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role in ('admin', 'staff')
+  );
+$function$;
 
 grant usage on schema private to anon, authenticated;
 grant execute on all functions in schema private to anon, authenticated;
