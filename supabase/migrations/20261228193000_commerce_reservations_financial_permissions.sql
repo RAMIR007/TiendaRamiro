@@ -174,7 +174,7 @@ grant execute on function public.set_admin_financial_permission(uuid, boolean) t
 
 alter table public.orders add column if not exists inventory_restored_at timestamptz;
 alter table public.order_items add column if not exists variant_id uuid references public.product_variants(id) on delete set null;
-alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
+alter table public.order_items add column if not exists inventory_deducted boolean not null default false;
 alter table public.order_items add column if not exists cost_recorded boolean not null default false;
 comment on column public.order_items.cost_recorded is 'True when a product cost existed at order creation; false means historical cost was not captured and profit must not be inferred.';
 
