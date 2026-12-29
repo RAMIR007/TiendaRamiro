@@ -31,7 +31,7 @@ function isFashionProductForPromotion(product) {
   try {
     const bytes = Uint8Array.from(atob(marker[1]), (character) => character.charCodeAt(0));
     const metadata = JSON.parse(new TextDecoder().decode(bytes));
-    const fashionType = String(metadata?.fashionType || "").normalize("NFKC").trim();
+    const fashionType = String(metadata?.fashionType || "").normalize("NFKC").replace(/\s+/g, " ").trim();
     return /^[\p{L}\p{N}][\p{L}\p{N} -]{1,39}$/u.test(fashionType)
       && ["Nuevo con etiquetas", "Nuevo", "Como nuevo"].includes(metadata?.condition)
       && (metadata?.brand === null || typeof metadata?.brand === "string");
