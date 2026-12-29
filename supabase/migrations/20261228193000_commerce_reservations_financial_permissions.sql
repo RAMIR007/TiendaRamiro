@@ -185,8 +185,7 @@ grant select (
 revoke select on table public.order_items from public, anon, authenticated;
 grant select (
   id, order_id, product_id, name, variant, unit_price_cents, quantity,
-  list_unit_price_cents, discount_percent, discount_cents, currency,
-  variant_id, inventory_deducted
+  list_unit_price_cents, discount_percent, discount_cents, currency
 ) on table public.order_items to authenticated;
 
 create or replace function public.get_order_item_commissions(p_order_ids uuid[])
