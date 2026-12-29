@@ -224,6 +224,7 @@ begin
     from public.order_items oi
     join public.orders o on o.id = oi.order_id
     where oi.order_id = any(p_order_ids)
+      and o.status <> 'cancelado'
       and (private.is_admin() or o.seller_id = auth.uid());
 end;
 $function$;
