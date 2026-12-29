@@ -168,14 +168,64 @@ $function$;
 revoke all on function public.set_admin_financial_permission(uuid, boolean) from public, anon;
 grant execute on function public.set_admin_financial_permission(uuid, boolean) to authenticated;
 
--- Los costos históricos de las líneas de pedido no se exponen por REST a
--- vendedores. Se consultan mediante una RPC que valida el permiso financiero.
+-- Las columnas económicas y los identificadores privados de clientes no se
+-- exponen por REST. Los datos de comisión y costo se entregan mediante RPC
+-- con validación de rol y pertenencia del pedido.
+revoke select on table public.orders from public, anon, authenticated;
+grant select (
+  id, created_at, status, client_name, client_phone, client_address, client_notes,
+  total_cents, source, seller_id, seller_code, order_code, delivery_method,
+  payment_method, currency
+) on table public.orders to authenticated;
+
 revoke select on table public.order_items from public, anon, authenticated;
 grant select (
   id, order_id, product_id, name, variant, unit_price_cents, quantity,
-  commission_type, commission_percent, commission_fixed_cents, commission_cents,
-  supplier, list_unit_price_cents, discount_percent, discount_cents, currency
+  list_unit_price_cents, discount_percent, discount_cents, currency,
+  variant_id, inventory_deducted
 ) on table public.order_items to authenticated;
+
+create or replace function public.get_order_item_commissions(p_order_ids uuid[])
+returns table(
+  order_id uuid,
+  order_item_id bigint,
+  commission_cents integer,
+  commission_type text,
+  commission_percent numeric,
+  commission_fixed_cents integer
+)
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $function$
+begin
+  if auth.uid() is null then
+    raise exception 'Se requiere una sesión autenticada';
+  end if;
+  if private.is_admin() then
+    if not private.can_view_financials() then
+      return;
+    end if;
+  elsif not private.is_staff() then
+    raise exception 'Solo el vendedor del pedido o un administrador autorizado puede consultar comisiones';
+  end if;
+  if p_order_ids is null or cardinality(p_order_ids) = 0 then
+    return;
+  end if;
+  if cardinality(p_order_ids) > 1000 then
+    raise exception 'Demasiados pedidos para una sola consulta';
+  end if;
+  return query
+    select oi.order_id, oi.id, oi.commission_cents, oi.commission_type,
+      oi.commission_percent, oi.commission_fixed_cents
+    from public.order_items oi
+    join public.orders o on o.id = oi.order_id
+    where oi.order_id = any(p_order_ids)
+      and (private.is_admin() or o.seller_id = auth.uid());
+end;
+$function$;
+revoke all on function public.get_order_item_commissions(uuid[]) from public, anon;
+grant execute on function public.get_order_item_commissions(uuid[]) to authenticated;
 
 create or replace function public.get_order_item_costs(p_order_ids uuid[])
 returns table(order_id uuid, order_item_id bigint, cost_cents integer)
