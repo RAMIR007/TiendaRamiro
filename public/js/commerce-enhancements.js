@@ -12,6 +12,7 @@
   let cartMutationVersion = 0;
   let confirmedCartSnapshot = null;
   let reservationExpiryPromise = null;
+  let reservationRpcAvailable = null;
   let commerceAccess = { is_owner: false, can_view_financials: false, can_view_statistics: false };
   let commerceAccessPromise = null;
 
@@ -22,6 +23,7 @@
   const baseFetchProductsFromApi = window.fetchProductsFromApi;
   const baseRenderCatalog = window.renderCatalog;
   const baseGetCachedProducts = window.getCachedProducts;
+  const baseCreateOrderInApi = window.createOrderInApi;
   const baseCreateProductInApi = window.createProductInApi;
   const baseUpdateProductInApi = window.updateProductInApi;
   const baseOpenCreateModal = window.openCreateModal;
@@ -93,6 +95,14 @@
     });
   }
 
+  function isMissingPublicRpc(error, rpcName) {
+    const payload = error && error.payload && typeof error.payload === 'object' ? error.payload : {};
+    const code = String(payload.code || '').toUpperCase();
+    const details = [error && error.message, payload.message, payload.details, payload.hint]
+      .filter(Boolean).join(' ').toLowerCase();
+    return code === 'PGRST202' && details.includes(String(rpcName || '').toLowerCase());
+  }
+
   async function releaseReservation(token) {
     if (!token) return;
     try {
@@ -123,10 +133,21 @@
     }
 
     const token = reservationToken || makeUuid();
-    const result = await callPublicRpc('reserve_cart', {
-      p_reservation_token: token,
-      p_items: cartReservationPayload(requestedCart)
-    });
+    let result;
+    try {
+      result = await callPublicRpc('reserve_cart', {
+        p_reservation_token: token,
+        p_items: cartReservationPayload(requestedCart)
+      });
+      reservationRpcAvailable = true;
+    } catch (error) {
+      if (!isMissingPublicRpc(error, 'reserve_cart')) throw error;
+      // Durante el despliegue escalonado, la versión nueva puede llegar antes
+      // que la migración. Conserva el carrito y usa create_order() compatible.
+      reservationRpcAvailable = false;
+      clearReservationState();
+      return { cart: requestedCart, legacy: true };
+    }
     const expiry = result && Date.parse(result.expires_at);
     if (!Number.isFinite(expiry) || expiry <= Date.now()) {
       throw new Error('El servidor no confirmó una reserva vigente. Inténtalo de nuevo.');
@@ -215,7 +236,7 @@
           confirmedCartSnapshot = result.cart.map((item) => ({ ...item }));
         }
         if (version === cartMutationVersion && typeof showToast === 'function' && cart.length) {
-          showToast('Reserva confirmada durante 20 minutos.');
+          showToast(result && result.legacy ? 'Carrito actualizado.' : 'Reserva confirmada durante 20 minutos.');
         }
       })
       .catch((error) => {
@@ -310,6 +331,9 @@
   // El checkout solo puede crear pedidos con una reserva de servidor vigente.
   window.createOrderInApi = async function (order) {
     await reservationQueue;
+    if (reservationRpcAvailable === false && typeof baseCreateOrderInApi === 'function') {
+      return baseCreateOrderInApi(order);
+    }
     if (!reservationToken || reservationExpiresAt <= Date.now()) {
       await expireCartReservation();
       throw new Error('La reserva venció. Vuelve a añadir los artículos para iniciar una nueva reserva de 20 minutos.');
@@ -792,12 +816,18 @@
       const canViewCommissions = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'staff')
         || commerceAccess.can_view_financials === true;
       if (canViewCommissions && orders.length) {
-        const commissions = await supabaseRequest('/rest/v1/rpc/get_order_item_commissions', {
-          method: 'POST',
-          token,
-          body: { p_order_ids: orders.map((order) => order.id) },
-          timeoutMs: 10000
-        });
+        let commissions = [];
+        try {
+          commissions = await supabaseRequest('/rest/v1/rpc/get_order_item_commissions', {
+            method: 'POST',
+            token,
+            body: { p_order_ids: orders.map((order) => order.id) },
+            timeoutMs: 10000
+          });
+        } catch (error) {
+          if (!isMissingPublicRpc(error, 'get_order_item_commissions')) throw error;
+          // La versión nueva puede convivir brevemente con el esquema anterior.
+        }
         const byId = new Map((Array.isArray(commissions) ? commissions : []).map((item) => [String(item.order_item_id), item]));
         orders.forEach((order) => {
           order.commissionCents = 0;
@@ -813,12 +843,18 @@
         });
       }
       if (commerceAccess.can_view_financials && orders.length) {
-        const costs = await supabaseRequest('/rest/v1/rpc/get_order_item_costs', {
-          method: 'POST',
-          token,
-          body: { p_order_ids: orders.map((order) => order.id) },
-          timeoutMs: 10000
-        });
+        let costs = [];
+        try {
+          costs = await supabaseRequest('/rest/v1/rpc/get_order_item_costs', {
+            method: 'POST',
+            token,
+            body: { p_order_ids: orders.map((order) => order.id) },
+            timeoutMs: 10000
+          });
+        } catch (error) {
+          if (!isMissingPublicRpc(error, 'get_order_item_costs')) throw error;
+          // La ausencia temporal del RPC no debe ocultar el historial de pedidos.
+        }
         const byId = new Map((Array.isArray(costs) ? costs : []).map((item) => [String(item.order_item_id), {
           costCents: Number(item.cost_cents) || 0,
           costRecorded: item.cost_recorded === true
