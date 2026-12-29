@@ -411,6 +411,23 @@ test('el administrador ve los pedidos y puede actualizar su estado desde el pane
   expect(errors).toEqual([]);
 });
 
+test('el vendedor conserva acceso a sus pedidos si el RPC de comisiones aún no existe', async ({ page }) => {
+  const blockedWrites = await installAdminMocks(page, 'staff', null, true);
+  await page.route(SUPABASE_ORIGIN + '/rest/v1/rpc/get_order_item_commissions', async (route) => {
+    await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({
+      code: 'PGRST202',
+      message: 'Could not find the function public.get_order_item_commissions(p_order_ids) in the schema cache'
+    }) });
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/admin.html');
+  await page.locator('#tabBtnOrders').click();
+  await expect(page.locator('#ordersListContainer .order-card')).toContainText('RX-E2E-001');
+  expect(blockedWrites).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('administrador cambia el estado comercial del catálogo compartido',async({page})=>{
  const blockedWrites=await installAdminMocks(page,'admin');const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/admin.html');
  await page.locator(`[data-sales-status="${PRODUCT_ID}"]`).selectOption('reservado');await expect(page.locator(`[data-sales-status="${PRODUCT_ID}"]`)).toHaveValue('reservado');
