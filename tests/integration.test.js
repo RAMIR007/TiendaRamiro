@@ -273,7 +273,7 @@ function createMock(mockOptions = {}) {
     }
 
     if (route === '/rest/v1/rpc/get_order_item_commissions' && method === 'POST') {
-      return [USERS['admin@test.com'].id, USERS['seller@test.com'].id].includes(userId)
+      return [USERS['admin@test.com'].id, USERS['ventas@test.com'].id].includes(userId)
         ? respond([]) : respond({ message: 'permission denied' }, 403);
     }
 
