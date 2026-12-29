@@ -551,7 +551,7 @@ async function fetchProductsFromApi(options = {}) {
   return (Array.isArray(rows) ? rows : [])
     .map((row) => mapProductRow(row, includeCosts))
     .filter((product) => product && (includeInactive
-      || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0)));
+      || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0 && !product.supplierAvailable)));
 }
 
 function productToCostRow(productId, product) {
