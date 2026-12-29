@@ -20,6 +20,8 @@
   const baseGetCachedProducts = window.getCachedProducts;
   const baseCreateProductInApi = window.createProductInApi;
   const baseUpdateProductInApi = window.updateProductInApi;
+  const baseOpenCreateModal = window.openCreateModal;
+  const baseOpenEditModal = window.openEditModal;
   const baseRenderAdminTable = window.renderAdminTable;
   const baseRenderOrdersHistory = window.renderOrdersHistory;
   const baseRenderAdminOverview = window.renderAdminOverview;
@@ -458,6 +460,22 @@
     renderAdminFinancialAccessPanel();
   }
 
+  if (typeof baseOpenCreateModal === 'function') {
+    window.openCreateModal = function () {
+      const result = baseOpenCreateModal.apply(this, arguments);
+      loadCommerceAccess(true).then(applyCommerceVisibility);
+      return result;
+    };
+  }
+
+  if (typeof baseOpenEditModal === 'function') {
+    window.openEditModal = function () {
+      const result = baseOpenEditModal.apply(this, arguments);
+      loadCommerceAccess(true).then(applyCommerceVisibility);
+      return result;
+    };
+  }
+
   async function renderAdminFinancialAccessPanel() {
     const settings = document.getElementById('tabContentSettings');
     if (!settings) return;
@@ -514,14 +532,6 @@
       checkbox.disabled = false;
     }
   }
-
-  // Revalida el permiso al abrir un editor, evitando que el estado inicial
-  // de la interfaz o una sesión recién restaurada deje los costos ocultos.
-  document.addEventListener('click', (event) => {
-    const editor = event.target.closest('[data-action="create-product"], [data-action="edit-product"]');
-    if (!editor || typeof currentUser === 'undefined' || !currentUser || currentUser.role !== 'admin') return;
-    loadCommerceAccess(true).then(applyCommerceVisibility);
-  }, true);
 
   document.addEventListener('change', (event) => {
     const checkbox = event.target.closest('[data-financial-user]');
