@@ -173,6 +173,33 @@ alter table public.order_items add column if not exists variant_id uuid referenc
 alter table public.order_items add column if not exists inventory_deducted boolean not null default true;
 alter table public.order_items add column if not exists cost_recorded boolean not null default false;
 
+-- La lectura del historial del cliente no requiere exponer su customer_id
+-- como columna consultable en la API.
+create or replace function private.customer_owns_order(p_order_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $function$
+  select exists (
+    select 1 from public.orders o
+    where o.id = p_order_id and o.customer_id = auth.uid()
+  );
+$function$;
+revoke all on function private.customer_owns_order(uuid) from public, anon;
+grant execute on function private.customer_owns_order(uuid) to authenticated;
+
+drop policy if exists orders_customer_read_own on public.orders;
+create policy orders_customer_read_own
+  on public.orders for select to authenticated
+  using (private.customer_owns_order(id));
+
+drop policy if exists order_items_customer_read_own on public.order_items;
+create policy order_items_customer_read_own
+  on public.order_items for select to authenticated
+  using (private.customer_owns_order(order_id));
+
 -- Las columnas económicas y los identificadores privados de clientes no se
 -- exponen por REST. Los datos de comisión y costo se entregan mediante RPC
 -- con validación de rol y pertenencia del pedido.
