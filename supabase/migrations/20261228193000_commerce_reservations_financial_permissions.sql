@@ -1034,7 +1034,15 @@ begin
   -- El stock ya quedó descontado dentro de private.create_order. La reserva
   -- temporal se consume y el pedido conserva inventario mientras se entrega.
   delete from private.cart_reservations where id = p_reservation_token;
-  return v_result;
+  -- El cliente recibe el resumen comercial, nunca la comisión del vendedor.
+  return jsonb_build_object(
+    'order_id', v_result -> 'order_id',
+    'order_code', v_result -> 'order_code',
+    'total_cents', v_result -> 'total_cents',
+    'discount_cents', v_result -> 'discount_cents',
+    'count', v_result -> 'count',
+    'currency', v_result -> 'currency'
+  );
 end;
 $function$;
 revoke all on function public.create_order_reserved(text, text, text, text, text, text, jsonb, uuid, text) from public;
