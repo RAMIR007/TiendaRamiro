@@ -67,10 +67,14 @@ begin
     if position('reservad' in lower(sqlerrm))=0 and position('unidades libres' in lower(sqlerrm))=0 then raise exception 'Error inesperado al bloquear reserva concurrente: %',sqlerrm; end if;
   end;
 
+  perform set_config('request.jwt.claim.sub',v_customer::text,true);
   v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
     jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)),v_token,null);
   v_order_id := (v_result ->> 'order_id')::uuid;
-  update public.orders set customer_id=v_customer where id=v_order_id;
+  if (select customer_id from public.orders where id=v_order_id) is distinct from v_customer then
+    raise exception 'El pedido autenticado debe quedar asociado a su cliente para el historial privado';
+  end if;
+  perform set_config('request.jwt.claim.sub','',true);
   select stock,sales_status into v_stock,v_status from public.products where id=v_product;
   if v_stock <> 0 or v_status <> 'reservado' then raise exception 'El producto debe permanecer reservado mientras se coordina la entrega'; end if;
   if exists(select 1 from private.cart_reservations where id=v_token) then raise exception 'La reserva temporal no se consumió al crear el pedido'; end if;
