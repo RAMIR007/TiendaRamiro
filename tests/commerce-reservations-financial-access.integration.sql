@@ -145,6 +145,11 @@ begin
   if has_column_privilege('authenticated','public.order_items','cost_cents','SELECT') then raise exception 'Los vendedores no deben tener SELECT directo de cost_cents'; end if;
   if has_column_privilege('authenticated','public.order_items','commission_cents','SELECT') then raise exception 'Los clientes no deben tener SELECT directo de comisiones'; end if;
   if has_column_privilege('authenticated','public.orders','commission_cents','SELECT') then raise exception 'Las comisiones de pedido no deben exponerse por REST'; end if;
+  if has_column_privilege('authenticated','public.orders','customer_email','SELECT')
+     or has_column_privilege('authenticated','public.orders','customer_id','SELECT')
+     or has_column_privilege('authenticated','public.order_items','supplier','SELECT') then
+    raise exception 'El historial no debe exponer correo, ID de cliente ni proveedor interno';
+  end if;
   if not has_column_privilege('authenticated','public.orders','total_cents','SELECT')
      or not has_column_privilege('authenticated','public.order_items','unit_price_cents','SELECT') then
     raise exception 'Los precios generales deben seguir disponibles en el historial';
