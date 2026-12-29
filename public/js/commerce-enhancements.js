@@ -439,12 +439,12 @@
       costSection.querySelectorAll('input,select,textarea').forEach((field) => { field.disabled = hasFinancials && !isOwner; });
     }
 
-    document.querySelectorAll('#adminTableBody td[data-label="Proveedor"], #adminTableBody td[data-label="Costo"], #adminTableBody td[data-label="Margen"]').forEach((cell) => {
+    document.querySelectorAll('#adminTableBody td[data-label="Proveedor"], #adminTableBody td[data-label="Costo"], #adminTableBody td[data-label="Margen"], #adminTableBody td[data-label="Comisión"]').forEach((cell) => {
       cell.hidden = !hasFinancials;
     });
     document.querySelectorAll('table thead th').forEach((cell) => {
       const label = String(cell.textContent || '').trim().toLowerCase();
-      if (label === 'proveedor' || label === 'costo' || label === 'margen') cell.hidden = !hasFinancials;
+      if (label === 'proveedor' || label === 'costo' || label === 'margen' || label === 'comisión' || label === 'comision') cell.hidden = !hasFinancials;
     });
 
     const overview = document.querySelector('.admin-overview');
