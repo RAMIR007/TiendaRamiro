@@ -31,6 +31,7 @@ declare
   v_cost_count integer;
   v_commission_count integer;
   v_commission_total integer;
+  v_cost_recorded boolean;
 begin
   if not exists(select 1 from public.profiles where id=v_owner and is_owner=true) then raise exception 'No se asignó el administrador general sintético'; end if;
   if (select count(*) from public.store_promotions where id in (1,2)) <> 2 then raise exception 'Falta la promoción general o la de Moda'; end if;
@@ -163,8 +164,11 @@ begin
   end if;
 
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
-  select count(*) into v_cost_count from public.get_order_item_costs(array[v_order_id]);
-  if v_cost_count <> 1 then raise exception 'El administrador general debe consultar costos históricos'; end if;
+  select count(*),bool_and(cost_recorded) into v_cost_count,v_cost_recorded
+  from public.get_order_item_costs(array[v_order_id]);
+  if v_cost_count <> 1 or v_cost_recorded is distinct from true then
+    raise exception 'El administrador general debe consultar costos históricos registrados';
+  end if;
   select count(*),coalesce(sum(commission_cents),0) into v_commission_count,v_commission_total
   from public.get_order_item_commissions(array[v_order_id]);
   if v_commission_count <> 1 or v_commission_total <= 0 then raise exception 'El administrador general debe consultar comisiones históricas'; end if;
