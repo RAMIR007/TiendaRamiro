@@ -43,6 +43,8 @@ assert.match(storefront, /product\.salesStatus === 'reservado'/);
 assert.match(storefront, /get_order_item_costs/);
 assert.match(storefront, /get_order_item_commissions/);
 assert.match(storefront, /costVisible/);
+assert.match(storefront, /costsComplete/);
+assert.match(storefront, /Pendiente de costos históricos/);
 assert.match(admin, /Ganancia estimada/);
 assert.match(admin, /Costo no registrado/);
 assert.match(storefront, /Tu comisión:/);
