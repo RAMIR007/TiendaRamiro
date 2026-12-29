@@ -514,6 +514,14 @@
     }
   }
 
+  // Revalida el permiso al abrir un editor, evitando que el estado inicial
+  // de la interfaz o una sesión recién restaurada deje los costos ocultos.
+  document.addEventListener('click', (event) => {
+    const editor = event.target.closest('[data-action="create-product"], [data-action="edit-product"]');
+    if (!editor || typeof currentUser === 'undefined' || !currentUser || currentUser.role !== 'admin') return;
+    loadCommerceAccess(true).then(applyCommerceVisibility);
+  }, true);
+
   document.addEventListener('change', (event) => {
     const checkbox = event.target.closest('[data-financial-user]');
     if (!checkbox) return;
@@ -529,14 +537,36 @@
     window.fetchProductsFromApi = async function (options) {
       const settings = options || {};
       if (settings.includeInactive) return baseFetchProductsFromApi(settings);
-      const rows = await supabaseRequest(
-        '/rest/v1/products?select=' + SUPABASE_PRODUCT_SELECT + ',' + SUPABASE_FASHION_PUBLIC_FIELDS
-          + '&order=created_at.desc&or=(active.eq.true,sales_status.eq.reservado,sales_status.eq.vendido)',
-        { timeoutMs: 8000 }
-      );
+      const catalogSelects = [
+        SUPABASE_PRODUCT_SELECT + ',' + SUPABASE_FASHION_PUBLIC_FIELDS,
+        SUPABASE_PRODUCT_SELECT,
+        SUPABASE_PRODUCT_SELECT_NO_CURRENCY,
+        SUPABASE_PRODUCT_SELECT_LEGACY + ',currency',
+        SUPABASE_PRODUCT_SELECT_LEGACY
+      ];
+      let rows = null;
+      let lastSchemaError = null;
+      for (const select of catalogSelects) {
+        try {
+          rows = await supabaseRequest(
+            '/rest/v1/products?select=' + select
+              + '&order=created_at.desc&or=(active.eq.true,sales_status.eq.reservado,sales_status.eq.vendido)',
+            { timeoutMs: 8000 }
+          );
+          break;
+        } catch (error) {
+          const missingSchema = isMissingFashionSchemaError(error)
+            || isMissingCurrencySchemaError(error)
+            || isMissingPromotionSchemaError(error);
+          if (!missingSchema) throw error;
+          lastSchemaError = error;
+        }
+      }
+      if (rows === null && lastSchemaError) throw lastSchemaError;
       return (Array.isArray(rows) ? rows : [])
         .map((row) => mapProductRow(row, false))
-        .filter((product) => product && (product.salesStatus === 'vendido'
+        .filter((product) => product && (product.salesStatus === 'reservado'
+          || product.salesStatus === 'vendido'
           || !(product.inventoryPolicy === 'unique_lot' && product.stock <= 0)));
     };
   }
