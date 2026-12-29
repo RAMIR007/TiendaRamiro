@@ -5,6 +5,7 @@ declare
   v_owner uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   v_admin uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   v_seller uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  v_customer uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   v_product uuid := '81000000-0000-4000-8000-000000000001';
   v_cancel_product uuid := '81000000-0000-4000-8000-000000000002';
   v_supplier_product uuid := '81000000-0000-4000-8000-000000000003';
@@ -69,6 +70,7 @@ begin
   v_result := public.create_order_reserved('Cliente de prueba','53512345678','La Habana, Cuba',null,'domicilio',null,
     jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)),v_token,null);
   v_order_id := (v_result ->> 'order_id')::uuid;
+  update public.orders set customer_id=v_customer where id=v_order_id;
   select stock,sales_status into v_stock,v_status from public.products where id=v_product;
   if v_stock <> 0 or v_status <> 'reservado' then raise exception 'El producto debe permanecer reservado mientras se coordina la entrega'; end if;
   if exists(select 1 from private.cart_reservations where id=v_token) then raise exception 'La reserva temporal no se consumió al crear el pedido'; end if;
@@ -237,6 +239,20 @@ begin
   if (select count(*) from public.product_costs) <> 0 then raise exception 'El vendedor puede consultar costos de productos'; end if;
 end;
 $seller_rls$;
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+do $customer_rls$
+declare v_customer_order uuid;
+begin
+  select id into v_customer_order from public.orders where client_name='Cliente de prueba';
+  if v_customer_order is null then raise exception 'El cliente no puede consultar su propio pedido'; end if;
+  if (select count(*) from public.order_items where order_id=v_customer_order) <> 1 then
+    raise exception 'El cliente no puede consultar las líneas de su propio pedido';
+  end if;
+end;
+$customer_rls$;
 reset role;
 
 set role authenticated;
