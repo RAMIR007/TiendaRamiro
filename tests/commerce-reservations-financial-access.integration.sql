@@ -42,11 +42,11 @@ begin
     (v_cancel_product,'Cancellation test item','tecnologia',4000,2,false,true,null,null,'USD','disponible',null,null),
     (v_supplier_product,'Supplier test item','hogar',5000,0,true,true,null,null,'USD','disponible',null,null),
     (v_pending_product,'Pending delivery test item','moda',3200,1,false,true,'unique_lot',1,'USD','disponible','ropa','Nuevo'),
-    (v_variant_product,'Variant cancellation test','moda',4500,4,false,false,'replenishable',4,'USD','disponible','ropa','Nuevo');
+    (v_variant_product,'Variant cancellation test','moda',4500,4,false,false,null,null,'USD','disponible','ropa','Nuevo');
   insert into public.product_variants(id,product_id,sku,label,size,size_system,color,initial_stock,stock,active) values
     (v_variant_id,v_variant_product,'TEST-M','M','M','EU','Negro',2,2,true),
     ('82000000-0000-4000-8000-000000000002',v_variant_product,'TEST-L','L','L','EU','Negro',2,2,true);
-  update public.products set active=true where id=v_variant_product;
+  update public.products set inventory_policy='replenishable',initial_stock_total=4,active=true where id=v_variant_product;
   insert into public.product_costs(product_id,cost_cents,currency,commission_type,commission_percent,commission_fixed_cents)
     values
       (v_product,700,'USD','percent',10,0),
