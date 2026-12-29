@@ -717,9 +717,9 @@
       const token = await requireAccessToken();
       const select = [
         'id,created_at,status,client_name,client_phone,client_address,client_notes',
-        'total_cents,commission_cents,order_code,delivery_method,payment_method,seller_id,seller_code,currency',
+        'total_cents,order_code,delivery_method,payment_method,seller_id,seller_code,currency',
         'seller:profiles(name,referral_code)',
-        'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,commission_percent,commission_type,commission_fixed_cents,commission_cents,supplier,currency)'
+        'order_items(id,name,variant,unit_price_cents,list_unit_price_cents,discount_percent,discount_cents,quantity,currency,variant_id,inventory_deducted)'
       ].join(',');
       const rows = await supabaseRequest(
         '/rest/v1/orders?select=' + select + '&order=created_at.desc&limit=' + (Number(limit) || 100),
@@ -732,6 +732,29 @@
         });
         return mapped;
       });
+      const canViewCommissions = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'staff')
+        || commerceAccess.can_view_financials === true;
+      if (canViewCommissions && orders.length) {
+        const commissions = await supabaseRequest('/rest/v1/rpc/get_order_item_commissions', {
+          method: 'POST',
+          token,
+          body: { p_order_ids: orders.map((order) => order.id) },
+          timeoutMs: 10000
+        });
+        const byId = new Map((Array.isArray(commissions) ? commissions : []).map((item) => [String(item.order_item_id), item]));
+        orders.forEach((order) => {
+          order.commissionCents = 0;
+          order.items.forEach((item) => {
+            const commission = byId.get(String(item.orderItemId));
+            if (!commission) return;
+            item.commissionCents = Number(commission.commission_cents) || 0;
+            item.commissionType = commission.commission_type === 'amount' ? 'amount' : 'percent';
+            item.commissionPercent = Number(commission.commission_percent) || 0;
+            item.commissionFixed = Number(commission.commission_fixed_cents) || 0;
+            order.commissionCents += item.commissionCents;
+          });
+        });
+      }
       if (commerceAccess.can_view_financials && orders.length) {
         const costs = await supabaseRequest('/rest/v1/rpc/get_order_item_costs', {
           method: 'POST',
