@@ -53,6 +53,8 @@ begin
   v_result := public.reserve_cart(v_token,jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)));
   v_expiry := (v_result ->> 'expires_at')::timestamptz;
   if v_expiry <= now() or v_expiry > now() + interval '20 minutes' then raise exception 'La reserva no respeta el TTL fijo de 20 minutos'; end if;
+  v_result := public.reserve_cart(v_token,jsonb_build_array(jsonb_build_object('product_id',v_product,'quantity',1)));
+  if (v_result ->> 'expires_at')::timestamptz <> v_expiry then raise exception 'Actualizar el carrito no debe extender el TTL de 20 minutos'; end if;
   if (select stock from public.products where id=v_product) <> 1 then raise exception 'Reservar desde el carrito no debe descontar stock real'; end if;
 
   begin
