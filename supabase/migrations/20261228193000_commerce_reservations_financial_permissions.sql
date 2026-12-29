@@ -413,12 +413,12 @@ begin
   end if;
 
   insert into public.orders (
-    client_name, client_phone, client_address, client_notes,
+    customer_id, client_name, client_phone, client_address, client_notes,
     delivery_method, payment_method, seller_id, seller_code,
     total_cents, commission_cents, currency
   )
   values (
-    trim(p_client_name), v_phone, v_address,
+    auth.uid(), trim(p_client_name), v_phone, v_address,
     nullif(trim(coalesce(p_client_notes, '')), ''),
     v_delivery, 'efectivo', v_seller_id, v_seller_code, 0, 0, v_order_currency
   )
