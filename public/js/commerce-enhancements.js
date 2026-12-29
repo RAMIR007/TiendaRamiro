@@ -345,7 +345,8 @@
       section.id = 'soldProductsSection';
       section.className = 'sold-products-section';
       section.innerHTML = '<div class="sold-products-heading"><div><h2>Productos vendidos</h2><p>Artículos que ya encontraron comprador. Se muestran como referencia y no admiten pedidos.</p></div></div><div id="soldProductsGrid" class="products-grid"></div>';
-      productGrid.insertAdjacentElement('afterend', section);
+      const reservedSection = document.getElementById('reservedProductsSection');
+      (reservedSection || productGrid).insertAdjacentElement('afterend', section);
     }
     const grid = document.getElementById('soldProductsGrid');
     const sold = getCachedProducts().filter((product) => product.salesStatus === 'vendido' && matchesSoldCatalogFilters(product));
