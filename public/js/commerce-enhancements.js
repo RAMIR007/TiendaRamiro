@@ -717,13 +717,14 @@
       cards.forEach((card, index) => {
         const order = Array.isArray(ordersCache) ? ordersCache[index] : null;
         if (!order || card.querySelector('.order-financial-summary')) return;
+        const costsComplete = order.items.length > 0 && order.items.every((item) => item.costVisible === true);
         const costCents = order.items.reduce((sum, item) => sum + (Number(item.costCents) || 0) * item.quantity, 0);
         const profitCents = order.totalCents - costCents - order.commissionCents;
         const summary = document.createElement('div');
         summary.className = 'order-financial-summary';
-        summary.innerHTML = '<span>Costo: <strong>' + escapeHtml(formatCents(costCents, order.currency)) + '</strong></span>'
+        summary.innerHTML = '<span>Costo: <strong>' + escapeHtml(costsComplete ? formatCents(costCents, order.currency) : 'Costos incompletos') + '</strong></span>'
           + '<span>Comisiones: <strong>' + escapeHtml(formatCents(order.commissionCents, order.currency)) + '</strong></span>'
-          + '<span>Ganancia estimada: <strong>' + escapeHtml(formatCents(profitCents, order.currency)) + '</strong></span>';
+          + '<span>Ganancia estimada: <strong>' + escapeHtml(costsComplete ? formatCents(profitCents, order.currency) : 'Pendiente de costos históricos') + '</strong></span>';
         card.appendChild(summary);
       });
     };
