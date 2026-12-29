@@ -42,7 +42,7 @@ begin
 
   if jsonb_typeof(v_metadata) <> 'object'
     or jsonb_typeof(v_metadata -> 'fashionType') <> 'string'
-    or (v_metadata ->> 'condition') not in ('Nuevo con etiquetas', 'Nuevo', 'Como nuevo')
+    or coalesce(v_metadata ->> 'condition', '') not in ('Nuevo con etiquetas', 'Nuevo', 'Como nuevo')
     or not (
       v_metadata -> 'brand' is null
       or v_metadata -> 'brand' = 'null'::jsonb
