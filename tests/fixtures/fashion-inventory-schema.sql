@@ -89,11 +89,31 @@ create table public.audit_logs (
   action text not null
 );
 
-create function private.is_admin()
-returns boolean language sql stable as $function$ select current_user = 'postgres' $function$;
+create or replace function private.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $function$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'admin'
+  );
+$function$;
 
-create function private.is_staff()
-returns boolean language sql stable as $function$ select false $function$;
+create or replace function private.is_staff()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $function$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role in ('admin', 'staff')
+  );
+$function$;
 
 grant usage on schema private to anon, authenticated;
 grant execute on all functions in schema private to anon, authenticated;
