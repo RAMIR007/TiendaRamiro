@@ -6,6 +6,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/fashion-inventory*'
+      - 'tests/fashion-scoped-promotions*'
       - 'tests/store-settings*'
       - 'tests/product-currency*'
       - 'tests/product-sales-status*'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/fashion-inventory*'
+      - 'tests/fashion-scoped-promotions*'
       - 'tests/store-settings*'
       - 'tests/product-currency*'
       - 'tests/product-sales-status*'
@@ -83,9 +85,6 @@ jobs:
       - name: Verify pickup availability, trigger and RLS contracts
         run: psql -v ON_ERROR_STOP=1 -f tests/store-settings.integration.sql
 
-      - name: Verify scoped promotions and custom fashion types
-        run: psql -v ON_ERROR_STOP=1 -f tests/fashion-scoped-promotions.integration.sql
-
       - name: Apply CUP/USD migration to disposable PostgreSQL 17
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228060000_product_currency_cup_usd.sql
 
@@ -103,3 +102,10 @@ jobs:
 
       - name: Verify reservations, financial access and sold catalog
         run: psql -v ON_ERROR_STOP=1 -f tests/commerce-reservations-financial-access.integration.sql
+
+
+      - name: Apply fashion promotion classification migration to disposable PostgreSQL 17
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229122000_align_fashion_promotion_classification.sql
+
+      - name: Verify scoped promotions, fashion subcategories and manual metadata
+        run: psql -v ON_ERROR_STOP=1 -f tests/fashion-scoped-promotions.integration.sql
