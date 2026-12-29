@@ -394,7 +394,9 @@ test('administrador adicional sin permiso financiero no ve costos, ganancias ni 
   await expect(page.locator('.admin-overview')).toBeHidden();
   await expect(page.locator('#tabBtnReports')).toBeHidden();
   await page.locator('[data-action="create-product"]').click();
-  await expect(page.locator('#pCost').closest('.form-section')).toBeHidden();
+  await page.locator('#productAdvancedOptions summary').click();
+  const costSection = page.locator('#pCost').locator('xpath=ancestor::div[contains(@class,"form-section")]');
+  await expect(costSection).toBeHidden();
   expect(blockedWrites).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -408,6 +410,7 @@ test('administrador adicional autorizado puede consultar costos pero no modifica
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/admin.html');
   await page.locator('[data-action="create-product"]').click();
+  await page.locator('#productAdvancedOptions summary').click();
   const costSection = page.locator('#pCost').locator('xpath=ancestor::div[contains(@class,"form-section")]');
   await expect(costSection).toBeVisible();
   await expect(page.locator('#pCost')).toBeDisabled();
