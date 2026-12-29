@@ -41,6 +41,7 @@ insert into public.profiles(id,name,referral_code,role) values
 create table public.orders (
   id uuid primary key default gen_random_uuid(),
   order_code text not null default ('TEST-' || gen_random_uuid()::text),
+  status text not null default 'pendiente',
   client_name text not null,
   client_phone text not null,
   client_address text not null,
