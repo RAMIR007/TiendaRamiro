@@ -418,7 +418,10 @@ async function restoreSellerCode() {
       if (resolved.role === 'staff') {
         storeWrite(STORAGE_KEYS.sellerCode, resolved.code);
         if (input) input.value = resolved.code;
-      } else if (input && input.value.toUpperCase() === refCode) input.value = '';
+      } else {
+        storeWrite(STORAGE_KEYS.sellerCode, '');
+        if (input) input.value = '';
+      }
     } catch (error) {
       console.warn('[referral] invalid or unavailable referral code', error);
       showToast('No pudimos validar el enlace de referencia. Puedes continuar comprando normalmente.');
