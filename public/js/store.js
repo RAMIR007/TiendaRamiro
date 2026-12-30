@@ -246,6 +246,7 @@ function renderProductCard(product) {
   const supplierAvailable = product.stock <= 0 && product.supplierAvailable;
   const availabilityLabel = product.salesStatus !== 'disponible' ? productSalesStatusLabel(product) : (supplierAvailable ? 'Disponible con proveedor' : (canBeOrdered ? `${product.stock} en stock` : 'Agotado'));
   const srcset = buildSrcset(product.images[0]);
+  const badgeLabel = product.badge === 'Nuevo' ? 'Recién añadido' : product.badge;
 
   return `
     <article class="product-card${canBeOrdered ? '' : ' is-out'}" data-id="${escapeHtml(product.id)}">
@@ -255,7 +256,7 @@ function renderProductCard(product) {
           ${srcset ? `srcset="${escapeHtml(srcset)}" sizes="(max-width: 700px) 92vw, 300px"` : ''}
           alt="${escapeHtml(product.name)}"
           width="600" height="600" loading="lazy" decoding="async">
-        ${product.badge ? `<span class="badge-float">${escapeHtml(product.badge)}</span>` : ''}
+        ${badgeLabel ? `<span class="badge-float">${escapeHtml(badgeLabel)}</span>` : ''}
         <span class="stock-indicator${canBeOrdered ? '' : ' out'}">
           <span class="stock-dot" aria-hidden="true"></span>
           ${availabilityLabel}
@@ -263,7 +264,8 @@ function renderProductCard(product) {
       </div>
       <div class="product-info">
         <span class="product-category">${escapeHtml(getCategoryLabel(product.category))}</span>
-        ${product.fashionType || product.manualFashion === true ? `<div class="product-fashion-meta">${product.fashionType ? `<span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>` : ''}${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas / opciones: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span>${escapeHtml(product.condition)}</span>` : ''}${product.manualFashion === true ? '<span class="shared-stock-card-note">Stock compartido</span>' : ''}</div>` : ''}
+        ${product.subcategory && product.category !== 'moda' ? `<span class="product-subcategory">${escapeHtml(product.subcategory)}</span>` : ''}
+        ${product.fashionType || product.manualFashion === true ? `<div class="product-fashion-meta">${product.fashionType ? `<span>${escapeHtml(fashionTypeLabel(product.fashionType))}</span>` : ''}${product.inventoryPolicy === 'unique_lot' ? '<span class="fashion-scarcity-badge">Pieza única</span>' : (product.inventoryPolicy === 'replenishable' ? '<span>Artículo reponible</span>' : '')}${product.brand ? `<span>${escapeHtml(product.brand)}</span>` : ''}${fashionVariantSizes(product).length ? `<span>Tallas / opciones: ${escapeHtml(fashionVariantSizes(product).join(', '))}</span>` : ''}${product.condition ? `<span class="product-condition-label">Condición: ${escapeHtml(product.condition)}</span>` : ''}${product.manualFashion === true ? '<span class="shared-stock-card-note">Stock compartido</span>' : ''}</div>` : ''}
         <h3 class="product-title">
           <button type="button" class="product-title-btn" data-open="${escapeHtml(product.id)}">${escapeHtml(product.name)}</button>
         </h3>
@@ -630,7 +632,7 @@ function openProductModal(productId) {
   const fashionMeta = document.getElementById('modalFashionMeta');
   if (fashionMeta) {
     const policyLabel = product.inventoryPolicy === 'unique_lot' ? 'Pieza única' : (product.inventoryPolicy === 'replenishable' ? 'Artículo reponible' : '');
-    const details = [product.fashionType ? fashionTypeLabel(product.fashionType) : '', policyLabel, product.brand || '', product.condition || ''].filter(Boolean);
+    const details = [product.fashionType ? fashionTypeLabel(product.fashionType) : '', policyLabel, product.brand || '', product.condition ? `Condición: ${product.condition}` : ''].filter(Boolean);
     fashionMeta.hidden = details.length === 0;
     fashionMeta.textContent = details.join(' · ');
   }
