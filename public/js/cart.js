@@ -4,6 +4,7 @@
 
 let cart = [];
 let checkoutInProgress = false;
+let referralResolutionPromise = null;
 let drawerLastFocused = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -144,7 +145,7 @@ function initCart() {
 
   persistCart();
   updateCartUI();
-  restoreSellerCode();
+  referralResolutionPromise = restoreSellerCode();
   refreshCheckoutFields();
 
   window.addEventListener('storage', (event) => {
@@ -410,7 +411,9 @@ async function restoreSellerCode() {
   const params = new URLSearchParams(window.location.search);
   const refCode = (params.get('ref') || '').trim().toUpperCase();
   if (refCode) {
-    history.replaceState(null, '', window.location.pathname + window.location.hash);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('ref');
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     try {
       const resolved = await resolveReferralCode(refCode);
       const referral = { code: resolved.code, role: resolved.role, token: resolved.token, expiresAt: Number(resolved.expiresAt) };
@@ -693,6 +696,7 @@ function setCheckoutBusy(busy) {
 
 async function checkoutWhatsApp() {
   if (checkoutInProgress) return;
+  if (referralResolutionPromise) await referralResolutionPromise;
 
   if (cart.length === 0) {
     showToast('Tu carrito está vacío');
