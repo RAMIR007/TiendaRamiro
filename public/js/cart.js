@@ -4,12 +4,14 @@
 
 let cart = [];
 let checkoutInProgress = false;
+const PENDING_CHECKOUT_STORAGE_KEY = 'rx_store_checkout_pending_verification_v1';
 let referralResolutionPromise = null;
 let drawerLastFocused = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initCart();
   setupCartEvents();
+  renderPendingCheckoutState();
 });
 
 /* ------------------------------------------------------------------ */
@@ -683,19 +685,81 @@ function openWhatsApp(url) {
   link.remove();
 }
 
+
+function getPendingCheckoutAttempt() {
+  try {
+    const value = JSON.parse(localStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY) || 'null');
+    return value && Number.isFinite(Number(value.createdAt)) ? value : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setPendingCheckoutAttempt() {
+  try {
+    localStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, JSON.stringify({ createdAt: Date.now() }));
+  } catch (error) {
+    console.warn('[checkout] No se pudo conservar el bloqueo de verificación en este navegador.', error);
+  }
+}
+
+function clearPendingCheckoutAttempt() {
+  try {
+    localStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY);
+  } catch (error) {
+    console.warn('[checkout] No se pudo borrar el bloqueo local de verificación.', error);
+  }
+  renderPendingCheckoutState();
+  setCheckoutBusy(false);
+}
+
+function renderPendingCheckoutState() {
+  const form = document.getElementById('checkoutForm');
+  const button = document.getElementById('checkoutBtn');
+  if (!form || !button) return;
+
+  let notice = document.getElementById('checkoutPendingNotice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.id = 'checkoutPendingNotice';
+    notice.className = 'checkout-pending-notice';
+    notice.setAttribute('role', 'alert');
+    notice.setAttribute('aria-live', 'polite');
+
+    const message = document.createElement('p');
+    message.textContent = 'El último intento no pudo confirmarse por un problema de conexión. El pedido podría haberse registrado. No vuelvas a enviarlo hasta consultar con la tienda.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'checkout-pending-clear';
+    retry.dataset.action = 'clear-pending-checkout';
+    retry.textContent = 'Ya confirmé con la tienda que no existe el pedido';
+    notice.append(message, retry);
+    button.insertAdjacentElement('beforebegin', notice);
+  }
+
+  notice.hidden = !getPendingCheckoutAttempt();
+}
+
 function setCheckoutBusy(busy) {
   const button = document.getElementById('checkoutBtn');
   if (!button) return;
 
-  button.disabled = Boolean(busy) || cart.length === 0;
+  const pending = Boolean(getPendingCheckoutAttempt());
+  button.disabled = Boolean(busy) || pending || cart.length === 0;
   const label = button.querySelector('span');
   if (label) {
-    label.textContent = busy ? 'Procesando…' : 'Completar Pedido en WhatsApp';
+    label.textContent = busy ? 'Procesando…' : (pending ? 'Pedido pendiente de verificación' : 'Completar Pedido en WhatsApp');
   }
+  renderPendingCheckoutState();
 }
 
 async function checkoutWhatsApp() {
   if (checkoutInProgress) return;
+  if (getPendingCheckoutAttempt()) {
+    renderPendingCheckoutState();
+    showToast('Antes de reintentar, confirma con la tienda si el pedido anterior llegó a registrarse.');
+    return;
+  }
   if (referralResolutionPromise) await referralResolutionPromise;
 
   if (cart.length === 0) {
@@ -756,6 +820,8 @@ async function checkoutWhatsApp() {
       console.error('[checkout]', error);
 
       if (error && error.status === 0) {
+        setPendingCheckoutAttempt();
+        renderPendingCheckoutState();
         showToast('No se pudo confirmar el registro por falta de conexión. No se envió a WhatsApp y tu carrito se conserva. Contacta con la tienda antes de reintentar para evitar pedidos duplicados.');
         return;
       }
@@ -768,6 +834,7 @@ async function checkoutWhatsApp() {
       return;
     }
 
+    clearPendingCheckoutAttempt();
     const message = buildWhatsAppMessage(data, totalCents, orderCode, currency);
     openWhatsApp(buildWhatsAppUrl(message));
 
@@ -803,6 +870,10 @@ function setupCartEvents() {
     const action = trigger.getAttribute('data-action');
     if (action === 'open-cart') openCartDrawer();
     if (action === 'close-cart') closeCartDrawer();
+    if (action === 'clear-pending-checkout') {
+      clearPendingCheckoutAttempt();
+      showToast('Bloqueo local retirado. Reintenta solo después de confirmar con la tienda que el pedido anterior no existe.');
+    }
   });
 
   const checkoutForm = document.getElementById('checkoutForm');
