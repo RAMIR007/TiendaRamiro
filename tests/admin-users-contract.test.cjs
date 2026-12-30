@@ -28,4 +28,4 @@ assert.match(edge, /role !== "staff" && role !== "admin"/);
 assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*["']/);
 assert.match(config, /\[functions\.admin-users\]\s*verify_jwt = true/);
 
-console.log("Admin user management security and UI contract: 16 assertions passed.");
+console.log("Admin user management security and UI contract: 18 assertions passed.");
