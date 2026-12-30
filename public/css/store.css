@@ -1919,3 +1919,40 @@ select.checkout-input option {
   color: #c24124;
   font-weight: 800;
 }
+
+/* Compartir el escaparate completo desde cualquier sección. */
+.btn-store-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 42px;
+  padding: .55rem .85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--primary-text);
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.btn-store-share:hover,
+.btn-store-share:focus-visible {
+  border-color: var(--primary-text);
+  background: var(--bg-card);
+  transform: translateY(-1px);
+}
+.btn-store-share:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .btn-store-share {
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+  .btn-store-share svg { width: 19px; height: 19px; }
+}
