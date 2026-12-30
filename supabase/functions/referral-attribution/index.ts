@@ -72,7 +72,7 @@ Deno.serve(async (request: Request) => {
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: profile, error: profileError } = await admin
-    .from("profiles").select("id,role,referral_code").ilike("referral_code", code).maybeSingle();
+    .from("profiles").select("id,role,referral_code").eq("referral_code", code.toLowerCase()).maybeSingle();
   if (profileError) return json({ error: "No se pudo validar el código." }, 503);
   if (!profile || !["admin", "staff", "customer", "pending"].includes(profile.role)) {
     return json({ error: "Este código no pertenece a una cuenta habilitada para compartir." }, 404);
