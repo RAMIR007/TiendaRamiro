@@ -74,7 +74,7 @@ Deno.serve(async (request: Request) => {
   const { data: profile, error: profileError } = await admin
     .from("profiles").select("id,role,referral_code").ilike("referral_code", code).maybeSingle();
   if (profileError) return json({ error: "No se pudo validar el código." }, 503);
-  if (!profile || !["admin", "staff", "customer"].includes(profile.role)) {
+  if (!profile || !["admin", "staff", "customer", "pending"].includes(profile.role)) {
     return json({ error: "Este código no pertenece a una cuenta habilitada para compartir." }, 404);
   }
 
