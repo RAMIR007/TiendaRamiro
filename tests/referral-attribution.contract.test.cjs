@@ -4,7 +4,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const migration = read('supabase/migrations/20261230200000_add_non_seller_referral_attribution.sql');
+const migration = read('supabase/migrations/20261230140011_add_non_seller_referral_attribution.sql');
 const edge = read('supabase/functions/referral-attribution/index.ts');
 const cart = read('public/js/cart.js');
 const store = read('public/js/store.js');
