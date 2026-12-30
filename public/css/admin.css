@@ -1259,3 +1259,47 @@ tr.is-inactive td {
  .fashion-admin-table .prod-table-info{align-items:flex-start}
  .fashion-admin-table .action-btns{justify-content:flex-end}
 }
+
+
+/* Gestión de usuarios */
+.admin-user-create-form {
+  margin: 1.25rem 0 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.025);
+}
+.admin-user-create-form h3 { margin-bottom: 1rem; }
+.admin-user-create-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.admin-user-create-actions .form-hint { margin: 0; }
+.admin-users-table-wrap { width: 100%; overflow-x: auto; }
+.admin-users-table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.admin-users-table th,
+.admin-users-table td {
+  padding: 0.85rem 0.9rem;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-color);
+}
+.admin-users-table td small,
+.admin-user-email { display: block; }
+.admin-users-table td small { color: var(--text-muted); font-size: 0.75rem; margin-top: 0.2rem; }
+.admin-user-email { overflow-wrap: anywhere; }
+.admin-user-role {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.admin-user-role--admin { color: #c4b5fd; background: rgba(139, 92, 246, 0.15); }
+.admin-user-role--staff { color: #86efac; background: rgba(34, 197, 94, 0.13); }
+.admin-user-role--pending { color: #fcd34d; background: rgba(245, 158, 11, 0.13); }
