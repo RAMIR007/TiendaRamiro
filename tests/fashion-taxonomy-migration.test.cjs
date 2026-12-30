@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const migrationPath = path.join(__dirname, '..', 'supabase', 'migrations', '20261230110000_unify_store_sections_and_fashion_types.sql');
+const migrationPath = path.join(__dirname, '..', 'supabase', 'migrations', '20261230122034_unify_store_sections_and_fashion_types.sql');
 const sql = fs.readFileSync(migrationPath, 'utf8');
 
 assert.match(sql, /ADD COLUMN IF NOT EXISTS subcategory/i);
