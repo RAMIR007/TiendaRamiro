@@ -975,7 +975,43 @@ body {
     justify-content: flex-end;
   }
 
-  .checkout-inputs {
+  .checkout-pending-notice {
+  margin: 0.75rem 0;
+  padding: 0.8rem;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: var(--radius-sm);
+  background: rgba(120, 53, 15, 0.22);
+  color: #fde68a;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.checkout-pending-notice[hidden] {
+  display: none;
+}
+
+.checkout-pending-notice p {
+  margin: 0 0 0.65rem;
+}
+
+.checkout-pending-clear {
+  width: 100%;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.7rem;
+  background: transparent;
+  color: #fff7d6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkout-pending-clear:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 3px;
+}
+
+.checkout-inputs {
     gap: 0.5rem;
   }
 
