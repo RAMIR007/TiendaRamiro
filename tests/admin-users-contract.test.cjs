@@ -19,6 +19,7 @@ assert.match(admin, /if \(tabKey === 'users'\) loadAdminUsers\(\)/);
 assert.match(client, /await getAccessToken\(\)/);
 assert.match(client, /escapeHtml\(user\.email/);
 assert.match(client, /requestAdminUsers\("POST"/);
+assert.doesNotMatch(client, /SUPABASE_SERVICE_ROLE_KEY/);
 assert.match(edge, /admin\.auth\.getUser\(tokenMatch\[1\]\)/);
 assert.match(edge, /callerProfile\?\.role !== "admin"/);
 assert.match(edge, /admin\.auth\.admin\.listUsers/);
