@@ -5,6 +5,7 @@
 let cart = [];
 let checkoutInProgress = false;
 const PENDING_CHECKOUT_STORAGE_KEY = 'rx_store_checkout_pending_verification_v1';
+let pendingCheckoutAttemptInMemory = false;
 let referralResolutionPromise = null;
 let drawerLastFocused = null;
 
@@ -687,6 +688,7 @@ function openWhatsApp(url) {
 
 
 function getPendingCheckoutAttempt() {
+  if (pendingCheckoutAttemptInMemory) return { createdAt: Date.now() };
   try {
     const value = JSON.parse(localStorage.getItem(PENDING_CHECKOUT_STORAGE_KEY) || 'null');
     return value && Number.isFinite(Number(value.createdAt)) ? value : null;
@@ -696,6 +698,7 @@ function getPendingCheckoutAttempt() {
 }
 
 function setPendingCheckoutAttempt() {
+  pendingCheckoutAttemptInMemory = true;
   try {
     localStorage.setItem(PENDING_CHECKOUT_STORAGE_KEY, JSON.stringify({ createdAt: Date.now() }));
   } catch (error) {
@@ -704,6 +707,7 @@ function setPendingCheckoutAttempt() {
 }
 
 function clearPendingCheckoutAttempt() {
+  pendingCheckoutAttemptInMemory = false;
   try {
     localStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY);
   } catch (error) {
