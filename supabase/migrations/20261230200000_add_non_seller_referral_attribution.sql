@@ -19,7 +19,7 @@ begin
   ) then
     alter table public.orders
       add constraint orders_referrer_role_check
-      check (referrer_role is null or referrer_role in ('customer', 'admin'));
+      check (referrer_role is null or referrer_role in ('pending', 'customer', 'admin'));
   end if;
 end
 $$;
