@@ -11,7 +11,7 @@ let drawerLastFocused = null;
 document.addEventListener('DOMContentLoaded', () => {
   initCart();
   setupCartEvents();
-  renderPendingCheckoutState();
+  setCheckoutBusy(false);
 });
 
 /* ------------------------------------------------------------------ */
