@@ -48,7 +48,8 @@ const STORE_CONFIG = {
 const STORAGE_KEYS = {
   products: 'rx_store_products',
   cart: 'rx_store_cart',
-  sellerCode: 'rx_seller_code'
+  sellerCode: 'rx_seller_code',
+  referral: 'rx_referral_attribution'
 };
 
 // Imagen de respaldo cuando un producto no tiene ninguna válida.

@@ -4,6 +4,7 @@
 
 let cart = [];
 let checkoutInProgress = false;
+let referralResolutionPromise = null;
 let drawerLastFocused = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -144,7 +145,7 @@ function initCart() {
 
   persistCart();
   updateCartUI();
-  restoreSellerCode();
+  referralResolutionPromise = restoreSellerCode();
   refreshCheckoutFields();
 
   window.addEventListener('storage', (event) => {
@@ -401,25 +402,49 @@ function closeCartDrawer() {
   drawerLastFocused = null;
 }
 
-// Captura el enlace de vendedor (?ref=CODIGO) y recuerda el código entre visitas.
-function restoreSellerCode() {
+// Los enlaces de referencia se validan en servidor y caducan a los 30 días.
+async function resolveReferralCode(code) {
+  return supabaseRequest('/functions/v1/referral-attribution', { method: 'POST', body: { action: 'resolve', code }, timeoutMs: 8000 });
+}
+async function restoreSellerCode() {
   const input = document.getElementById('sellerCodeInput');
-  if (!input) return;
-
   const params = new URLSearchParams(window.location.search);
   const refCode = (params.get('ref') || '').trim().toUpperCase();
   if (refCode) {
-    storeWrite(STORAGE_KEYS.sellerCode, refCode);
-    history.replaceState(null, '', window.location.pathname);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('ref');
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    try {
+      const resolved = await resolveReferralCode(refCode);
+      const referral = { code: resolved.code, role: resolved.role, token: resolved.token, expiresAt: Number(resolved.expiresAt) };
+      storeWrite(STORAGE_KEYS.referral, referral);
+      if (resolved.role === 'staff') {
+        storeWrite(STORAGE_KEYS.sellerCode, resolved.code);
+        if (input) input.value = resolved.code;
+      } else {
+        storeWrite(STORAGE_KEYS.sellerCode, '');
+        if (input) input.value = '';
+      }
+    } catch (error) {
+      console.warn('[referral] invalid or unavailable referral code', error);
+      showToast('No pudimos validar el enlace de referencia. Puedes continuar comprando normalmente.');
+    }
   }
-
-  const saved = String(storeRead(STORAGE_KEYS.sellerCode, '') || '').trim();
-  if (saved && !input.value) {
-    input.value = saved;
-  }
+  const savedReferral = storeRead(STORAGE_KEYS.referral, null);
+  if (savedReferral && Number(savedReferral.expiresAt) <= Date.now()) storeWrite(STORAGE_KEYS.referral, null);
+  else if (savedReferral?.role === 'staff' && input && !input.value) input.value = savedReferral.code;
+  const savedSeller = String(storeRead(STORAGE_KEYS.sellerCode, '') || '').trim();
+  if (!refCode && savedSeller && input && !input.value && !savedReferral) input.value = savedSeller;
 }
-
-// Al cerrar la venta guarda el código para atribuir futuras compras al vendedor.
+async function recordReferralOrder(order, phone) {
+  const referral = storeRead(STORAGE_KEYS.referral, null);
+  if (!referral?.token || Number(referral.expiresAt) <= Date.now() || referral.role === 'staff') return;
+  await supabaseRequest('/functions/v1/referral-attribution', {
+    method: 'POST',
+    body: { action: 'attribute-order', code: referral.code, token: referral.token, orderId: order.orderId, orderCode: order.orderCode, phone },
+    timeoutMs: 10000
+  });
+}
 function rememberSellerCode(code) {
   if (code) storeWrite(STORAGE_KEYS.sellerCode, code);
 }
@@ -671,6 +696,7 @@ function setCheckoutBusy(busy) {
 
 async function checkoutWhatsApp() {
   if (checkoutInProgress) return;
+  if (referralResolutionPromise) await referralResolutionPromise;
 
   if (cart.length === 0) {
     showToast('Tu carrito está vacío');
@@ -720,6 +746,12 @@ async function checkoutWhatsApp() {
       if (currency !== normalizeCurrency(cart[0]?.currency)) throw new Error('La moneda del pedido no coincide con el carrito. Actualiza los productos antes de reintentar.');
       orderCode = result.orderCode;
       rememberSellerCode(data.sellerCode);
+      try {
+        await recordReferralOrder(result, data.phone);
+      } catch (referralError) {
+        console.error('[referral] order attribution failed', referralError);
+        showToast('Pedido registrado. La referencia no pudo guardarse; contacta con la tienda antes de cerrar esta página.');
+      }
     } catch (error) {
       console.error('[checkout]', error);
 

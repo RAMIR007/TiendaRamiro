@@ -740,11 +740,18 @@ function getProductShareMessage(product, productUrl) {
   ].filter(Boolean).join('\n\n');
 }
 
-function getStoreShareUrl() {
-  return new URL('/share-store', window.location.origin).toString();
+async function getStoreShareUrl() {
+  const url = new URL('/share-store', window.location.origin);
+  const session = typeof readSupabaseSession === 'function' ? readSupabaseSession() : null;
+  if (session?.access_token && typeof getProfile === 'function') {
+    try {
+      const profile = await getProfile();
+      if (profile?.referralCode) url.searchParams.set('ref', profile.referralCode);
+    } catch (error) { console.warn('[share] could not load personal referral code', error); }
+  }
+  return url.toString();
 }
-
-function openStoreShare() {
+async function openStoreShare() {
   shareProduct = null;
   shareLastFocused = document.activeElement;
   shareOpenedFromProductModal = false;
@@ -753,11 +760,12 @@ function openStoreShare() {
   const title = document.getElementById('shareSheetTitle');
   const name = document.getElementById('shareSheetProductName');
   if (title) title.textContent = 'Compartir RamiroX Market';
-  if (name) name.textContent = 'Catálogo completo · Moda, tecnología y hogar';
-  const storeUrl = getStoreShareUrl();
+  if (name) name.textContent = 'Preparando tu enlace personal…';
+  const storeUrl = await getStoreShareUrl();
+  const hasReferral = new URL(storeUrl).searchParams.has('ref');
+  if (name) name.textContent = hasReferral ? 'Tu enlace personal de referencia · Catálogo completo' : 'Catálogo completo · Moda, tecnología y hogar';
   const message = ['🛍️ RamiroX Market', 'Explora el catálogo y coordina tu pedido por WhatsApp.', storeUrl].join('\n\n');
-  const encodedUrl = encodeURIComponent(storeUrl);
-  const encodedMessage = encodeURIComponent(message);
+  const encodedUrl = encodeURIComponent(storeUrl), encodedMessage = encodeURIComponent(message);
   const links = {
     whatsapp: `https://wa.me/?text=${encodedMessage}`,
     facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
@@ -772,31 +780,17 @@ function openStoreShare() {
   overlay.setAttribute('aria-hidden', 'false');
   overlay.querySelector('[data-share-target="close"]')?.focus();
 }
-
 async function shareStoreTo(target) {
-  const storeUrl = getStoreShareUrl();
+  const storeUrl = await getStoreShareUrl();
   const message = ['🛍️ RamiroX Market', 'Explora el catálogo y coordina tu pedido por WhatsApp.', storeUrl].join('\n\n');
   if (target === 'system') {
     if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: 'RamiroX Market', text: message, url: storeUrl });
-        closeProductShare();
-      } catch (error) {
-        if (error && error.name !== 'AbortError') {
-          console.error('[share] native store share failed', error);
-          showToast('No se pudo abrir el menú de compartir');
-        }
-      }
-    } else {
-      closeProductShare();
-      await copyProductShareLink(storeUrl);
-    }
+      try { await navigator.share({ title: 'RamiroX Market', text: message, url: storeUrl }); closeProductShare(); }
+      catch (error) { if (error?.name !== 'AbortError') { console.error('[share] native store share failed', error); showToast('No se pudo abrir el menú de compartir'); } }
+    } else { closeProductShare(); await copyProductShareLink(storeUrl); }
     return;
   }
-  if (target === 'copy') {
-    closeProductShare();
-    await copyProductShareLink(storeUrl);
-  }
+  if (target === 'copy') { closeProductShare(); await copyProductShareLink(storeUrl); }
 }
 
 function openProductShare(productId) {
@@ -1023,8 +1017,9 @@ function setupModalEvents() {
 
 function setupShareEvents() {
   const overlay = document.getElementById('shareSheetOverlay');
-  const storeShareButton = document.querySelector('[data-action="share-store"]');
-  storeShareButton?.addEventListener('click', openStoreShare);
+  document.querySelectorAll('[data-action="share-store"]').forEach((button) => {
+    button.addEventListener('click', openStoreShare);
+  });
   if (!overlay) return;
 
   overlay.addEventListener('click', (event) => {

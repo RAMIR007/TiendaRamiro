@@ -1956,3 +1956,21 @@ select.checkout-input option {
   }
   .btn-store-share svg { width: 19px; height: 19px; }
 }
+
+
+/* Persistent store sharing action: visible while browsing, including on mobile. */
+.store-share-floating {
+  position: fixed; right: max(16px, env(safe-area-inset-right));
+  bottom: max(88px, calc(18px + env(safe-area-inset-bottom))); z-index: 80;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  min-height: 48px; padding: 0 17px; border: 0; border-radius: 999px;
+  background: var(--primary, #2458d3); color: #fff;
+  box-shadow: 0 8px 24px rgba(20, 43, 95, .28); font: inherit; font-weight: 700; cursor: pointer;
+}
+.store-share-floating:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.store-share-floating:focus-visible { outline: 3px solid var(--primary-text, #fff); outline-offset: 3px; }
+@media (min-width: 900px) { .store-share-floating { right: 28px; bottom: 28px; } }
+@media (max-width: 480px) {
+  .store-share-floating { right: 14px; bottom: max(84px, calc(14px + env(safe-area-inset-bottom))); min-height: 46px; padding: 0 14px; }
+  .store-share-floating span { font-size: .86rem; }
+}
