@@ -13,6 +13,7 @@ on:
       - 'tests/product-sales-status*'
       - 'tests/commerce-reservations-financial-access*'
       - 'tests/referral-attribution*'
+      - 'tests/referral-attribution*'
       - 'tests/fixtures/**'
       - '.github/workflows/fashion-inventory-postgres.yml'
   push:
