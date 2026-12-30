@@ -14,7 +14,7 @@ ALTER TABLE public.products
     fashion_type IS NULL OR (
       fashion_type = lower(btrim(fashion_type))
       AND char_length(fashion_type) BETWEEN 2 AND 40
-      AND fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39
+      AND fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}}$'
 -- Promote the encoded manual-fashion metadata into first-class product columns.
 WITH marked AS (
   SELECT
