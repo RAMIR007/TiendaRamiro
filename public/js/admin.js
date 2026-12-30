@@ -296,7 +296,7 @@ function renderFashionTypeOptions(selectedValue) {
     .map(normalizeFashionType).filter(Boolean)))
     .sort((left, right) => left.localeCompare(right, 'es'));
   select.innerHTML = '<option value="">Selecciona un tipo de artículo</option>' +
-    types.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(fashionTypeLabel(type))}</option>`).join('');
+    types.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(formatFashionTypeLabel(type))}</option>`).join('');
   const normalized = normalizeFashionType(current);
   select.value = normalized && types.includes(normalized) ? normalized : '';
 }
@@ -691,7 +691,7 @@ function fillFashionAdminTypeFilter(values) {
   const unique = Array.from(new Set(values.map(normalizeFashionType).filter(Boolean)))
     .sort((left, right) => left.localeCompare(right, 'es'));
   select.innerHTML = '<option value="all">Todos los tipos</option>' +
-    unique.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(fashionTypeLabel(type))}</option>`).join('') +
+    unique.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(formatFashionTypeLabel(type))}</option>`).join('') +
     '<option value="unclassified">Sin clasificar</option>';
   const selected = current === 'unclassified' ? current : normalizeFashionType(current);
   select.value = current === 'unclassified' || unique.includes(selected) ? current : 'all';
@@ -772,7 +772,7 @@ function renderFashionAdminWorkspace() {
     const statusLabel = product.retiredAt ? 'Retirado' : (product.active === false ? 'Inactivo' : (isOut ? 'Agotado' : 'Publicado'));
     const stockLabel = product.supplierAvailable ? 'Con proveedor' :
       (product.manualFashion === true ? `${Number(product.stock) || 0} · compartido` : `${Number(product.stock) || 0} unidades`);
-    const typeLabel = product.fashionType ? fashionTypeLabel(product.fashionType) : 'Pendiente de clasificar';
+    const typeLabel = product.fashionType ? formatFashionTypeLabel(product.fashionType) : 'Pendiente de clasificar';
     const conditionLabel = product.condition || 'Sin condición';
     const variantLabel = sizes.length ? sizes.map((item) => escapeHtml(item)).join(', ') : '—';
     return `
@@ -3069,7 +3069,7 @@ async function handleCreateFashionType() {
   const slug = createCategoryKey(label).slice(0, 22);
   const key = `tipo-moda-${slug}`;
   try {
-    const saved = await createCategoryInApi({ key, label: fashionTypeLabel(normalized), emoji: '👕', active: false });
+    const saved = await createCategoryInApi({ key, label: formatFashionTypeLabel(normalized), emoji: '👕', active: false });
     STORE_CONFIG.categories = await fetchCategoriesFromApi({ includeInactive: true });
     renderFashionTypeOptions(normalized);
     const row = document.getElementById('newFashionTypeRow');
