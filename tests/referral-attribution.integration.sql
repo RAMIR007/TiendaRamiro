@@ -10,11 +10,11 @@ declare
 begin
   select array_agg(column_name)
     into missing
-  from unnest(required) as column_name
+  from unnest(required) as req(column_name)
   where not exists (
-    select 1 from information_schema.columns
-    where table_schema='public' and table_name='orders'
-      and information_schema.columns.column_name = column_name
+    select 1 from information_schema.columns c
+    where c.table_schema='public' and c.table_name='orders'
+      and c.column_name = req.column_name
   );
   if missing is not null then
     raise exception 'Missing referral columns: %', missing;
