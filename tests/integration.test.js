@@ -1557,7 +1557,7 @@ async function login(win, doc, email, password) {
     assert.deepStrictEqual(adminMock.state.unhandledRequests, []);
   });
 
-  await check('el modo manual omite las columnas y tabla avanzada aunque el esquema esté disponible', async () => {
+  await check('el modo manual persiste tipo, marca y condición en columnas sin crear inventario avanzado', async () => {
     adminWin.openCreateModal();
     adminDoc.getElementById('pName').value = 'Calzado manual esquema extendido';
     adminDoc.getElementById('pCategory').value = 'moda';
@@ -1578,11 +1578,11 @@ async function login(win, doc, email, password) {
     assert.ok(created);
     assert.strictEqual(created.stock, 2);
     assert.deepStrictEqual(created.variants, ['38', '39']);
-    assert.ok(created.description.includes('rx-manual-fashion:v1:'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'fashion_type'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'brand'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'condition'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'inventory_policy'));
+    assert.ok(!created.description.includes('rx-manual-fashion:v1:'));
+    assert.strictEqual(created.fashion_type, 'calzado');
+    assert.strictEqual(created.brand, 'Marca simulada');
+    assert.strictEqual(created.condition, 'Nuevo');
+    assert.strictEqual(created.inventory_policy, null);
     assert.ok(!adminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
   });
 
