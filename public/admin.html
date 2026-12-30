@@ -45,7 +45,7 @@
         <button type="submit" id="loginSubmit" class="btn btn-primary login-submit">Ingresar al Panel</button>
       </form>
 
-      <p class="login-note">Acceso con Supabase Auth. Las cuentas se crean desde el panel de Supabase. Si no puedes entrar, pide al administrador que restablezca tu contraseña.</p>
+      <p class="login-note">Acceso seguro con correo y contraseña. El administrador puede crear y gestionar las cuentas desde la pestaña Usuarios.</p>
 
       <div class="login-back">
         <a href="index.html">← Volver a la Tienda</a>
@@ -109,6 +109,11 @@
         aria-selected="false" aria-controls="tabContentSettings" data-action="switch-tab" data-tab="settings"
         tabindex="-1" data-admin-only hidden>
         ⚙️ Configuración de tienda
+      </button>
+      <button type="button" id="tabBtnUsers" class="btn btn-secondary" role="tab"
+        aria-selected="false" aria-controls="tabContentUsers" data-action="switch-tab" data-tab="users"
+        tabindex="-1" data-admin-only hidden>
+        👥 Usuarios
       </button>
       <button type="button" id="tabBtnOrders" class="btn btn-secondary" role="tab"
         aria-selected="false" aria-controls="tabContentOrders" data-action="switch-tab" data-tab="orders" tabindex="-1">
@@ -291,6 +296,57 @@
         <p id="storeSettingsStatus" class="admin-data-status" role="status" aria-live="polite">Cargando configuración…</p>
         <button type="submit" class="btn btn-primary" id="saveStoreSettingsBtn">Guardar configuración</button>
       </form>
+    </section>
+
+    <!-- Gestión de cuentas y roles -->
+    <section id="tabContentUsers" class="products-table-card panel-pad admin-users-panel" role="tabpanel"
+      aria-labelledby="tabBtnUsers" hidden data-admin-only>
+      <div class="panel-header">
+        <div>
+          <h2>Usuarios de RamiroX Market</h2>
+          <span class="panel-subtitle">Crea cuentas de vendedores y administradores y consulta quién tiene acceso a la tienda.</span>
+        </div>
+        <div class="panel-actions">
+          <span class="panel-total">Cuentas: <strong id="adminUsersCount">0</strong></span>
+          <button type="button" id="refreshAdminUsersBtn" class="btn btn-secondary btn-sm">↻ Actualizar usuarios</button>
+        </div>
+      </div>
+      <form id="adminUserCreateForm" class="admin-user-create-form">
+        <h3>Crear cuenta</h3>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="adminUserName">Nombre completo *</label>
+            <input type="text" id="adminUserName" class="form-control" required minlength="2" maxlength="80" autocomplete="name">
+          </div>
+          <div class="form-group">
+            <label for="adminUserEmail">Correo electrónico *</label>
+            <input type="email" id="adminUserEmail" class="form-control" required maxlength="254" autocomplete="off" autocapitalize="none">
+          </div>
+          <div class="form-group">
+            <label for="adminUserPassword">Contraseña inicial *</label>
+            <input type="password" id="adminUserPassword" class="form-control" required minlength="10" maxlength="72" autocomplete="new-password">
+            <small class="form-hint">Mínimo 10 caracteres. Entrégala al usuario por un canal privado; no se envía por correo.</small>
+          </div>
+          <div class="form-group">
+            <label for="adminUserRole">Rol *</label>
+            <select id="adminUserRole" class="form-control" required>
+              <option value="staff">Vendedor</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </div>
+        </div>
+        <div class="admin-user-create-actions">
+          <p class="form-hint">La cuenta se confirma al crearla. El usuario podrá iniciar sesión con el correo y la contraseña inicial.</p>
+          <button type="submit" id="createAdminUserBtn" class="btn btn-primary">Crear usuario</button>
+        </div>
+      </form>
+      <p id="adminUsersStatus" class="admin-data-status" role="status" aria-live="polite">Abre esta sección para cargar las cuentas.</p>
+      <div class="admin-users-table-wrap">
+        <table class="admin-users-table">
+          <thead><tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Creado</th><th scope="col">Último acceso</th></tr></thead>
+          <tbody id="adminUsersTableBody"><tr><td colspan="5" class="table-empty">Cargando cuentas…</td></tr></tbody>
+        </table>
+      </div>
     </section>
 
     <!-- Pestaña 2: Historial de Ventas y Pedidos -->
@@ -687,7 +743,7 @@
     aria-labelledby="accountModalTitle" aria-hidden="true">
     <div class="modal-content modal-content--form">
       <h2 id="accountModalTitle" class="modal-title">Mi cuenta</h2>
-      <p class="modal-subtitle">Los usuarios se gestionan en Supabase → Authentication. Aquí puedes cambiar tu contraseña.</p>
+      <p class="modal-subtitle">El administrador gestiona las cuentas desde la pestaña Usuarios. Aquí puedes cambiar tu contraseña.</p>
 
       <div class="account-box">
         <div><span>Correo</span><strong id="accountEmail"></strong></div>
@@ -734,6 +790,7 @@
   <script src="js/supabase.js"></script>
   <script src="js/data.js"></script>
   <script src="js/admin.js"></script>
+  <script src="js/admin-users.js"></script>
   <script src="js/commerce-enhancements.js"></script>
 </body>
 </html>

@@ -162,6 +162,26 @@ function createMock(mockOptions = {}) {
       await tick(mockOptions.productCreateDelayMs);
     }
 
+    if (route === '/functions/v1/admin-users' && method === 'GET') {
+      const users = Object.values(state.users).map((user) => ({
+        id: user.id, email: user.email, name: user.name, role: user.role,
+        created_at: '2026-12-01T10:00:00Z', last_sign_in_at: null, email_confirmed: true
+      }));
+      return respond({ users, total: users.length });
+    }
+
+    if (route === '/functions/v1/admin-users' && method === 'POST') {
+      const email = String(body.email || '').toLowerCase();
+      if (state.users[email]) return respond({ error: 'Ya existe una cuenta con ese correo.' }, 409);
+      const user = {
+        id: randomUUID(), email, name: String(body.name || ''), role: body.role,
+        password: body.password
+      };
+      state.users[email] = user;
+      state.profiles[user.id] = { id: user.id, name: user.name, role: user.role };
+      return respond({ user: { id: user.id, email, name: user.name, role: user.role, email_confirmed: true } }, 201);
+    }
+
     if (route === '/api/admin/ai-product' && method === 'POST') {
       state.aiRequests.push({ body, token });
       return respond(state.aiResponse, 200);
@@ -1131,7 +1151,7 @@ async function login(win, doc, email, password) {
   await check('sin botón de recuperación SMTP y con aviso de restablecimiento por el admin', async () => {
     assert.deepStrictEqual(admin.errors, []);
     assert.strictEqual(adminDoc.getElementById('forgotPasswordBtn'), null);
-    assert.ok(/restablezca/i.test(adminDoc.querySelector('.login-note').textContent));
+    assert.ok(/pestaña Usuarios/i.test(adminDoc.querySelector('.login-note').textContent));
   });
 
   await check('rechaza una contraseña incorrecta', async () => {
@@ -1316,7 +1336,12 @@ async function login(win, doc, email, password) {
     assert.strictEqual(adminDoc.getElementById('tabBtnSettings').getAttribute('aria-selected'), 'true');
 
     dispatchKey('ArrowRight');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnUsers');
+    assert.strictEqual(adminDoc.getElementById('tabBtnUsers').getAttribute('aria-selected'), 'true');
+    dispatchKey('ArrowRight');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnOrders');
+    dispatchKey('ArrowLeft');
+    assert.strictEqual(adminDoc.activeElement.id, 'tabBtnUsers');
     dispatchKey('ArrowLeft');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnSettings');
     dispatchKey('ArrowLeft');
@@ -1331,6 +1356,25 @@ async function login(win, doc, email, password) {
 
     dispatchKey('Home');
     assert.strictEqual(adminDoc.activeElement.id, 'tabBtnProducts');
+  });
+
+  await check('el administrador puede consultar y crear usuarios desde la pestaña Usuarios', async () => {
+    adminWin.switchAdminTab('users');
+    await tick(30);
+    assert.strictEqual(adminDoc.getElementById('tabContentUsers').hidden, false);
+    assert.strictEqual(adminDoc.querySelectorAll('#adminUsersTableBody tr').length, 3);
+    assert.match(adminDoc.getElementById('adminUsersTableBody').textContent, /admin@test.com/);
+
+    adminDoc.getElementById('adminUserName').value = 'Vendedor Nuevo';
+    adminDoc.getElementById('adminUserEmail').value = 'nuevo@test.com';
+    adminDoc.getElementById('adminUserPassword').value = 'ClaveSegura123';
+    adminDoc.getElementById('adminUserRole').value = 'staff';
+    submit(adminDoc.getElementById('adminUserCreateForm'));
+    await tick(40);
+
+    assert.strictEqual(adminMock.state.users['nuevo@test.com'].role, 'staff');
+    assert.strictEqual(adminDoc.querySelectorAll('#adminUsersTableBody tr').length, 4);
+    assert.match(adminDoc.getElementById('adminUsersStatus').textContent, /cuenta\(s\) registradas/);
   });
 
   await check('el administrador puede habilitar y deshabilitar la recogida desde Configuración de tienda', async () => {
@@ -1548,6 +1592,8 @@ async function login(win, doc, email, password) {
     assert.strictEqual(staffDoc.querySelectorAll('[data-action="delete-product"]').length, 0);
     assert.strictEqual(staffDoc.querySelector('[data-action="import-json"]').hidden, true);
     assert.strictEqual(staffDoc.querySelector('[data-action="clear-audit"]').hidden, true);
+    assert.strictEqual(staffDoc.getElementById('tabBtnUsers').hidden, true);
+    assert.strictEqual(staffDoc.getElementById('tabContentUsers').hidden, true);
     assert.strictEqual(staffDoc.getElementById('aiProductAssistant').hidden, true);
   });
 

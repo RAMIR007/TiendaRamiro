@@ -81,19 +81,15 @@ on conflict (id) do update set role = 'admin';
 
 5. Verifica en **Table Editor → profiles** que tu fila tenga `role = admin`.
 
-Para un empleado de ventas, repite el paso 1 y ejecuta lo mismo con `role = 'staff'`:
+Este procedimiento es solo para crear el **primer administrador** (arranque inicial).
+Después de que la Edge Function `admin-users` esté desplegada, no tendrás que volver
+a Authentication ni a Table Editor para gestionar el personal: desde el panel de TiendaRamiro,
+pestaña **Usuarios**, podrás crear vendedores (`staff`) y administradores, y consultar
+las cuentas existentes.
 
-```sql
-insert into public.profiles (id, name, role)
-select id, split_part(email, '@', 1), 'staff'
-from auth.users
-where email = 'ventas@tudominio.com'
-on conflict (id) do update set role = 'staff';
-```
-
-> Toda cuenta nueva nace como **`pending`**: puede iniciar sesión, pero no ve pedidos ni
-> toca el catálogo hasta que un administrador la ascienda a `staff` o `admin`. Es una
-> segunda barrera además de cerrar el registro público.
+> Toda cuenta nueva creada por el mecanismo público nace como **`pending`**. La función
+> administrativa crea y confirma la identidad mediante Supabase Auth y asigna el rol desde
+> el servidor, después de verificar que quien hace la petición sea administrador.
 
 ### Cerrar el registro público
 
@@ -136,7 +132,7 @@ Esta versión ya está migrada. Los archivos que intervienen son:
 | --- | --- |
 | `public/js/supabase-config.js` | URL del proyecto y clave `publishable` |
 | `public/js/supabase.js` | Cliente de Auth y REST (sin SDK) |
-| `public/js/admin.js` | Login con Supabase Auth, perfiles/roles, CRUD y pedidos |
+| `public/js/admin.js` | Login con Supabase Auth, perfiles/roles, CRUD y pedidos |\n| `public/js/admin-users.js` | Interfaz para listar y crear usuarios desde el panel |\n| `supabase/functions/admin-users/index.ts` | API protegida para listar cuentas y crear usuarios/roles |
 | `public/js/cart.js` | Checkout con la RPC `create_order()` |
 | `public/js/store.js` | Catálogo y categorías desde Supabase con caché local del catálogo |
 | `supabase/migrations/` | Tablas, RLS, trigger de perfiles, `create_order()`, categorías y Storage |
