@@ -815,6 +815,8 @@ function openProductShare(productId) {
   const title = document.getElementById('shareSheetProductName');
   if (!overlay) return;
 
+  const sheetTitle = document.getElementById('shareSheetTitle');
+  if (sheetTitle) sheetTitle.textContent = 'Compartir producto';
   if (title) title.textContent = product.name;
   const productUrl = getProductShareUrl(product);
   const encodedUrl = encodeURIComponent(productUrl);
