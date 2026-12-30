@@ -834,7 +834,6 @@ async function checkoutWhatsApp() {
       return;
     }
 
-    clearPendingCheckoutAttempt();
     const message = buildWhatsAppMessage(data, totalCents, orderCode, currency);
     openWhatsApp(buildWhatsAppUrl(message));
 
