@@ -31,6 +31,25 @@ function installProductResponse(product, assertions = () => {}) {
   return { restore: () => { globalThis.fetch = originalFetch; }, calls: () => calls };
 }
 
+test("store share preview uses RamiroX branding, a Moda image and returns to the full catalog", async () => {
+  const response = await worker.fetch(new Request("https://shop.example/share-store"), makeEnv());
+  const html = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(html, /og:site_name" content="RamiroX Market"/);
+  assert.match(html, /og:title" content="RamiroX Market \| Moda, calzado y artículos seleccionados"/);
+  assert.match(html, /og:description/);
+  assert.match(html, /og:image" content="https:\/\/zpttucawhdmhgqeuzaup\.supabase\.co\/storage\/v1\/object\/public\/product-images\/products\/a17fac3a-b14a-4cba-8031-f7aca89b87ab\.webp"/);
+  assert.match(html, /window\.location\.replace\("https:\/\/shop\.example\/"\)/);
+  assert.doesNotMatch(html, /\/share\/[0-9a-f-]{36}/);
+});
+
+test("store share preview supports HEAD without a response body", async () => {
+  const response = await worker.fetch(new Request("https://shop.example/share-store", { method: "HEAD" }), makeEnv());
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "");
+  assert.match(response.headers.get("content-type"), /text\/html/);
+});
+
 test("product preview contains safe Open Graph metadata, current price and availability", async () => {
   const mock = installProductResponse({
     id: productId,
