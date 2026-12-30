@@ -39,6 +39,25 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM public.products
+    WHERE id = '10000000-0000-4000-8000-000000000008'
+      AND category = 'moda'
+      AND fashion_type = 'sudadera con capucha'
+      AND brand = 'Adidas'
+      AND condition = 'Nuevo con etiquetas'
+      AND description NOT LIKE '%rx-manual-fashion:v1:%'
+  ) THEN
+    RAISE EXCEPTION 'No se conservó el tipo personalizado de la sudadera Adidas';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.categories
+    WHERE key = 'tipo-moda-sudadera-con-capucha' AND active = false
+  ) THEN
+    RAISE EXCEPTION 'No se creó la opción persistente para sudadera con capucha';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products
     WHERE id = '10000000-0000-4000-8000-000000000003'
       AND category = 'moda'
       AND subcategory = 'Calzado deportivo'
