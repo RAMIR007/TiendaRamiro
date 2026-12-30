@@ -1592,6 +1592,8 @@ async function login(win, doc, email, password) {
     assert.strictEqual(staffDoc.querySelectorAll('[data-action="delete-product"]').length, 0);
     assert.strictEqual(staffDoc.querySelector('[data-action="import-json"]').hidden, true);
     assert.strictEqual(staffDoc.querySelector('[data-action="clear-audit"]').hidden, true);
+    assert.strictEqual(staffDoc.getElementById('tabBtnUsers').hidden, true);
+    assert.strictEqual(staffDoc.getElementById('tabContentUsers').hidden, true);
     assert.strictEqual(staffDoc.getElementById('aiProductAssistant').hidden, true);
   });
 
