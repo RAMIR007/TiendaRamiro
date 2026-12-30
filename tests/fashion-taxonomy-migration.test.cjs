@@ -7,7 +7,8 @@ const sql = fs.readFileSync(migrationPath, 'utf8');
 
 assert.match(sql, /ADD COLUMN IF NOT EXISTS subcategory/i);
 assert.match(sql, /DROP CONSTRAINT IF EXISTS products_fashion_type_check/i);
-assert.ok(sql.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}$'"));
+assert.ok(sql.includes("fashion_type ~ '^[[:alnum:]][[:alnum:] -]{1,39}'"));
+assert.ok(sql.includes("fashion_type !~ '[^[:alnum:] -]'"));
 assert.match(sql, /regexp_match\(description, '<!--rx-manual-fashion/i);
 assert.match(sql, /fashion_type = COALESCE/i);
 assert.match(sql, /condition = COALESCE/i);
