@@ -1,0 +1,3 @@
+# La plataforma valida el JWT antes de invocar esta función.
+[functions.admin-users]
+verify_jwt = true
