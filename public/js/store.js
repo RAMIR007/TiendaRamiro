@@ -740,6 +740,65 @@ function getProductShareMessage(product, productUrl) {
   ].filter(Boolean).join('\n\n');
 }
 
+function getStoreShareUrl() {
+  return new URL('/share-store', window.location.origin).toString();
+}
+
+function openStoreShare() {
+  shareProduct = null;
+  shareLastFocused = document.activeElement;
+  shareOpenedFromProductModal = false;
+  const overlay = document.getElementById('shareSheetOverlay');
+  if (!overlay) return;
+  const title = document.getElementById('shareSheetTitle');
+  const name = document.getElementById('shareSheetProductName');
+  if (title) title.textContent = 'Compartir RamiroX Market';
+  if (name) name.textContent = 'Catálogo completo · Moda, tecnología y hogar';
+  const storeUrl = getStoreShareUrl();
+  const message = ['🛍️ RamiroX Market', 'Explora el catálogo y coordina tu pedido por WhatsApp.', storeUrl].join('\n\n');
+  const encodedUrl = encodeURIComponent(storeUrl);
+  const encodedMessage = encodeURIComponent(message);
+  const links = {
+    whatsapp: `https://wa.me/?text=${encodedMessage}`,
+    facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+    telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodedMessage}`
+  };
+  Object.entries(links).forEach(([target, href]) => {
+    const link = overlay.querySelector(`[data-share-target="${target}"]`);
+    if (link) link.href = href;
+  });
+  overlay.hidden = false;
+  overlay.classList.add('active');
+  overlay.setAttribute('aria-hidden', 'false');
+  overlay.querySelector('[data-share-target="close"]')?.focus();
+}
+
+async function shareStoreTo(target) {
+  const storeUrl = getStoreShareUrl();
+  const message = ['🛍️ RamiroX Market', 'Explora el catálogo y coordina tu pedido por WhatsApp.', storeUrl].join('\n\n');
+  if (target === 'system') {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'RamiroX Market', text: message, url: storeUrl });
+        closeProductShare();
+      } catch (error) {
+        if (error && error.name !== 'AbortError') {
+          console.error('[share] native store share failed', error);
+          showToast('No se pudo abrir el menú de compartir');
+        }
+      }
+    } else {
+      closeProductShare();
+      await copyProductShareLink(storeUrl);
+    }
+    return;
+  }
+  if (target === 'copy') {
+    closeProductShare();
+    await copyProductShareLink(storeUrl);
+  }
+}
+
 function openProductShare(productId) {
   const product = findProduct(productId);
   if (!product) return;
@@ -756,6 +815,8 @@ function openProductShare(productId) {
   const title = document.getElementById('shareSheetProductName');
   if (!overlay) return;
 
+  const sheetTitle = document.getElementById('shareSheetTitle');
+  if (sheetTitle) sheetTitle.textContent = 'Compartir producto';
   if (title) title.textContent = product.name;
   const productUrl = getProductShareUrl(product);
   const encodedUrl = encodeURIComponent(productUrl);
@@ -962,6 +1023,8 @@ function setupModalEvents() {
 
 function setupShareEvents() {
   const overlay = document.getElementById('shareSheetOverlay');
+  const storeShareButton = document.querySelector('[data-action="share-store"]');
+  storeShareButton?.addEventListener('click', openStoreShare);
   if (!overlay) return;
 
   overlay.addEventListener('click', (event) => {
@@ -983,6 +1046,7 @@ function setupShareEvents() {
       closeProductShare();
       return;
     }
-    shareProductTo(target);
+    if (shareProduct) shareProductTo(target);
+    else shareStoreTo(target);
   });
 }
