@@ -42,6 +42,7 @@ SET
     WHEN 'zapatos-de-mujer' THEN 'calzado de mujer'
   END),
   brand = COALESCE(brand, CASE WHEN name ILIKE '%Reebok%' THEN 'Reebok' END),
+  condition = COALESCE(condition, CASE WHEN name ILIKE '%Reebok%' THEN 'Como nuevo' END),
   category = 'moda'
 WHERE category IN ('ropa-de-hombre', 'zapatos-de-hombre', 'zapatos-de-mujer');
 
@@ -52,7 +53,8 @@ SET
   category = 'moda',
   subcategory = 'Calzado deportivo',
   fashion_type = COALESCE(fashion_type, 'calzado deportivo'),
-  brand = COALESCE(brand, 'Under Armour')
+  brand = COALESCE(brand, 'Under Armour'),
+  condition = COALESCE(condition, 'Como nuevo')
 WHERE category = 'deportes'
   AND name ILIKE '%Charged Bandit Trail 3%';
 
