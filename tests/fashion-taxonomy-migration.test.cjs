@@ -6,6 +6,8 @@ const migrationPath = path.join(__dirname, '..', 'supabase', 'migrations', '2026
 const sql = fs.readFileSync(migrationPath, 'utf8');
 
 assert.match(sql, /ADD COLUMN IF NOT EXISTS subcategory/i);
+assert.match(sql, /DROP CONSTRAINT IF EXISTS products_fashion_type_check/i);
+assert.match(sql, /fashion_type ~ '\\^\[\[:alnum:\]\]/i);
 assert.match(sql, /regexp_match\(description, '<!--rx-manual-fashion/i);
 assert.match(sql, /fashion_type = COALESCE/i);
 assert.match(sql, /condition = COALESCE/i);
