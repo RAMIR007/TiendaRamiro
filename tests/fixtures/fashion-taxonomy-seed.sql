@@ -40,5 +40,5 @@ VALUES
   ('10000000-0000-4000-8000-000000000008',
    'Sudadera Adidas Morada',
    'moda', 3200, 8, 'Nuevo',
-   E'Sudadera Adidas para mujer.\\n\\n<!--rx-manual-fashion:v1:eyJmYXNoaW9uVHlwZSI6InN1ZGFkZXJhIGNvbiBjYXB1Y2hhIiwiYnJhbmQiOiJBZGlkYXMiLCJjb25kaXRpb24iOiJOdWV2byBjb24gZXRpcXVldGFzIn0=-->',
+   E'Sudadera Adidas para mujer.\n\n<!--rx-manual-fashion:v1:eyJmYXNoaW9uVHlwZSI6InN1ZGFkZXJhIGNvbiBjYXB1Y2hhIiwiYnJhbmQiOiJBZGlkYXMiLCJjb25kaXRpb24iOiJOdWV2byBjb24gZXRpcXVldGFzIn0=-->',
    true, NULL, NULL, NULL);
