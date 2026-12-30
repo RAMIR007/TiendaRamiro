@@ -112,11 +112,11 @@ jobs:
             fi
 
             supabase_skip_ok=false
-            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" ) ]]; then
+            if [[ "$db_changed" == "false" || ( "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ) || ( "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" || "$referral_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" ) ]]; then
               supabase_skip_ok=true
             fi
             supabase_preview_required_pending=0
-            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( ( "$supabase_skip_allowed" == "true" && "$migration_recovery" == "true" ) || ( ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" && "$migration_test_success" == "true" ) ) ]]; then
+            if [[ "$db_changed" == "true" && "$supabase_preview_success" != "true" && ! ( ( "$supabase_skip_allowed" == "true" && "$migration_recovery" == "true" ) || ( ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" || "$referral_migration_scope" == "true" ) && "$supabase_preview_skipped" == "true" && "$migration_test_success" == "true" ) ) ]]; then
               supabase_preview_required_pending=1
             fi
 
@@ -179,7 +179,7 @@ jobs:
             echo "Dependency/security audit was not applicable: package manifests and Dependabot configuration were unchanged. CI workflow changes require separate security review."
           fi
           echo "This workflow is read-only. It cannot merge, push, deploy, run migrations, or modify production."
-          if [[ "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" ) && "$migration_test_success" == "true" && "$supabase_preview_skipped" == "true" ]]; then
+          if [[ "$db_changed" == "true" && ( "$fashion_migration_scope" == "true" || "$currency_migration_scope" == "true" || "$sales_status_migration_scope" == "true" || "$commerce_migration_scope" == "true" || "$fashion_classification_migration_scope" == "true" || "$fashion_taxonomy_migration_scope" == "true" || "$referral_migration_scope" == "true" ) && "$migration_test_success" == "true" && "$supabase_preview_skipped" == "true" ]]; then
             echo "Supabase Preview was unavailable; the exact-SHA migration was executed and lifecycle-tested on a disposable PostgreSQL 17 service. No live Supabase migration was executed."
           elif [[ "$migration_recovery" == "true" && "$supabase_skip_allowed" == "true" ]]; then
             echo "Supabase Preview was skipped because preview branches are disabled; the Orchestrator verified exact migration versions and remote schema read-only. No migration was executed."
