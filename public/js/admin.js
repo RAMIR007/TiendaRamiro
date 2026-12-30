@@ -316,8 +316,8 @@ async function loadCategories() {
 /* ------------------------------------------------------------------ */
 
 function switchAdminTab(tabKey) {
-  if (['fashion', 'promotions', 'settings'].includes(tabKey) && !isAdmin()) return;
-  const tabs = ['products', 'fashion', 'promotions', 'settings', 'orders', 'reports', 'audit'];
+  if (['fashion', 'promotions', 'settings', 'users'].includes(tabKey) && !isAdmin()) return;
+  const tabs = ['products', 'fashion', 'promotions', 'settings', 'users', 'orders', 'reports', 'audit'];
 
   tabs.forEach((tab) => {
     const capitalized = tab.charAt(0).toUpperCase() + tab.slice(1);
@@ -338,6 +338,7 @@ function switchAdminTab(tabKey) {
   if (tabKey === 'fashion') renderFashionAdminWorkspace();
   if (tabKey === 'promotions') loadStorePromotion();
   if (tabKey === 'settings') loadStoreSettings();
+  if (tabKey === 'users') loadAdminUsers();
   if (tabKey === 'orders') renderOrdersHistory();
   if (tabKey === 'reports') renderReports();
   if (tabKey === 'audit') renderAuditLogs();
