@@ -24,7 +24,7 @@ const checks = [
   ['la API consulta la fila de promoción según sección', api.includes("scope === 'fashion' ? 2 : 1")],
   ['la API confirma que la promoción se guardó y rechaza filas inexistentes', api.includes("prefer: 'return=representation'") && api.includes('if (!updated)') && api.includes('configuración correspondiente no existe')],
   ['el panel contiene formularios independientes de promoción', html.includes('id="storePromotionForm"') && html.includes('id="fashionPromotionForm"') && admin.includes("handleSaveStorePromotion(event, 'fashion')")],
-  ['el formulario permite escribir tipos personalizados', html.includes('id="pFashionType" class="form-control" list="fashionTypeOptions"') && admin.includes("normalizeFashionType(document.getElementById('pFashionType')")],
+  ['el formulario selecciona tipos y permite crear otros desde la lista persistente', html.includes('<select id="pFashionType"') && html.includes('id="addFashionTypeBtn"') && admin.includes('async function handleCreateFashionType') && admin.includes("normalizeFashionType(document.getElementById('pFashionType')")],
   ['el filtro administrativo descubre tipos personalizados del catálogo', admin.includes('function fillFashionAdminTypeFilter') && admin.includes('fillFashionAdminTypeFilter(allFashion.map((product) => product.fashionType))')],
   ['la IA acepta tipos personalizados con validación acotada', worker.includes('const rawFashionType') && worker.includes('fashionType: { type: ["string", "null"] }') && !worker.includes('fashionType: { type: ["string", "null"], enum:')]
 ];

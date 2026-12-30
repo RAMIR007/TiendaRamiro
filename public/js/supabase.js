@@ -3,7 +3,7 @@
 // Requiere: js/config.js, js/utils.js y js/data.js cargados antes de usar sus funciones.
 
 const SUPABASE_SESSION_KEY = 'rx_sb_session';
-const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at,sales_status';
+const SUPABASE_PRODUCT_SELECT_LEGACY = 'id,name,category,subcategory,price_cents,stock,supplier_available,badge,description,images,variants,active,created_at,sales_status';
 const SUPABASE_PRODUCT_SELECT = `${SUPABASE_PRODUCT_SELECT_LEGACY},currency,discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_PRODUCT_SELECT_NO_CURRENCY = `${SUPABASE_PRODUCT_SELECT_LEGACY},discount_enabled,discount_percent,discount_mode,discount_starts_at,discount_ends_at`;
 const SUPABASE_FASHION_PUBLIC_FIELDS = 'fashion_type,brand,condition,inventory_policy,product_variants(id,label,size,size_system,color,stock,active)';
@@ -285,6 +285,7 @@ function mapProductRow(row, includeCosts) {
     id: row.id,
     name: row.name,
     category: row.category,
+    subcategory: row.subcategory,
     sales_status: row.sales_status,
     currency: row.currency,
     price: (Number(row.price_cents) || 0) / 100,
@@ -323,6 +324,7 @@ function productToRow(product) {
   const row = {
     name: product.name,
     category: product.category,
+    subcategory: product.subcategory || null,
     price_cents: toCents(product.price),
     ...(currencySchemaAvailable ? { currency: normalizeCurrency(product.currency) } : {}),
     stock: Math.max(0, Math.floor(Number(product.stock) || 0)),
@@ -342,7 +344,7 @@ function productToRow(product) {
     row.discount_ends_at = product.discountEndsAt || null;
   }
 
-  if (fashionSchemaAvailable && product.manualFashion !== true) {
+  if (fashionSchemaAvailable) {
     row.fashion_type = product.fashionType || null;
     row.brand = product.brand || null;
     row.condition = product.condition || null;
@@ -402,7 +404,7 @@ async function createCategoryInApi(category) {
       key: category.key,
       label: category.label,
       emoji: category.emoji || '📦',
-      active: true
+      active: category.active !== false
     },
     prefer: 'return=representation'
   });

@@ -125,7 +125,7 @@ function renderAdminOverview() {
   setText('adminKpiProducts', productsCache.length);
   setText('adminKpiActive', `Activos: ${active.length}`);
   setText('adminKpiLowStock', low.length);
-  setText('adminKpiCategories', STORE_CONFIG.categories.length);
+  setText('adminKpiCategories', STORE_CONFIG.categories.filter((category) => category.active !== false && !String(category.key || '').startsWith('tipo-moda-')).length);
   setText('adminKpiOrders', ordersCache.length);
   setText('adminKpiOrdersHint', ordersError ? 'No se pudo consultar el historial' : 'Pedidos guardados');
   const status = document.getElementById('adminDataStatus');
@@ -143,9 +143,11 @@ function renderCategoryFilterOptions() {
   const select = document.getElementById('adminCategoryFilter');
   if (!select) return;
   const selected = select.value;
-  select.innerHTML = '<option value="">Todas las categorías</option>' + STORE_CONFIG.categories.map((category) =>
+  const sections = STORE_CONFIG.categories.filter((category) =>
+    category.active !== false && !String(category.key || '').startsWith('tipo-moda-'));
+  select.innerHTML = '<option value="">Todas las secciones</option>' + sections.map((category) =>
     `<option value="${escapeHtml(category.key)}">${escapeHtml(category.label)}</option>`).join('');
-  if (STORE_CONFIG.categories.some((category) => category.key === selected)) select.value = selected;
+  if (sections.some((category) => category.key === selected)) select.value = selected;
 }
 
 function getFilteredAdminProducts() {
@@ -278,21 +280,40 @@ function applyRolePermissions() {
   });
 }
 
+function renderFashionTypeOptions(selectedValue) {
+  const select = document.getElementById('pFashionType');
+  if (!select) return;
+  const current = selectedValue !== undefined ? selectedValue : select.value;
+  const savedTypes = STORE_CONFIG.categories
+    .filter((category) => String(category.key || '').startsWith('tipo-moda-'))
+    .map((category) => category.label);
+  const productTypes = productsCache.map((product) => product.fashionType);
+  const defaults = [
+    'ropa', 'calzado', 'accesorio', 'calzado de hombre', 'calzado de mujer',
+    'ropa de hombre', 'ropa de mujer', 'calzado deportivo', 'ropa deportiva'
+  ];
+  const types = Array.from(new Set([...defaults, ...savedTypes, ...productTypes]
+    .map(normalizeFashionType).filter(Boolean)))
+    .sort((left, right) => left.localeCompare(right, 'es'));
+  select.innerHTML = '<option value="">Selecciona un tipo de artículo</option>' +
+    types.map((type) => `<option value="${escapeHtml(type)}">${escapeHtml(formatFashionTypeLabel(type))}</option>`).join('');
+  const normalized = normalizeFashionType(current);
+  select.value = normalized && types.includes(normalized) ? normalized : '';
+}
+
 function renderCategoryOptions() {
   const select = document.getElementById('pCategory');
   if (!select) return;
-
-  const categories = Array.isArray(STORE_CONFIG.categories) && STORE_CONFIG.categories.length > 0
-    ? STORE_CONFIG.categories
-    : [{ key: 'general', label: 'General', emoji: '📦' }];
-  select.innerHTML = categories
+  const categories = (Array.isArray(STORE_CONFIG.categories) ? STORE_CONFIG.categories : [])
+    .filter((category) => category.active !== false && !String(category.key || '').startsWith('tipo-moda-'));
+  const options = categories.length > 0
+    ? categories
+    : [{ key: 'general', label: 'General', emoji: '📦', active: true }];
+  select.innerHTML = options
     .map((category) => `<option value="${escapeHtml(category.key)}">${escapeHtml(category.label)}</option>`)
     .join('');
-
-  if (categories.length > 0) {
-    const currentValue = select.value || categories[0].key;
-    select.value = categories.some((category) => category.key === currentValue) ? currentValue : categories[0].key;
-  }
+  const currentValue = select.value || options[0].key;
+  select.value = options.some((category) => category.key === currentValue) ? currentValue : options[0].key;
 }
 
 async function loadCategories() {
@@ -302,6 +323,7 @@ async function loadCategories() {
     categoriesError = '';
     renderCategoryOptions();
     renderCategoryFilterOptions();
+    renderFashionTypeOptions();
     renderAdminOverview();
   } catch (error) {
     console.error('[categories]', error);
@@ -494,6 +516,7 @@ async function loadProducts() {
 
   renderSuppliersDatalist();
   renderFashionSchemaStatus();
+  renderFashionTypeOptions();
   renderAdminTable();
   renderFashionAdminWorkspace();
   renderAdminOverview();
@@ -793,7 +816,7 @@ function inferAutomaticBadge(product) {
 
   const createdAt = product.createdAt ? new Date(product.createdAt).getTime() : Date.now();
   const isRecent = Date.now() - createdAt <= 14 * 24 * 60 * 60 * 1000;
-  return isRecent ? 'Nuevo' : null;
+  return isRecent ? 'Recién añadido' : null;
 }
 
 function syncCommissionPreview() {
@@ -1049,6 +1072,14 @@ function handleFashionVariantInput(event) {
 
 function setupFashionAdminEvents() {
   document.getElementById('pFashionType')?.addEventListener('change', syncFashionEditorVisibility);
+  document.getElementById('addFashionTypeBtn')?.addEventListener('click', () => {
+    if (!requireAdmin('crear tipos de artículo de Moda')) return;
+    const row = document.getElementById('newFashionTypeRow');
+    if (row) row.hidden = !row.hidden;
+    const input = document.getElementById('newFashionTypeInput');
+    if (input) { input.focus(); input.select(); }
+  });
+  document.getElementById('saveFashionTypeBtn')?.addEventListener('click', handleCreateFashionType);
   document.getElementById('pFashionMode')?.addEventListener('change', syncFashionEditorVisibility);
   document.getElementById('pCategory')?.addEventListener('change', syncFashionEditorVisibility);
   document.getElementById('pInventoryPolicy')?.addEventListener('change', updateFashionInventoryTotals);
@@ -1075,6 +1106,7 @@ function openCreateModal() {
   const form = document.getElementById('productForm');
   if (form) form.reset();
   fashionVariantDrafts = [];
+  renderFashionTypeOptions('');
   document.getElementById('pFashionType').value = '';
   if (document.getElementById('pFashionMode')) document.getElementById('pFashionMode').value = 'manual';
   document.getElementById('pBrand').value = '';
@@ -1137,6 +1169,7 @@ function openEditModal(productId) {
   fashionVariantDrafts = (product.inventoryVariants || []).map((variant) => ({ ...variant }));
   const fashionMode = document.getElementById('pFashionMode');
   if (fashionMode) fashionMode.value = product.manualFashion ? 'manual' : (product.inventoryPolicy || product.inventoryVariants?.length ? 'advanced' : 'manual');
+  renderFashionTypeOptions(product.fashionType || '');
   document.getElementById('pFashionType').value = product.fashionType || '';
   document.getElementById('pBrand').value = product.brand || '';
   document.getElementById('pCondition').value = product.condition || '';
@@ -1564,7 +1597,7 @@ function collectProductFormRequirementErrors() {
     if (!fashionType?.value.trim()) {
       firstInvalid ||= fashionType;
       if (fashionType) invalidFields.push(fashionType);
-      errors.push('Tipo de artículo: selecciona o escribe ropa, calzado o accesorio.');
+      errors.push('Tipo de artículo: selecciona una opción del desplegable o crea un tipo nuevo.');
     }
     if (!condition?.value) {
       firstInvalid ||= condition;
@@ -1773,6 +1806,7 @@ async function handleSaveProduct(event) {
 
     if (existing && normalizeCurrency(existing.currency) !== currency
       && !confirm(`Vas a cambiar la moneda de ${normalizeCurrency(existing.currency)} a ${currency}. El precio, costo y comisión actuales conservarán su valor numérico y se interpretarán en la nueva moneda; no habrá conversión automática. ¿Continuar?`)) {
+      setPersistentSaveMessage('Guardado cancelado. No se modificó el producto.');
       return;
     }
 
@@ -1833,9 +1867,11 @@ async function handleSaveProduct(event) {
       }
     }
 
-    const validCategory = STORE_CONFIG.categories.some((option) => option.key === category)
+    const validSections = STORE_CONFIG.categories.filter((option) =>
+      option.active !== false && !String(option.key || '').startsWith('tipo-moda-'));
+    const validCategory = validSections.some((option) => option.key === category)
       ? category
-      : STORE_CONFIG.categories[0].key;
+      : (validSections[0]?.key || 'general');
     let fashionCondition = null;
     let fashionBrand = null;
     let inventoryPolicy = null;
@@ -2003,13 +2039,14 @@ async function handleSaveProduct(event) {
       stock: finalStock,
       supplierAvailable,
       badge: autoBadge,
-      description: manualFashion
+      description: manualFashion && !fashionSchemaAvailable
         ? encodeManualFashionDescription(plainDescription, {
           fashionType,
           brand: fashionBrand,
           condition: fashionCondition
         })
         : plainDescription,
+      subcategory: existing?.subcategory || null,
       images: remoteImages.length > 0 ? [...new Set(remoteImages)] : (existing ? existing.images : []),
       variants,
       fashionType: fashionType || null,
@@ -2994,6 +3031,8 @@ async function handleCreateCategory() {
     const category = await createCategoryInApi({ key, label, emoji: '📦' });
     STORE_CONFIG.categories = await fetchCategoriesFromApi({ includeInactive: true });
     renderCategoryOptions();
+    renderCategoryFilterOptions();
+    renderAdminOverview();
 
     const select = document.getElementById('pCategory');
     if (select) select.value = category.key;
@@ -3007,5 +3046,38 @@ async function handleCreateCategory() {
       ? 'Ya existe una categoría con esa clave'
       : (error.message || 'No se pudo guardar la categoría en Supabase');
     showToast(message);
+  }
+}
+
+async function handleCreateFashionType() {
+  if (!requireAdmin('crear tipos de artículo de Moda')) return;
+  const input = document.getElementById('newFashionTypeInput');
+  const label = input?.value.trim() || '';
+  const normalized = normalizeFashionType(label);
+  if (!normalized || label.length > 40) {
+    showToast('Escribe un tipo válido de 2 a 40 caracteres.');
+    input?.focus();
+    return;
+  }
+  const existingTypes = Array.from(document.getElementById('pFashionType')?.options || [])
+    .map((option) => normalizeFashionType(option.value)).filter(Boolean);
+  if (existingTypes.includes(normalized)) {
+    renderFashionTypeOptions(normalized);
+    showToast('Ese tipo de artículo ya existe.');
+    return;
+  }
+  const slug = createCategoryKey(label).slice(0, 22);
+  const key = `tipo-moda-${slug}`;
+  try {
+    const saved = await createCategoryInApi({ key, label: formatFashionTypeLabel(normalized), emoji: '👕', active: false });
+    STORE_CONFIG.categories = await fetchCategoriesFromApi({ includeInactive: true });
+    renderFashionTypeOptions(normalized);
+    const row = document.getElementById('newFashionTypeRow');
+    if (row) row.hidden = true;
+    if (input) input.value = '';
+    showToast(`Tipo de artículo guardado: ${saved.label}`);
+  } catch (error) {
+    console.error('[fashion-type-create]', error);
+    showToast(error.status === 409 ? 'Ese tipo ya existe.' : (error.message || 'No se pudo guardar el tipo de artículo.'));
   }
 }

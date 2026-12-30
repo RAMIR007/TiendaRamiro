@@ -261,6 +261,8 @@ test('admin carga el catálogo y abre/cierra el formulario Nuevo Producto sin es
   await expect(page.locator('#pStock')).toBeVisible();
   await page.locator('#pCategory').selectOption('moda');
   await expect(page.locator('#pFashionType')).toBeVisible();
+  await expect(page.locator('#pFashionType').locator('option[value="ropa"]')).toHaveCount(1);
+  await page.locator('#pFashionType').selectOption('ropa');
   await page.locator('#aiProductDetails summary').click();
   await expect(page.locator('#aiProductAssistant')).toBeVisible();
   await expect(page.locator('#aiAnalyzeProductBtn')).toBeDisabled();

@@ -26,6 +26,27 @@ create table public.products (
 
 grant select on public.products to anon, authenticated;
 
+create table public.categories (
+  key text primary key,
+  label text not null,
+  emoji text,
+  active boolean not null default true
+);
+
+insert into public.categories(key, label, emoji, active) values
+  ('tecnologia', 'Tecnología', '⚡', true),
+  ('moda', 'Moda & Calzado', '👟', true),
+  ('hogar', 'Hogar & Accesorios', '🏠', true),
+  ('ropa-de-hombre', 'Ropa de hombre', '👕', true),
+  ('zapatos-de-hombre', 'Calzado de hombre', '👞', true),
+  ('zapatos-de-mujer', 'Calzado de mujer', '👟', true),
+  ('deportes', 'Deportes', '⚽', true),
+  ('camping', 'Camping', '⛺', true),
+  ('electrodomesticos', 'Electrodomésticos', '🏠', true),
+  ('estaciones-de-energia', 'Estaciones de energía', '🔋', true),
+  ('higiene-personal', 'Higiene personal', '🧴', true),
+  ('utiles-del-hogar', 'Útiles del hogar', '🧹', true);
+
 create table public.profiles (
   id uuid primary key default gen_random_uuid(),
   name text not null default '',

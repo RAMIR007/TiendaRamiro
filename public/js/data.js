@@ -188,11 +188,15 @@ function normalizeProduct(raw) {
   const commissionType = raw.commissionType === 'amount' ? 'amount' : 'percent';
   const createdAt = typeof (raw.created_at ?? raw.createdAt) === 'string' ? (raw.created_at ?? raw.createdAt) : null;
   const parsedDescription = parseManualFashionDescription(raw.description);
-  const manualFashion = Boolean(parsedDescription.metadata) || raw.manualFashion === true;
   const fashionType = parsedDescription.metadata?.fashionType ?? raw.fashion_type ?? raw.fashionType;
   const brand = parsedDescription.metadata ? parsedDescription.metadata.brand : raw.brand;
   const condition = parsedDescription.metadata ? parsedDescription.metadata.condition : raw.condition;
   const inventoryPolicy = raw.inventory_policy ?? raw.inventoryPolicy;
+  const manualFashion = Boolean(parsedDescription.metadata) || raw.manualFashion === true
+    || (Boolean(fashionType) && !inventoryPolicy && inventoryVariants.length === 0);
+  const subcategory = typeof raw.subcategory === 'string' && raw.subcategory.trim()
+    ? raw.subcategory.trim()
+    : null;
   const initialStockTotalRaw = raw.initial_stock_total ?? raw.initialStockTotal;
   const retiredAt = raw.retired_at ?? raw.retiredAt;
   const retirementReason = raw.retirement_reason ?? raw.retirementReason;
@@ -204,6 +208,7 @@ function normalizeProduct(raw) {
     id,
     name,
     category,
+    subcategory,
     salesStatus,
     currency: normalizeCurrency(raw.currency),
     price: Number.isFinite(price) && price >= 0 ? Math.round(price * 100) / 100 : 0,

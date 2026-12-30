@@ -1788,6 +1788,7 @@ select.checkout-input option {
 .fashion-filters .form-control { min-width: 0; width: 100%; }
 .fashion-filters > button { align-self: end; min-height: 42px; }
 .product-fashion-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0; }
+.product-subcategory { display: block; margin-top: .12rem; color: var(--text-muted); font-size: .74rem; }
 .product-fashion-meta span, .fashion-meta {
   display: inline-flex;
   align-items: center;
@@ -1799,6 +1800,11 @@ select.checkout-input option {
   padding: .18rem .45rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-full);
+}
+.product-fashion-meta .product-condition-label {
+  border-color: rgba(20, 184, 166, .45);
+  color: var(--text-main);
+  font-weight: 700;
 }
 .fashion-meta {
   display: block;

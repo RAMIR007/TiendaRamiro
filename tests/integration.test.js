@@ -100,7 +100,9 @@ function createMock(mockOptions = {}) {
     categories: [
       { key: 'tecnologia', label: 'Tecnología', emoji: '⚡', active: true },
       { key: 'moda', label: 'Moda & Calzado', emoji: '👟', active: true },
-      { key: 'hogar', label: 'Hogar & Accesorios', emoji: '🏠', active: true }
+      { key: 'hogar', label: 'Hogar & Accesorios', emoji: '🏠', active: true },
+      { key: 'tipo-moda-ropa', label: 'Ropa', emoji: '👕', active: false },
+      { key: 'tipo-moda-calzado', label: 'Calzado', emoji: '👟', active: false }
     ],
     productLocations: [
       {
@@ -876,6 +878,17 @@ async function login(win, doc, email, password) {
   const legacyAdminMock = createMock({ fashionSchemaMissing: true });
   const legacyAdmin = await loadPage('public/admin.html', legacyAdminMock);
   await login(legacyAdmin.win, legacyAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('crea tipos de Moda como opciones internas sin añadir secciones públicas', async () => {
+    legacyAdmin.doc.getElementById('addFashionTypeBtn').click();
+    legacyAdmin.doc.getElementById('newFashionTypeInput').value = 'Chaqueta deportiva';
+    legacyAdmin.doc.getElementById('saveFashionTypeBtn').click();
+    await tick(120);
+    const savedType = legacyAdminMock.state.categories.find((category) => category.key === 'tipo-moda-chaqueta-deportiva');
+    assert.ok(savedType, 'el tipo no se guardó en Supabase');
+    assert.strictEqual(savedType.active, false);
+    assert.strictEqual(legacyAdmin.doc.getElementById('pFashionType').value, 'chaqueta deportiva');
+    assert.ok(!Array.from(legacyAdmin.doc.getElementById('pCategory').options).some((option) => option.value.startsWith('tipo-moda-')));
+  });
   await check('el panel bloquea el editor de moda y explica la migración pendiente', () => {
     assert.strictEqual(legacyAdmin.doc.getElementById('fashionSchemaStatus').hidden, false);
     legacyAdmin.win.openCreateModal();
@@ -948,6 +961,44 @@ async function login(win, doc, email, password) {
     assert.ok(!legacyAdminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
   });
 
+  const legacyManualProduct = legacyAdminMock.state.products.find((item) => item.name === 'Camiseta manual de prueba');
+  legacyManualProduct.badge = 'Nuevo'; // dato histórico: no debe confundirse con la condición real.
+
+  const currentSchemaMock = createMock();
+  const currentSchemaAdmin = await loadPage('public/admin.html', currentSchemaMock);
+  await login(currentSchemaAdmin.win, currentSchemaAdmin.doc, 'admin@test.com', 'Admin12345');
+  await check('crea y edita moda usando columnas estructuradas de condición y tipo', async () => {
+    currentSchemaAdmin.win.openCreateModal();
+    currentSchemaAdmin.doc.getElementById('pCategory').value = 'moda';
+    currentSchemaAdmin.doc.getElementById('pCategory').dispatchEvent(new currentSchemaAdmin.win.Event('change', { bubbles: true }));
+    currentSchemaAdmin.doc.getElementById('pName').value = 'Chaqueta estructurada de prueba';
+    currentSchemaAdmin.doc.getElementById('pFashionType').value = 'ropa';
+    currentSchemaAdmin.doc.getElementById('pBrand').value = 'Marca estructurada';
+    currentSchemaAdmin.doc.getElementById('pCondition').value = 'Nuevo con etiquetas';
+    currentSchemaAdmin.doc.getElementById('pPrice').value = '29.99';
+    currentSchemaAdmin.doc.getElementById('pStock').value = '3';
+    currentSchemaAdmin.doc.getElementById('pDesc').value = 'Descripción inicial.';
+    submit(currentSchemaAdmin.doc.getElementById('productForm'));
+    await tick(420);
+
+    const created = currentSchemaMock.state.products.find((product) => product.name === 'Chaqueta estructurada de prueba');
+    assert.ok(created, 'la ficha estructurada no se creó');
+    assert.strictEqual(created.fashion_type, 'ropa');
+    assert.strictEqual(created.brand, 'Marca estructurada');
+    assert.strictEqual(created.condition, 'Nuevo con etiquetas');
+    assert.ok(!created.description.includes('rx-manual-fashion:v1:'));
+
+    currentSchemaAdmin.win.openEditModal(created.id);
+    currentSchemaAdmin.doc.getElementById('pDesc').value = 'Descripción corregida.';
+    submit(currentSchemaAdmin.doc.getElementById('productForm'));
+    await tick(360);
+    const saved = currentSchemaMock.state.products.find((product) => product.id === created.id);
+    assert.strictEqual(saved.description, 'Descripción corregida.');
+    assert.strictEqual(saved.condition, 'Nuevo con etiquetas');
+    assert.strictEqual(saved.fashion_type, 'ropa');
+    assert.strictEqual(currentSchemaAdmin.doc.getElementById('productSaveStatus').textContent, '');
+  });
+
   const manualStore = await loadPage('public/index.html', legacyAdminMock);
   await check('el catálogo Moda muestra datos, opciones, stock compartido e imagen y conserva compartir', () => {
     const product = legacyAdminMock.state.products.find((item) => item.name === 'Camiseta manual de prueba');
@@ -958,6 +1009,8 @@ async function login(win, doc, email, password) {
     assert.ok(card, 'el artículo no aparece en Moda');
     assert.match(card.textContent, /Ropa/);
     assert.match(card.textContent, /Marca de prueba/);
+    assert.match(card.textContent, /Condición: Nuevo con etiquetas/);
+    assert.strictEqual(card.querySelector('.badge-float')?.textContent, 'Recién añadido');
     assert.match(card.textContent, /Nuevo con etiquetas/);
     assert.match(card.textContent, /S, M, L/);
     assert.ok(card.querySelector('img[src*="product-images"]'));
@@ -973,6 +1026,7 @@ async function login(win, doc, email, password) {
     assert.strictEqual(manualStore.doc.getElementById('modalSharedStockNote').hidden, false);
     assert.match(manualStore.doc.getElementById('modalSharedStockNote').textContent, /stock compartido/i);
     assert.match(manualStore.doc.getElementById('modalFashionMeta').textContent, /Marca de prueba/);
+    assert.match(manualStore.doc.getElementById('modalFashionMeta').textContent, /Condición: Nuevo con etiquetas/);
     assert.match(manualStore.doc.getElementById('modalDesc').textContent, /Descripción editada/);
     const options = Array.from(manualStore.doc.querySelectorAll('#modalVariantsList .variant-btn'));
     assert.deepStrictEqual(options.map((option) => option.textContent.trim()), ['S', 'M', 'L']);
@@ -1503,7 +1557,7 @@ async function login(win, doc, email, password) {
     assert.deepStrictEqual(adminMock.state.unhandledRequests, []);
   });
 
-  await check('el modo manual omite las columnas y tabla avanzada aunque el esquema esté disponible', async () => {
+  await check('el modo manual persiste tipo, marca y condición en columnas sin crear inventario avanzado', async () => {
     adminWin.openCreateModal();
     adminDoc.getElementById('pName').value = 'Calzado manual esquema extendido';
     adminDoc.getElementById('pCategory').value = 'moda';
@@ -1524,11 +1578,11 @@ async function login(win, doc, email, password) {
     assert.ok(created);
     assert.strictEqual(created.stock, 2);
     assert.deepStrictEqual(created.variants, ['38', '39']);
-    assert.ok(created.description.includes('rx-manual-fashion:v1:'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'fashion_type'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'brand'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'condition'));
-    assert.ok(!Object.prototype.hasOwnProperty.call(created, 'inventory_policy'));
+    assert.ok(!created.description.includes('rx-manual-fashion:v1:'));
+    assert.strictEqual(created.fashion_type, 'calzado');
+    assert.strictEqual(created.brand, 'Marca simulada');
+    assert.strictEqual(created.condition, 'Nuevo');
+    assert.strictEqual(created.inventory_policy, null);
     assert.ok(!adminMock.state.requests.some((request) => request.route === '/rest/v1/product_variants'));
   });
 

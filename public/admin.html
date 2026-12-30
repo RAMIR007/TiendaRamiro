@@ -567,13 +567,17 @@
             </div>
             <div class="form-group">
               <label for="pFashionType">Tipo de artículo *</label>
-              <input type="text" id="pFashionType" class="form-control" list="fashionTypeOptions" maxlength="40"
-                placeholder="Ej.: Ropa, calzado, chaqueta deportiva" autocomplete="off">
-              <datalist id="fashionTypeOptions">
-                <option value="ropa"></option>
-                <option value="calzado"></option>
-                <option value="accesorio"></option>
-              </datalist>
+              <div class="category-picker fashion-type-picker">
+                <select id="pFashionType" class="form-control" required>
+                  <option value="">Selecciona un tipo de artículo</option>
+                </select>
+                <button type="button" id="addFashionTypeBtn" class="btn btn-secondary btn-small" data-admin-only hidden>+ Nuevo tipo</button>
+              </div>
+              <div id="newFashionTypeRow" class="inline-row" hidden>
+                <label class="sr-only" for="newFashionTypeInput">Nombre del nuevo tipo de artículo</label>
+                <input type="text" id="newFashionTypeInput" class="form-control" maxlength="40" placeholder="Ej.: Chaqueta deportiva">
+                <button type="button" id="saveFashionTypeBtn" class="btn btn-primary btn-small">Guardar tipo</button>
+              </div>
             </div>
           </div>
           <div id="fashionSpecificFields">
