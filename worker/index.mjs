@@ -168,6 +168,46 @@ ${priceMarkup}
 </html>`;
 }
 
+function renderStoreSharePage(requestUrl) {
+  const url = new URL(requestUrl);
+  const storeUrl = new URL("/", url.origin).toString();
+  const shareUrl = new URL("/share-store", url.origin).toString();
+  const image = "https://zpttucawhdmhgqeuzaup.supabase.co/storage/v1/object/public/product-images/products/a17fac3a-b14a-4cba-8031-f7aca89b87ab.webp";
+  const title = "RamiroX Market | Moda, calzado y artículos seleccionados";
+  const description = "Explora ropa, calzado y accesorios de marca, además de tecnología y artículos para el hogar. Consulta disponibilidad y coordina tu pedido por WhatsApp.";
+  const safeTitle = escapeHtml(title);
+  const safeDescription = escapeHtml(description);
+  const safeImage = escapeHtml(image);
+  const safeShareUrl = escapeHtml(shareUrl);
+  return `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title>
+<meta name="description" content="${safeDescription}">
+<link rel="canonical" href="${safeShareUrl}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RamiroX Market">
+<meta property="og:title" content="${safeTitle}">
+<meta property="og:description" content="${safeDescription}">
+<meta property="og:url" content="${safeShareUrl}">
+<meta property="og:image" content="${safeImage}">
+<meta property="og:image:secure_url" content="${safeImage}">
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:alt" content="Calzado de marca disponible en RamiroX Market">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${safeTitle}">
+<meta name="twitter:description" content="${safeDescription}">
+<meta name="twitter:image" content="${safeImage}">
+<script>window.setTimeout(() => window.location.replace(${JSON.stringify(storeUrl)}), 900);</script>
+</head>
+<body>
+<p>Abriendo <a href="${escapeHtml(storeUrl)}">RamiroX Market</a>…</p>
+</body>
+</html>`;
+}
+
 function htmlResponse(body, status = 200, headOnly = false) {
   return new Response(headOnly ? null : body, {
     status,
@@ -871,10 +911,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/admin/ai-product") return handleAdminAIProduct(request, env, url);
-    if (!url.pathname.startsWith("/share/")) return env.ASSETS.fetch(request);
+    if (url.pathname !== "/share-store" && !url.pathname.startsWith("/share/")) return env.ASSETS.fetch(request);
 
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" } });
+    }
+
+    if (url.pathname === "/share-store") {
+      return htmlResponse(renderStoreSharePage(request.url), 200, request.method === "HEAD");
     }
 
     const productId = url.pathname.slice("/share/".length);
@@ -893,4 +937,4 @@ export default {
   }
 };
 
-export { escapeHtml, getPublicImage, renderProductPage, getProduct, cleanProductDescription };
+export { escapeHtml, getPublicImage, renderProductPage, renderStoreSharePage, getProduct, cleanProductDescription };
