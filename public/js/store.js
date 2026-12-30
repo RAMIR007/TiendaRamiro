@@ -1017,8 +1017,9 @@ function setupModalEvents() {
 
 function setupShareEvents() {
   const overlay = document.getElementById('shareSheetOverlay');
-  const storeShareButton = document.querySelector('[data-action="share-store"]');
-  storeShareButton?.addEventListener('click', openStoreShare);
+  document.querySelectorAll('[data-action="share-store"]').forEach((button) => {
+    button.addEventListener('click', openStoreShare);
+  });
   if (!overlay) return;
 
   overlay.addEventListener('click', (event) => {
