@@ -552,7 +552,8 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
 
   await page.locator('#checkoutBtn').click();
   await expect.poll(() => orderAttempted).toBe(true);
-  await expect(page.locator('#checkoutBtn')).toContainText('Completar Pedido en WhatsApp');
+  await expect(page.locator('#checkoutBtn')).toContainText('Pedido pendiente de verificación');
+  await expect(page.locator('#checkoutBtn')).toBeDisabled();
   await expect(page.locator('#cartSubtotal')).toHaveText('$28 USD');
 
   expect(confirmShown).toBe(false);
@@ -618,5 +619,58 @@ test('la primera visita informa del fallo del catálogo y permite reintentar', a
   await page.locator('[data-action="retry-products"]').click();
   await expect(page.locator('.product-card')).toHaveCount(2);
   expect(productRequests).toBe(2);
+  expect(page.sideEffects).toEqual([]);
+});
+
+
+test('un checkout con respuesta de red incierta bloquea reintentos hasta verificar el pedido', async ({ page }) => {
+  let orderAttempts = 0;
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/rpc/create_order_reserved`, async (route) => {
+    orderAttempts += 1;
+    await route.abort('failed');
+  });
+  await page.addInitScript(() => {
+    window.__testWhatsAppUrl = null;
+    const nativeClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.href.startsWith('https://wa.me/')) {
+        window.__testWhatsAppUrl = this.href;
+        return;
+      }
+      return nativeClick.call(this);
+    };
+  });
+
+  await page.goto('/?categoria=all');
+  await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await page.locator('#clientName').fill('Cliente E2E');
+  await page.locator('#clientPhone').fill('5355555555');
+  await page.locator('#deliveryMethod').selectOption('domicilio');
+  await page.locator('#clientMunicipality').fill('Playa');
+  await page.locator('#clientAddress').fill('Calle 23, número 12');
+  await page.locator('#clientReference').fill('Frente al parque');
+  await page.locator('#clientTimeRange').selectOption('Tarde (15:00 — 19:00)');
+
+  await page.locator('#checkoutBtn').click();
+  await expect(page.locator('#checkoutPendingNotice')).toBeVisible();
+  await expect(page.locator('#checkoutBtn')).toBeDisabled();
+  expect(orderAttempts).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem('rx_store_checkout_pending_verification_v1'))).not.toBeNull();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rx_store_cart') || '[]'))).toHaveLength(1);
+  expect(await page.evaluate(() => window.__testWhatsAppUrl)).toBeNull();
+
+  await page.reload();
+  await page.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await expect(page.locator('#checkoutPendingNotice')).toBeVisible();
+  await expect(page.locator('#checkoutBtn')).toBeDisabled();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rx_store_cart') || '[]'))).toHaveLength(1);
+  expect(orderAttempts).toBe(1);
+
+  await page.locator('[data-action="clear-pending-checkout"]').click();
+  await expect(page.locator('#checkoutPendingNotice')).toBeHidden();
+  await expect(page.locator('#checkoutBtn')).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('rx_store_checkout_pending_verification_v1'))).toBeNull();
+  expect(orderAttempts).toBe(1);
   expect(page.sideEffects).toEqual([]);
 });
