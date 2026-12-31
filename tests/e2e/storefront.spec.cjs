@@ -552,7 +552,8 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
 
   await page.locator('#checkoutBtn').click();
   await expect.poll(() => orderAttempted).toBe(true);
-  await expect(page.locator('#checkoutBtn')).toContainText('Completar Pedido en WhatsApp');
+  await expect(page.locator('#checkoutBtn')).toContainText('Pedido pendiente de verificación');
+  await expect(page.locator('#checkoutBtn')).toBeDisabled();
   await expect(page.locator('#cartSubtotal')).toHaveText('$28 USD');
 
   expect(confirmShown).toBe(false);
