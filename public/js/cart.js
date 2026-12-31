@@ -367,12 +367,12 @@ function updateCartUI() {
       </div>
     `;
     if (footer) footer.hidden = true;
-    if (checkoutButton) checkoutButton.disabled = true;
+    if (checkoutButton) setCheckoutBusy(false);
     return;
   }
 
   if (footer) footer.hidden = false;
-  if (checkoutButton) checkoutButton.disabled = false;
+  if (checkoutButton) setCheckoutBusy(false);
 
   listContainer.innerHTML = cart.map(renderCartItem).join('');
 }
