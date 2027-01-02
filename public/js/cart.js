@@ -152,6 +152,15 @@ function initCart() {
   refreshCheckoutFields();
 
   window.addEventListener('storage', (event) => {
+    if (event.key === PENDING_CHECKOUT_STORAGE_KEY) {
+      // Un intento incierto en otra pestaña también bloquea este checkout.
+      // La retirada del marcador solo se propaga tras la verificación manual.
+      pendingCheckoutAttemptInMemory = Boolean(event.newValue);
+      renderPendingCheckoutState();
+      setCheckoutBusy(false);
+      return;
+    }
+
     if (event.key === STORAGE_KEYS.cart) {
       cart = normalizeCart(storeRead(STORAGE_KEYS.cart, []));
       updateCartUI();

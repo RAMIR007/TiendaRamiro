@@ -561,6 +561,28 @@ test('no envía a WhatsApp ni vacía el carrito si se pierde la conexión al reg
   expect(page.sideEffects).toEqual([]);
 });
 
+test('sincroniza el bloqueo de checkout pendiente entre pestañas', async ({ page, context }) => {
+  await page.goto('/?categoria=all');
+  await page.locator(`.product-card[data-id="${PRODUCT_ID}"] .btn-add-quick`).click();
+
+  const otherPage = await context.newPage();
+  otherPage.sideEffects = await installSafeNetworkMocks(otherPage);
+  await otherPage.goto('/?categoria=all');
+  await otherPage.locator('.cart-floating-fab:visible, .btn-cart-nav:visible').first().click();
+  await expect(otherPage.locator('#checkoutBtn')).toBeEnabled();
+
+  await page.evaluate(() => {
+    localStorage.setItem('rx_store_checkout_pending_verification_v1', JSON.stringify({ createdAt: Date.now() }));
+  });
+  await expect(otherPage.locator('#checkoutPendingNotice')).toBeVisible();
+  await expect(otherPage.locator('#checkoutBtn')).toBeDisabled();
+
+  await page.evaluate(() => localStorage.removeItem('rx_store_checkout_pending_verification_v1'));
+  await expect(otherPage.locator('#checkoutPendingNotice')).toBeHidden();
+  await expect(otherPage.locator('#checkoutBtn')).toBeEnabled();
+  expect(otherPage.sideEffects).toEqual([]);
+});
+
 test('la vista móvil permite navegar por el catálogo y abrir el carrito', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.product-card')).toHaveCount(2);
